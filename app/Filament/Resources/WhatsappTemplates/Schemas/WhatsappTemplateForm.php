@@ -16,7 +16,7 @@ use Filament\Schemas\Schema;
 
 class WhatsappTemplateForm
 {
-    public const string HELP = 'O modelo precisa estar aprovado no Gerenciador do WhatsApp com o mesmo nome e idioma, criado com o tipo de variável "Número". Use {{1}} no texto onde entra o nome do contato e {{2}} onde entra o nome de quem atende; botões de resposta rápida são aceitos. Os modelos do Lara Atende têm o telefone do número como prefixo, por exemplo 11927422521_retomada_atendimento.';
+    public const string HELP = 'O modelo precisa estar aprovado no Gerenciador do WhatsApp com o mesmo nome e idioma, criado com o tipo de variável "Número". Use {{1}} no texto onde entra o nome do contato e {{2}} onde entra o nome de quem atende; botões de resposta rápida são aceitos.';
 
     public static function configure(Schema $schema): Schema
     {
@@ -28,7 +28,7 @@ class WhatsappTemplateForm
                 ->required(),
             TextInput::make('name')
                 ->label('Nome do modelo na Meta')
-                ->placeholder('11927422521_retomada_atendimento')
+                ->placeholder('retomada_atendimento')
                 ->required()
                 ->maxLength(100)
                 ->regex('/^[a-z0-9_]+$/')

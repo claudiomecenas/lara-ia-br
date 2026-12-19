@@ -145,16 +145,16 @@ it('fills the last inbound date of the open conversations that already existed',
 
 it('renders a template with the first names of the contact and of who sends it', function () {
     $template = WhatsappTemplate::factory()->withContactName()->create([
-        'body' => 'Olá {{1}}, tudo bem? Sou {{2}} da Seu Transfer. Consegue falar comigo?',
+        'body' => 'Olá {{1}}, tudo bem? Sou {{2}} da Loja Exemplo. Consegue falar comigo?',
         'uses_attendant_name' => true,
     ]);
     $contact = Contact::factory()->create(['name' => 'Maria Exemplo']);
-    $attendant = User::factory()->create(['name' => 'Claudio CEO da Seu Transfer']);
+    $attendant = User::factory()->create(['name' => 'Carlos Diretor da Loja Exemplo']);
 
-    expect($template->renderFor($contact, $attendant))->toBe('Olá Maria, tudo bem? Sou Claudio da Seu Transfer. Consegue falar comigo?')
-        ->and($template->bodyParametersFor($contact, $attendant))->toBe(['Maria', 'Claudio'])
-        ->and($template->renderFor($contact))->toBe('Olá Maria, tudo bem? Sou Seu Transfer da Seu Transfer. Consegue falar comigo?')
-        ->and($template->bodyParametersFor($contact))->toBe(['Maria', 'Seu Transfer']);
+    expect($template->renderFor($contact, $attendant))->toBe('Olá Maria, tudo bem? Sou Carlos da Loja Exemplo. Consegue falar comigo?')
+        ->and($template->bodyParametersFor($contact, $attendant))->toBe(['Maria', 'Carlos'])
+        ->and($template->renderFor($contact))->toBe('Olá Maria, tudo bem? Sou Atendimento da Loja Exemplo. Consegue falar comigo?')
+        ->and($template->bodyParametersFor($contact))->toBe(['Maria', 'Atendimento']);
 });
 
 describe('the window of each number', function () {

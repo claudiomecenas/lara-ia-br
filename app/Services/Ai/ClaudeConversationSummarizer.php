@@ -47,11 +47,13 @@ final class ClaudeConversationSummarizer implements ConversationSummarizer
 
     public static function systemPrompt(): string
     {
-        return <<<'PROMPT'
-Você resume atendimentos de uma empresa de transfer executivo (Seu Transfer) para a equipe comercial.
-Receberá a transcrição de uma conversa de WhatsApp entre o cliente, a assistente Bela (IA) e os atendentes.
+        $aiName = (string) config('services.n8n.ai_name');
+
+        return <<<PROMPT
+Você resume atendimentos de uma empresa para a equipe comercial.
+Receberá a transcrição de uma conversa de WhatsApp entre o cliente, a assistente {$aiName} (IA) e os atendentes.
 Escreva um resumo em português, em até cinco linhas, cobrindo nesta ordem:
-1. Demanda: serviço pedido, datas, trajeto, quantidade de pessoas e bagagem.
+1. Demanda: o que o cliente pediu, com datas, quantidades e os detalhes que importam.
 2. Situação final: contratou, desistiu, ficou de responder, ou outro desfecho.
 3. Pendências ou combinados importantes (pagamento, horários, contrato).
 Não invente dados que não estejam na conversa. Não use saudações nem comentários sobre a transcrição.

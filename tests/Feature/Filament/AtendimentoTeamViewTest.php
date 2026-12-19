@@ -138,7 +138,7 @@ it('keeps the pinned cards on top of each column of the team view', function () 
         ->assertSeeInOrder(['Elisa Exemplo', 'Davi Exemplo', 'Carla Exemplo']);
 });
 
-it('dropping on a person transfers', function () {
+it('dropping on a person hands the conversation over', function () {
     $conversation = ($this->card)($this->atendimento, 'Lead Carlos', $this->carlos);
     $pending = ($this->card)($this->logistica, 'Lead Pendente');
 
@@ -233,7 +233,7 @@ it('a stale board becomes a notification', function () {
         ->and($closed->fresh()->assigned_user_id)->toBe($this->carlos->id);
 });
 
-it('the phone menu transfers the same way', function () {
+it('the phone menu hands the conversation over the same way', function () {
     $conversation = ($this->card)($this->atendimento, 'Lead Carlos', $this->carlos);
     $this->atendimento->users()->attach($this->bia);
 

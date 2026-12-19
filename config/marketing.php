@@ -9,11 +9,11 @@ return [
 
     /*
     | Domains whose addresses are never harvested from client messages (the company's own
-    | and test domains). Exact match, case-insensitive. Extra domains come from the .env,
+    | and test domains; out of the box, only the invented example.com). Exact match, case-insensitive. Extra domains come from the .env,
     | separated by commas; when filled, it replaces this list (empty keeps it).
     */
     'ignored_email_domains' => $list(
-        (string) env('MARKETING_IGNORED_EMAIL_DOMAINS') ?: 'seutransfer.com.br,laratransfer.com.br,apptransfer.com.br,example.com',
+        (string) env('MARKETING_IGNORED_EMAIL_DOMAINS') ?: 'example.com',
     ),
 
     // Automatic senders: the part before the @ is enough to discard the address.

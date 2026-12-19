@@ -67,10 +67,10 @@ it('reuses the open conversation and returns the whole history including notes',
     Message::factory()->for($conversation)->ai()->create(['body' => 'Olá! Sou a Bela.']);
     Message::factory()->for($conversation)->note()->create(['body' => 'Nota da equipe']);
 
-    $response = ($this->inbound)(metaValue([textMessage('Quero um transfer', 'wamid.t2')]))->assertOk();
+    $response = ($this->inbound)(metaValue([textMessage('Quero um orçamento', 'wamid.t2')]))->assertOk();
 
     expect(Conversation::query()->count())->toBe(1)
-        ->and(collect($response->json('results.0.history'))->pluck('body')->all())->toBe(['Oi, Bela!', 'Olá! Sou a Bela.', 'Nota da equipe', 'Quero um transfer'])
+        ->and(collect($response->json('results.0.history'))->pluck('body')->all())->toBe(['Oi, Bela!', 'Olá! Sou a Bela.', 'Nota da equipe', 'Quero um orçamento'])
         ->and($response->json('results.0.conversation.id'))->toBe($conversation->id);
 });
 
@@ -204,7 +204,7 @@ it('validates the shape of the payload', function () {
 
 it('answers the result of a conversation with the ai without the contact snapshot', function () {
     $first = ($this->inbound)(metaValue([textMessage('Oi, Bela!', 'wamid.t1')]))->assertOk();
-    $second = ($this->inbound)(metaValue([textMessage('Quero um transfer', 'wamid.t2')]))->assertOk();
+    $second = ($this->inbound)(metaValue([textMessage('Quero um orçamento', 'wamid.t2')]))->assertOk();
 
     $snapshotKey = 'contact_'.'context';
 

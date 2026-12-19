@@ -26,10 +26,10 @@ beforeEach(function () {
 it('records the lead message and triggers n8n', function () {
     Event::fake([MessageReceived::class]);
 
-    $message = $this->action->handle($this->simulation, '  Olá, quero um transfer  ');
+    $message = $this->action->handle($this->simulation, '  Olá, quero um orçamento  ');
 
     expect($message->type)->toBe(MessageType::Inbound)
-        ->and($message->body)->toBe('Olá, quero um transfer')
+        ->and($message->body)->toBe('Olá, quero um orçamento')
         ->and($message->wamid)->toBeNull()
         ->and($message->conversation_id)->toBe($this->simulation->conversation_id)
         ->and($this->n8n->calls())->toBe([['conversation_id' => $this->simulation->conversation_id, 'message_id' => $message->id]]);

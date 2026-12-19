@@ -4,6 +4,7 @@ use App\Actions\Atendimento\SuggestConversationSummary;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\User;
+use App\Services\Ai\ClaudeConversationSummarizer;
 use App\Services\Ai\ConversationSummarizer;
 use Tests\Support\FakeConversationSummarizer;
 
@@ -16,10 +17,10 @@ function fakeSummarizer(?string $summary): FakeConversationSummarizer
 }
 
 it('returns the suggestion built from the transcript without events', function () {
-    $fake = fakeSummarizer('Cliente pediu transfer e fechou.');
+    $fake = fakeSummarizer('Cliente pediu orçamento e fechou.');
     $user = User::factory()->create(['name' => 'Ingrid']);
     $conversation = Conversation::factory()->create();
-    Message::factory()->for($conversation)->create(['body' => 'Oi, preciso de um transfer']);
+    Message::factory()->for($conversation)->create(['body' => 'Oi, preciso de um orçamento']);
     Message::factory()->for($conversation)->outbound($user)->create(['body' => 'Claro! Para quando?']);
     Message::factory()->for($conversation)->ai()->create(['body' => 'Sou a Bela']);
     Message::factory()->for($conversation)->note()->create(['body' => 'Lead quente', 'sender_name' => 'Bela']);
@@ -27,8 +28,8 @@ it('returns the suggestion built from the transcript without events', function (
 
     $suggestion = app(SuggestConversationSummary::class)->handle($conversation);
 
-    expect($suggestion)->toBe('Cliente pediu transfer e fechou.')
-        ->and($fake->lastTranscript)->toContain('Cliente: Oi, preciso de um transfer')
+    expect($suggestion)->toBe('Cliente pediu orçamento e fechou.')
+        ->and($fake->lastTranscript)->toContain('Cliente: Oi, preciso de um orçamento')
         ->and($fake->lastTranscript)->toContain('Ingrid: Claro! Para quando?')
         ->and($fake->lastTranscript)->toContain('Bela (IA): Sou a Bela')
         ->and($fake->lastTranscript)->toContain('Nota interna (Bela): Lead quente')
@@ -63,4 +64,14 @@ it('keeps only the last 60000 characters of a huge transcript and skips blank bo
     expect(mb_strlen((string) $fake->lastTranscript))->toBeLessThanOrEqual(60000)
         ->and($fake->lastTranscript)->toContain('m40 ')
         ->and($fake->lastTranscript)->not->toContain("Cliente: \n");
+});
+
+it('writes the summary prompt for any company, naming the AI from the configuration', function () {
+    config(['services.n8n.ai_name' => 'Assistente de Teste']);
+
+    $prompt = ClaudeConversationSummarizer::systemPrompt();
+
+    expect($prompt)->toContain('de uma empresa')
+        ->and($prompt)->toContain('a assistente Assistente de Teste (IA)')
+        ->and(mb_strtolower($prompt))->not->toContain('transfer');
 });

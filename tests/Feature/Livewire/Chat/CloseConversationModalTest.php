@@ -11,15 +11,15 @@ use Tests\Support\FakeConversationSummarizer;
 beforeEach(function () {
     $this->me = loginAsAttendant();
     $this->conversation = Conversation::factory()->assignedTo($this->me)->create();
-    Message::factory()->for($this->conversation)->create(['body' => 'Quero um transfer']);
+    Message::factory()->for($this->conversation)->create(['body' => 'Quero um orçamento']);
 });
 
 it('prefills the summary with the ai suggestion', function () {
-    app()->instance(ConversationSummarizer::class, new FakeConversationSummarizer('Cliente quer um transfer.'));
+    app()->instance(ConversationSummarizer::class, new FakeConversationSummarizer('Cliente quer um orçamento.'));
 
     Livewire::test(ConversationThread::class, ['conversationId' => $this->conversation->id])
         ->mountAction('close')
-        ->assertActionDataSet(['summary' => 'Cliente quer um transfer.'])
+        ->assertActionDataSet(['summary' => 'Cliente quer um orçamento.'])
         ->assertSet('summarySuggestionFailed', false);
 });
 

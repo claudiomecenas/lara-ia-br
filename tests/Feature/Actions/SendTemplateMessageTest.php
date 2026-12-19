@@ -121,13 +121,13 @@ it('refuses an inactive template, changing nothing', function () {
 it('fills the second variable with the first name of who sends the template', function () {
     $template = WhatsappTemplate::factory()->for($this->number, 'number')->withContactName()->create([
         'name' => '11999990100_contato_basico',
-        'body' => 'Olá {{1}}, tudo bem? Sou {{2}} da Seu Transfer. Consegue falar comigo?',
+        'body' => 'Olá {{1}}, tudo bem? Sou {{2}} da Loja Exemplo. Consegue falar comigo?',
         'uses_attendant_name' => true,
     ]);
 
     $message = app(SendTemplateMessage::class)->handle($this->conversation, $this->user, $template);
 
-    expect($message->body)->toBe('Olá Marina, tudo bem? Sou Ingrid da Seu Transfer. Consegue falar comigo?')
+    expect($message->body)->toBe('Olá Marina, tudo bem? Sou Ingrid da Loja Exemplo. Consegue falar comigo?')
         ->and($message->meta['template'])->toBe(['name' => '11999990100_contato_basico', 'language' => 'pt_BR', 'parameters' => ['Marina', 'Ingrid'], 'whatsapp_number_id' => $this->number->id]);
 });
 

@@ -148,7 +148,7 @@ it('orders by the latest activity, with never-talked last', function () {
         ->assertCanSeeTableRecords([$recent, $middle, $old, $never], inOrder: true);
 });
 
-it('shows the email column and no client or transfers column', function () {
+it('shows the email column and no client or trips column', function () {
     loginAsAttendant();
 
     $contact = Contact::factory()->create(['email' => 'ana@exemplo.test']);

@@ -22,7 +22,7 @@ function transferEventBody(Conversation $conversation): ?string
     return $conversation->messages()->where('type', MessageType::Event)->latest('id')->value('body');
 }
 
-it('transfers only the stage', function () {
+it('changes only the stage', function () {
     Conversation::factory()->for($this->logistica)->create(['position' => 0]);
 
     app(TransferConversation::class)->handle($this->conversation, $this->aliah, stage: $this->logistica);
@@ -41,7 +41,7 @@ it('names the actor when only the stage changes, whoever the attendant was', fun
     expect(transferEventBody($this->conversation))->toBe('Felipe transferiu a conversa para LOGISTICA');
 });
 
-it('transfers only the attendant', function () {
+it('changes only the attendant', function () {
     app(TransferConversation::class)->handle($this->conversation, $this->aliah, $this->ingrid);
 
     expect($this->conversation->stage_id)->toBe($this->atendimento->id)
@@ -58,7 +58,7 @@ it('assigns a pending conversation to an attendant', function () {
         ->and(transferEventBody($pending))->toBe('Atendimento atribuído a Ingrid');
 });
 
-it('transfers the stage and the attendant', function () {
+it('changes the stage and the attendant', function () {
     app(TransferConversation::class)->handle($this->conversation, $this->aliah, $this->ingrid, $this->logistica);
 
     expect($this->conversation->stage_id)->toBe($this->logistica->id)

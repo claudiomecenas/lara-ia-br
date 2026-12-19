@@ -6,8 +6,7 @@ use GdImage;
 use RuntimeException;
 
 /**
- * Picture sent by the lead, ready for S3 the same way the AppTransfer does it: JPEG with the
- * longest side up to MAX_SIDE, 72 dpi and at most TARGET_BYTES. Starts at quality 80 and goes
+ * Picture sent by the lead, ready for S3: JPEG with the  * longest side up to MAX_SIDE, 72 dpi and at most TARGET_BYTES. Starts at quality 80 and goes
  * down to 50; if still above the target, shrinks the dimensions by 15% and tries again. The
  * re-encode applies the EXIF rotation and discards the EXIF (the location the phone stored).
  */

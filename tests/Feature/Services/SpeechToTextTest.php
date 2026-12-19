@@ -41,11 +41,11 @@ it('fails as unavailable without any key', function () {
 })->throws(AssistantUnavailableException::class);
 
 it('transcribes with openai, sending the file and the bearer token', function () {
-    Http::fake(['api.openai.com/v1/audio/transcriptions' => Http::response(['text' => ' Quero um transfer para Guarulhos. '])]);
+    Http::fake(['api.openai.com/v1/audio/transcriptions' => Http::response(['text' => ' Quero um orçamento para amanhã. '])]);
 
     $text = (new OpenAiSpeechToText('sk-test', 'gpt-transcribe'))->transcribe('OGGbytes', 'audio/ogg');
 
-    expect($text)->toBe('Quero um transfer para Guarulhos.');
+    expect($text)->toBe('Quero um orçamento para amanhã.');
     Http::assertSent(fn (Request $request): bool => $request->hasHeader('Authorization', 'Bearer sk-test')
         && $request->isMultipart()
         && collect($request->data())->contains(fn (array $part): bool => ($part['name'] ?? null) === 'file' && ($part['filename'] ?? null) === 'audio.ogg')
@@ -66,12 +66,12 @@ it('reports an openai failure as unavailable', function () {
 
 it('transcribes with gemini, reading the text blocks of the interaction', function () {
     Http::fake(['generativelanguage.googleapis.com/*' => Http::response([
-        'steps' => [['content' => [['type' => 'text', 'text' => 'Quero um transfer '], ['type' => 'text', 'text' => 'para Guarulhos.']]]],
+        'steps' => [['content' => [['type' => 'text', 'text' => 'Quero um orçamento '], ['type' => 'text', 'text' => 'para amanhã.']]]],
     ])]);
 
     $text = (new GeminiSpeechToText('gm-test', 'gemini-3.5-transcribe'))->transcribe('OGGbytes', 'audio/ogg');
 
-    expect($text)->toBe('Quero um transfer para Guarulhos.');
+    expect($text)->toBe('Quero um orçamento para amanhã.');
     Http::assertSent(fn (Request $request): bool => $request->hasHeader('x-goog-api-key', 'gm-test')
         && $request['model'] === 'gemini-3.5-transcribe'
         && $request['input'][0]['data'] === base64_encode('OGGbytes')

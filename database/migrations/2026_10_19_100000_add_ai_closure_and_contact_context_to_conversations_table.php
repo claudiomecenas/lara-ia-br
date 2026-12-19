@@ -12,7 +12,7 @@ return new class extends Migration
             // Conversa fechada pela Bela (sem atendente); fica sinalizada até alguém revisar.
             $table->boolean('closed_by_ai')->default(false)->after('closed_by_user_id');
             $table->timestamp('ai_closure_reviewed_at')->nullable()->after('closed_by_ai');
-            // Contexto do contato vindo do LaraTransfer (transfers anteriores), guardado para a Bela e a equipe.
+            // Contexto do contato (histórico anterior), guardado para a IA e a equipe.
             $table->json('contact_context')->nullable()->after('ai_closure_reviewed_at');
         });
     }

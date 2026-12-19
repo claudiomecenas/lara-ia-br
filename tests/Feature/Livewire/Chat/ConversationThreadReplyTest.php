@@ -26,7 +26,7 @@ beforeEach(function () {
     $this->number = WhatsappNumber::factory()->default()->create(['label' => 'Principal', 'phone' => '+5511999990100']);
     $this->contact = Contact::factory()->create(['name' => 'Maria Souza']);
     $this->conversation = Conversation::factory()->for($this->contact)->assignedTo($this->me)->withWindowOpen($this->number)->create();
-    $this->quoted = Message::factory()->for($this->conversation)->withWamid('wamid.cliente-1')->create(['body' => 'Vocês fazem transfer de Guarulhos?']);
+    $this->quoted = Message::factory()->for($this->conversation)->withWamid('wamid.cliente-1')->create(['body' => 'Vocês entregam em Guarulhos?']);
     $this->thread = fn (?Conversation $conversation = null) => Livewire::test(ConversationThread::class, ['conversationId' => ($conversation ?? $this->conversation)->id]);
     $this->lastOutbound = fn () => Message::query()->where('conversation_id', $this->conversation->id)->where('type', MessageType::Outbound)->latest('id')->first();
 });
@@ -127,7 +127,7 @@ it('draws the quote inside the bubble with the author and the excerpt', function
         ->toContain('data-reply-quote')
         ->toContain('data-reply-target="'.$this->quoted->id.'"')
         ->toContain('Maria Souza')
-        ->toContain('Vocês fazem transfer de Guarulhos?')
+        ->toContain('Vocês entregam em Guarulhos?')
         ->toContain('id="message-'.$this->quoted->id.'"');
 });
 

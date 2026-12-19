@@ -92,7 +92,7 @@ it('views a simulation with the transcript, the comment and the Bela note', func
     $conversation = Conversation::factory()->simulation()->closedByAi()
         ->for(Contact::factory()->simulation())
         ->create(['summary' => 'Lead sem interesse no orçamento.']);
-    Message::factory()->for($conversation)->create(['body' => 'Quero um transfer para o aeroporto']);
+    Message::factory()->for($conversation)->create(['body' => 'Quero um orçamento para o evento']);
     Message::factory()->for($conversation)->ai()->create(['body' => 'Olá! Para quantas pessoas?']);
     Message::factory()->for($conversation)->note()->create(['body' => 'Nota interna que não aparece no chat']);
     $simulation = Simulation::factory()->create([
@@ -109,7 +109,7 @@ it('views a simulation with the transcript, the comment and the Bela note', func
 
     Livewire::test(ViewSimulation::class, ['record' => $simulation->getRouteKey()])
         ->assertOk()
-        ->assertSee('Quero um transfer para o aeroporto')
+        ->assertSee('Quero um orçamento para o evento')
         ->assertSee('Olá! Para quantas pessoas?')
         ->assertDontSee('Nota interna que não aparece no chat')
         ->assertSee('Fechou cedo demais')

@@ -37,12 +37,12 @@ it('sends the text to the Meta id of the contact, by the number of the conversat
 });
 
 it('puts the name of who answers in bold above the text the contact reads', function () {
-    $message = ($this->pending)(['sender_name' => 'Marina Duarte', 'body' => "Boa noite!\nSeu transfer está confirmado."]);
+    $message = ($this->pending)(['sender_name' => 'Marina Duarte', 'body' => "Boa noite!\nSeu pedido está confirmado."]);
 
     ($this->deliver)($message);
 
-    expect($this->api->sent[0]['body'])->toBe("*Marina Duarte*\nBoa noite!\nSeu transfer está confirmado.")
-        ->and($message->fresh()->body)->toBe("Boa noite!\nSeu transfer está confirmado.");
+    expect($this->api->sent[0]['body'])->toBe("*Marina Duarte*\nBoa noite!\nSeu pedido está confirmado.")
+        ->and($message->fresh()->body)->toBe("Boa noite!\nSeu pedido está confirmado.");
 });
 
 it('keeps the bold of the name whole when the name has asterisks, breaks or spare spaces', function () {

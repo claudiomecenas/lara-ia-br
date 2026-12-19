@@ -29,7 +29,7 @@ it('alerts the team when a lead writes to a human conversation', function () {
     $conversation = Conversation::factory()->for($this->atendimento)->for($this->contact)->assignedTo($user)->create();
     Event::fake([MessageReceived::class, ConversationChanged::class]);
 
-    app(RecordInboundMessage::class)->handle($conversation, str_repeat('Quero fechar o transfer. ', 10));
+    app(RecordInboundMessage::class)->handle($conversation, str_repeat('Quero fechar o contrato. ', 10));
 
     Event::assertDispatched(MessageReceived::class, function (MessageReceived $event) use ($conversation, $user): bool {
         return $event->conversationId === $conversation->id

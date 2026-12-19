@@ -38,7 +38,7 @@ it('changes nothing else in the conversation', function () {
     $conversation = Conversation::factory()->assignedTo($user)->create([
         'awaiting_reply_since' => now()->subHour(),
         'last_message_at' => now()->subMinutes(30),
-        'last_message_preview' => 'Quero um transfer',
+        'last_message_preview' => 'Quero um orçamento',
         'unread_count' => 2,
     ]);
     $before = $conversation->fresh()->only(['awaiting_reply_since', 'last_message_at', 'last_message_preview', 'unread_count', 'assigned_user_id']);

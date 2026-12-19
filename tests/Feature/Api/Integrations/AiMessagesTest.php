@@ -15,16 +15,16 @@ beforeEach(function () {
 it('records the ai reply with the configured name', function () {
     $conversation = Conversation::factory()->for($this->sdr)->create();
 
-    $response = ($this->post)($conversation->id, ['body' => 'Olá! Sou a Bela, da Seu Transfer.'])->assertCreated();
+    $response = ($this->post)($conversation->id, ['body' => 'Olá! Sou a Bela, da Loja Exemplo.'])->assertCreated();
 
     $message = Message::query()->where('type', MessageType::Ai)->firstOrFail();
     $response->assertJsonPath('message.id', $message->id)
         ->assertJsonPath('message.type', 'ai')
         ->assertJsonPath('message.kind', 'text')
-        ->assertJsonPath('message.body', 'Olá! Sou a Bela, da Seu Transfer.')
+        ->assertJsonPath('message.body', 'Olá! Sou a Bela, da Loja Exemplo.')
         ->assertJsonPath('message.created_at', $message->created_at?->toIso8601String());
     expect($message->sender_name)->toBe('Bela')
-        ->and($conversation->refresh()->last_message_preview)->toBe('Olá! Sou a Bela, da Seu Transfer.');
+        ->and($conversation->refresh()->last_message_preview)->toBe('Olá! Sou a Bela, da Loja Exemplo.');
 });
 
 it('answers 404 for an unknown conversation', function () {

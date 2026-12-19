@@ -68,7 +68,7 @@ it('offers every user for a stage with nobody linked', function () {
         ->toHaveKeys([$other->id, $this->me->id]);
 });
 
-it('transfers with stage, attendant and note', function () {
+it('hands the conversation over with stage, attendant and note', function () {
     $target = User::factory()->create();
     $stage = Stage::factory()->create(['position' => 1]);
     $conversation = Conversation::factory()->assignedTo($this->me)->create();
@@ -83,7 +83,7 @@ it('transfers with stage, attendant and note', function () {
     expect($note->body)->toBe('Cliente quer cotação')->and($note->meta['note'])->toBe(Message::NOTE_TRANSFER);
 });
 
-it('transfers with only a stage', function () {
+it('hands the conversation over with only a stage', function () {
     $stage = Stage::factory()->create(['position' => 1]);
     $conversation = Conversation::factory()->assignedTo($this->me)->create();
 
@@ -92,7 +92,7 @@ it('transfers with only a stage', function () {
     expect($conversation->refresh())->stage_id->toBe($stage->id);
 });
 
-it('transfers with only an attendant', function () {
+it('hands the conversation over with only an attendant', function () {
     $target = User::factory()->create();
     $conversation = Conversation::factory()->assignedTo($this->me)->create();
 

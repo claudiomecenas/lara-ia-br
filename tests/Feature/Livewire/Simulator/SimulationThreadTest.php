@@ -48,11 +48,11 @@ it('shows the context sidebar', function () {
 
 it('sends a message and shows typing until the ai replies', function () {
     $component = simulationThread($this->simulation)
-        ->set('body', 'Oi, quero um transfer para o aeroporto')
+        ->set('body', 'Oi, quero um orçamento para o evento')
         ->call('send')
         ->assertHasNoErrors()
         ->assertSet('body', '')
-        ->assertSee('Oi, quero um transfer para o aeroporto')
+        ->assertSee('Oi, quero um orçamento para o evento')
         ->assertSee('Bela está digitando…');
 
     $conversation = $this->simulation->conversation;
@@ -117,11 +117,11 @@ it('keeps the text when the message was not recorded', function () {
 
 it('puts the lead on the right and the bela on the left', function () {
     $conversation = $this->simulation->conversation;
-    $conversation->messages()->create(['type' => MessageType::Inbound, 'kind' => 'text', 'user_id' => null, 'sender_name' => null, 'body' => 'Quero um transfer', 'wamid' => null, 'media_path' => null, 'media_mime' => null, 'meta' => null]);
+    $conversation->messages()->create(['type' => MessageType::Inbound, 'kind' => 'text', 'user_id' => null, 'sender_name' => null, 'body' => 'Quero um orçamento', 'wamid' => null, 'media_path' => null, 'media_mime' => null, 'meta' => null]);
     app(RecordAiMessage::class)->handle($conversation, 'Para qual destino?', 'Bela');
 
     simulationThread($this->simulation)
-        ->assertSeeHtmlInOrder(['class="flex justify-end" data-side="lead"', 'Lead', 'Quero um transfer'])
+        ->assertSeeHtmlInOrder(['class="flex justify-end" data-side="lead"', 'Lead', 'Quero um orçamento'])
         ->assertSeeHtmlInOrder(['class="flex justify-start" data-side="bela"', 'Bela', 'Para qual destino?'])
         ->assertDontSeeHtml('bg-emerald-50');
 });
@@ -129,12 +129,12 @@ it('puts the lead on the right and the bela on the left', function () {
 it('locks the thread and asks for the verdict after the ai hands off', function () {
     $component = simulationThread($this->simulation)->assertSeeHtml('wire:model="body"');
 
-    app(HandOffFromAi::class)->handle($this->simulation->conversation, 'Lead quer transfer GRU para Centro amanhã', 'Bela');
+    app(HandOffFromAi::class)->handle($this->simulation->conversation, 'Lead quer orçamento para amanhã', 'Bela');
 
     $component->dispatch('echo-private:atendimento,.conversation.changed', ['conversation_id' => $this->simulation->conversation_id])
         ->assertDontSeeHtml('wire:model="body"')
         ->assertSee('Transferida')
-        ->assertSee('Lead quer transfer GRU para Centro amanhã')
+        ->assertSee('Lead quer orçamento para amanhã')
         ->assertSee('A Bela se comportou bem?');
 });
 
