@@ -134,10 +134,31 @@ it('keeps every setting in the Configuração node instead of $env', function ()
     }
 });
 
-it('gives the bela the contact name from the conversation, inside contact_context', function () {
+it('gives the bela the contact name read from conversation.contact.name', function () {
+    $code = belaNodesByName(belaWorkflow())['Montar pedido']['parameters']['jsCode'];
+    $prompt = belaNodesByName(belaWorkflow())['Modelo: prompt da Bela (colar aqui)']['parameters']['assignments']['assignments'][0]['value'];
+    $data = substr($prompt, (int) strpos($prompt, "\n## Dados desta conversa\n"));
+
+    expect($code)->toContain('const contactName = data.conversation.contact?.name ?? null;')
+        ->toContain(".replace('{{contact_name}}', () => contactName || '(sem nome)')")
+        ->and(substr_count($prompt, '{{contact_name}}'))->toBe(1)
+        ->and($data)->toContain("\ncontact_name:\n{{contact_name}}\n");
+});
+
+it('no longer reads the contact snapshot in the prompt, in the workflow or in its guide', function () {
+    $snapshot = 'contact_'.'context';
+
+    foreach (['prompt.md', 'workflow.json', 'workflow.md'] as $file) {
+        expect((string) file_get_contents(base_path("docs/bela/{$file}")))->not->toContain($snapshot);
+    }
+
     $code = belaNodesByName(belaWorkflow())['Montar pedido']['parameters']['jsCode'];
 
-    expect($code)->toContain('contact_name: data.conversation.contact?.name ?? null');
+    // What the contact already talked about comes from `previous`, formatted for the prompt.
+    expect($code)->toContain('const previous = (data.previous ?? []).map(')
+        ->toContain(".replace('{{previous}}', () => previous)")
+        ->not->toContain('previous_conversations')
+        ->not->toContain('lookup');
 });
 
 it('forwards messages and delivery statuses of any number, leaving the refusal to Lara Atende', function () {
