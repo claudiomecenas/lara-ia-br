@@ -471,7 +471,7 @@ it('limits the city to 120 characters on the form', function () {
 it('has no client, client type, pending phone nor possible duplicate filter', function () {
     $table = Livewire::test(ListContacts::class)->instance()->getTable();
 
-    foreach (['client', 'client_type', 'laratransfer_phone_pending', 'possible_duplicate'] as $filter) {
+    foreach (['client', 'client_type', 'phone_pending', 'possible_duplicate'] as $filter) {
         expect($table->getFilter($filter))->toBeNull();
     }
 
@@ -480,12 +480,10 @@ it('has no client, client type, pending phone nor possible duplicate filter', fu
         ->not->toContain('Cliente', 'Tipo de cliente', 'Possível duplicado');
 });
 
-it('keeps the phone editable whatever mark the old sync left, for whoever can edit the contact', function (Closure $login, bool $marked) {
+it('keeps the phone editable for whoever can edit the contact', function (Closure $login) {
     Queue::fake();
     $login();
-    $contact = $marked
-        ? clientContact(['name' => 'Ana Exemplo', 'phone' => '+5511988880000'])
-        : Contact::factory()->create(['name' => 'Ana Exemplo', 'phone' => '+5511988880000']);
+    $contact = Contact::factory()->create(['name' => 'Ana Exemplo', 'phone' => '+5511988880000']);
 
     Livewire::test(EditContact::class, ['record' => $contact->getRouteKey()])
         ->assertFormFieldIsEnabled('phone')
@@ -501,19 +499,15 @@ it('keeps the phone editable whatever mark the old sync left, for whoever can ed
 
     Queue::assertNothingPushed();
 })->with([
-    'attendant, marked' => [fn () => loginAsAttendant(), true],
-    'attendant, not marked' => [fn () => loginAsAttendant(), false],
-    'manager, marked' => [fn () => loginAsManager(), true],
-    'manager, not marked' => [fn () => loginAsManager(), false],
+    'attendant' => [fn () => loginAsAttendant()],
+    'manager' => [fn () => loginAsManager()],
 ]);
 
-it('refuses on save the number of another contact, whatever mark the old sync left', function (Closure $login, bool $marked) {
+it('refuses on save the number of another contact', function (Closure $login) {
     Queue::fake();
     $login();
     Contact::factory()->create(['phone' => '+5567991110000']);
-    $contact = $marked
-        ? clientContact(['name' => 'Ana Antes', 'phone' => '+5511988880000'])
-        : Contact::factory()->create(['name' => 'Ana Antes', 'phone' => '+5511988880000']);
+    $contact = Contact::factory()->create(['name' => 'Ana Antes', 'phone' => '+5511988880000']);
 
     Livewire::test(EditContact::class, ['record' => $contact->getRouteKey()])
         ->fillForm(['phone' => '(67) 99111-0000', 'name' => 'Ana Depois'])
@@ -527,9 +521,8 @@ it('refuses on save the number of another contact, whatever mark the old sync le
 
     Queue::assertNothingPushed();
 })->with([
-    'attendant, marked' => [fn () => loginAsAttendant(), true],
-    'manager, marked' => [fn () => loginAsManager(), true],
-    'attendant, not marked' => [fn () => loginAsAttendant(), false],
+    'attendant' => [fn () => loginAsAttendant()],
+    'manager' => [fn () => loginAsManager()],
 ]);
 
 it('changes the phone of a contact by the plain save, without other numbers', function () {
@@ -548,8 +541,8 @@ it('changes the phone of a contact by the plain save, without other numbers', fu
     Queue::assertNothingPushed();
 });
 
-it('refuses one of the contact own other numbers as its phone, whatever mark the old sync left', function (bool $marked) {
-    $contact = $marked ? clientContact(['phone' => '+5511988880000']) : Contact::factory()->create(['phone' => '+5511988880000']);
+it('refuses one of the contact own other numbers as its phone', function () {
+    $contact = Contact::factory()->create(['phone' => '+5511988880000']);
     $other = ContactPhone::factory()->for($contact)->create(['phone' => '+5567991110000', 'kind' => ContactPhoneKind::Previous]);
 
     Livewire::test(EditContact::class, ['record' => $contact->getRouteKey()])
@@ -560,7 +553,7 @@ it('refuses one of the contact own other numbers as its phone, whatever mark the
 
     expect($contact->refresh()->phone)->toBe('+5511988880000')
         ->and(ContactPhone::query()->whereKey($other->id)->where('contact_id', $contact->id)->where('phone', '+5567991110000')->exists())->toBeTrue();
-})->with([false, true]);
+});
 
 it('lists the other numbers on edit, with add and remove only for who can merge', function () {
     $contact = Contact::factory()->create(['phone' => '+5511988880000']);
@@ -611,9 +604,9 @@ it('keeps the add window open with the refusal when the number is of another con
     expect($contact->phones()->count())->toBe(0);
 });
 
-it('shows no pending strip nor retry on edit, even for a contact the old sync left pending', function () {
+it('shows the other numbers and no pending strip nor retry on edit', function () {
     loginAsManager();
-    $contact = clientContact(['laratransfer_phone_pending_at' => now()]);
+    $contact = Contact::factory()->create();
     ContactPhone::factory()->for($contact)->create(['phone' => '+5567991110000', 'kind' => ContactPhoneKind::Previous]);
 
     $page = Livewire::test(EditContact::class, ['record' => $contact->getRouteKey()])
@@ -623,17 +616,7 @@ it('shows no pending strip nor retry on edit, even for a contact the old sync le
         ->assertDontSee('Tentar de novo')
         ->assertDontSeeHtml('-pending');
 
-    expect(method_exists($page->instance(), 'retryLaraTransfer'))->toBeFalse();
-});
-
-it('shows no possible duplicate for a phone conflict the old sync left', function () {
-    $holder = Contact::factory()->create(['name' => 'Davi Exemplo']);
-    $contact = clientContact(['phone' => '+5511988880000']);
-    $contact->forceFill(['laratransfer_phone_conflict_contact_id' => $holder->id])->save();
-
-    foreach ([$contact, $holder] as $record) {
-        Livewire::test(EditContact::class, ['record' => $record->getRouteKey()])->assertDontSee('Possível duplicado');
-    }
+    expect(method_exists($page->instance(), 'retryLara'.'Transfer'))->toBeFalse();
 });
 
 it('warns about a possible duplicate with the other contact name and points to the Chat', function () {

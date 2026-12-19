@@ -6,8 +6,6 @@ use App\Models\Conversation;
 use App\Models\Simulation;
 use App\Models\Stage;
 use App\Models\WhatsappNumber;
-use App\Services\LaraTransfer\LaraTransferClient;
-use Tests\Support\FakeLaraTransferClient;
 
 beforeEach(function () {
     config(['services.n8n.secret' => 'segredo-n8n', 'services.n8n.ai_name' => 'Bela']);
@@ -106,7 +104,6 @@ it('serves a client simulation without the contact snapshot', function () {
 it('counts the real contact JetSales legacy for a simulation without serving it in previous', function () {
     $contact = Contact::factory()->create(['phone' => '+5511999990000']);
     Conversation::factory()->legacy()->for($contact)->for($this->sdr)->openedAt(now()->subYear()->toImmutable())->create();
-    $this->app->instance(LaraTransferClient::class, new FakeLaraTransferClient);
     $simulation = Simulation::factory()->create([
         'conversation_id' => Conversation::factory()->simulation()->for($this->sdr)->for(Contact::factory()->simulation()),
         'mode' => SimulationMode::Client,

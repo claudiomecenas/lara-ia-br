@@ -1,7 +1,6 @@
 <?php
 
 use App\Enums\UserRole;
-use App\Models\Contact;
 use App\Models\User;
 use App\Services\Whatsapp\WhatsappCloudApi;
 use App\Support\InitialContent;
@@ -128,26 +127,4 @@ function fakeWhatsapp(): FakeWhatsappCloudApi
     app()->instance(WhatsappCloudApi::class, $fake);
 
     return $fake;
-}
-
-/**
- * A real contact marked as a LaraTransfer client. The mark columns are not fillable, so they are
- * written with forceFill.
- *
- * @param  array<string, mixed>  $attributes
- */
-function clientContact(array $attributes = []): Contact
-{
-    $mark = [];
-    foreach (['laratransfer_client_id', 'laratransfer_phone_pending_at', 'laratransfer_phone_issue'] as $column) {
-        if (array_key_exists($column, $attributes)) {
-            $mark[$column] = $attributes[$column];
-            unset($attributes[$column]);
-        }
-    }
-
-    $contact = Contact::factory()->create($attributes);
-    $contact->forceFill(['laratransfer_client_id' => 7, ...$mark])->save();
-
-    return $contact->fresh();
 }

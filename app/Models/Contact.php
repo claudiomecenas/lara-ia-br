@@ -4,8 +4,6 @@ namespace App\Models;
 
 use App\Enums\ContactPersonType;
 use App\Enums\ContactSource;
-use App\Enums\LaraTransferClientType;
-use App\Enums\LaraTransferPhoneIssue;
 use App\Enums\MarketingConsent;
 use App\Support\BrazilianStates;
 use App\Support\ContactEmails;
@@ -39,14 +37,7 @@ use InvalidArgumentException;
  * @property CarbonImmutable|null $marketing_consent_at when the consent last changed
  * @property ContactSource $source
  * @property int|null $jetsales_id
- * @property int|null $laratransfer_client_id
- * @property int|null $laratransfer_transfers trips of the client at LaraTransfer; null when not a client
- * @property LaraTransferClientType|null $laratransfer_client_type
- * @property CarbonImmutable|null $laratransfer_synced_at
  * @property CarbonImmutable|null $inbound_cutoff_at messages received before this moment do not count for the 24 h window
- * @property CarbonImmutable|null $laratransfer_phone_pending_at since when the phone here waits to reach LaraTransfer
- * @property LaraTransferPhoneIssue|null $laratransfer_phone_issue why it has not arrived yet
- * @property int|null $laratransfer_phone_conflict_contact_id contact that holds the phone at LaraTransfer
  * @property string|null $wa_id id of the contact at Meta, as it came in the last inbound message
  * @property list<array<string, mixed>>|null $jetsales_data original JetSales rows, one per merged line
  * @property CarbonImmutable|null $deleted_at
@@ -100,11 +91,7 @@ class Contact extends Model
             'birthday' => 'immutable_date',
             'marketing_consent' => MarketingConsent::class,
             'marketing_consent_at' => 'immutable_datetime',
-            'laratransfer_client_type' => LaraTransferClientType::class,
-            'laratransfer_synced_at' => 'immutable_datetime',
             'inbound_cutoff_at' => 'immutable_datetime',
-            'laratransfer_phone_pending_at' => 'immutable_datetime',
-            'laratransfer_phone_issue' => LaraTransferPhoneIssue::class,
         ];
     }
 
@@ -142,11 +129,6 @@ class Contact extends Model
         return $this->hasMany(ContactPhone::class)->latest('created_at')->latest('id');
     }
 
-    public function hasLaraTransferPhonePending(): bool
-    {
-        return $this->laratransfer_phone_pending_at !== null;
-    }
-
     public function hasActiveEmail(): bool
     {
         return $this->activeEmails()->exists();
@@ -161,59 +143,6 @@ class Contact extends Model
     protected function real(Builder $query): void
     {
         $query->where('is_simulation', false);
-    }
-
-    /**
-     * Contacts that are clients at LaraTransfer.
-     *
-     * @param  Builder<Contact>  $query
-     */
-    #[Scope]
-    protected function client(Builder $query): void
-    {
-        $query->whereNotNull('laratransfer_client_id');
-    }
-
-    /**
-     * @param  Builder<Contact>  $query
-     */
-    #[Scope]
-    protected function notClient(Builder $query): void
-    {
-        $query->whereNull('laratransfer_client_id');
-    }
-
-    /**
-     * Clients with at least one trip.
-     *
-     * @param  Builder<Contact>  $query
-     */
-    #[Scope]
-    protected function traveled(Builder $query): void
-    {
-        $query->where('laratransfer_transfers', '>=', 1);
-    }
-
-    /**
-     * Recurring clients: two or more trips.
-     *
-     * @param  Builder<Contact>  $query
-     */
-    #[Scope]
-    protected function recurringClient(Builder $query): void
-    {
-        $query->where('laratransfer_transfers', '>=', 2);
-    }
-
-    /**
-     * Clients that never traveled.
-     *
-     * @param  Builder<Contact>  $query
-     */
-    #[Scope]
-    protected function notTraveled(Builder $query): void
-    {
-        $query->whereNotNull('laratransfer_client_id')->where('laratransfer_transfers', 0);
     }
 
     /**

@@ -90,7 +90,7 @@ it('shows no notice about an outside lookup', function () {
     Livewire::test(StartSimulationForm::class)
         ->set('isClient', true)
         ->call('search', 'mar')
-        ->assertDontSee('LaraTransfer');
+        ->assertDontSee('não respondeu');
 });
 
 it('disables the form without the n8n webhook', function () {

@@ -24,14 +24,14 @@ it('lists real contacts without needing a conversation, leaving out refused, sim
 
     $talked = lead();
     $silent = Contact::factory()->create();
-    $client = Contact::factory()->laraTransferClient()->create();
+    $fromWhatsapp = Contact::factory()->whatsapp()->create();
     $refused = lead(['marketing_consent' => MarketingConsent::Refused]);
     $simulation = lead(['is_simulation' => true]);
     $trashed = lead();
     $trashed->delete();
 
     Livewire::test(MarketingAudience::class)
-        ->assertCanSeeTableRecords([$talked, $silent, $client])
+        ->assertCanSeeTableRecords([$talked, $silent, $fromWhatsapp])
         ->assertCanNotSeeTableRecords([$refused, $simulation, $trashed]);
 });
 
@@ -202,17 +202,6 @@ it('redirects the old address to the page with Sem e-mail applied', function () 
         ->test(MarketingAudience::class)
         ->assertCanSeeTableRecords([$without])
         ->assertCanNotSeeTableRecords([$with]);
-});
-
-it('counts recurring clients as the ones with two or more trips', function () {
-    Contact::factory()->laraTransferClient(0)->create();
-    Contact::factory()->laraTransferClient(1)->create();
-    $twice = Contact::factory()->laraTransferClient(2)->create();
-    $often = Contact::factory()->laraTransferClient(7)->create();
-    Contact::factory()->create();
-
-    expect(Contact::query()->recurringClient()->pluck('id')->sort()->values()->all())
-        ->toBe(collect([$twice->id, $often->id])->sort()->values()->all());
 });
 
 it('shows exactly two numbers: contacts and contacts with email', function () {

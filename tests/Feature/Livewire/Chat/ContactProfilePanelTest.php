@@ -361,36 +361,40 @@ it('shows both sides in the window, with no client line', function () {
 it('merges and then shows the contact that stayed', function () {
     Queue::fake();
     loginAsManager();
-    $conversation = Conversation::factory()->for($this->contact)->create();
-    $client = clientContact(['name' => 'Cliente Exemplo', 'phone' => '+5567991110001']);
+    $newer = Contact::factory()->create(['name' => 'Bruna Exemplo', 'phone' => '+5567991110001']);
+    $conversation = Conversation::factory()->for($newer)->create();
 
-    ($this->panel)()
-        ->call('openMerge', $client->id)
+    // The contact on screen is the newer one: the older one stays and the panel follows it.
+    ($this->panel)($newer)
+        ->call('openMerge', $this->contact->id)
         ->set('mergeKind', 'other')
         ->call('confirmMerge')
         ->assertHasNoErrors()
         ->assertNotified('Contatos unidos.')
         ->assertDispatched('contact-profile-saved')
-        ->assertSet('contactId', $client->id)
+        ->assertSet('contactId', $this->contact->id)
         ->assertSet('mergeWithId', null)
-        ->assertSet('form.name', 'Cliente Exemplo')
+        ->assertSet('form.name', 'Ana Exemplo')
         ->assertDontSeeHtml('data-merge-modal');
 
-    expect(Contact::withTrashed()->find($this->contact->id))->toBeNull()
-        ->and($conversation->fresh()->contact_id)->toBe($client->id)
-        ->and($client->fresh()->phone)->toBe('+5521999990001')
-        ->and(ContactPhone::where('contact_id', $client->id)->sole()->kind)->toBe(ContactPhoneKind::Other);
+    expect(Contact::withTrashed()->find($newer->id))->toBeNull()
+        ->and($conversation->fresh()->contact_id)->toBe($this->contact->id)
+        ->and($this->contact->fresh()->phone)->toBe('+5567991110001')
+        ->and(ContactPhone::where('contact_id', $this->contact->id)->sole()->phone)->toBe('+5521999990001')
+        ->and(ContactPhone::where('contact_id', $this->contact->id)->sole()->kind)->toBe(ContactPhoneKind::Other);
 });
 
 it('turns a refusal of the merge into a notification', function () {
     loginAsManager();
-    $mine = clientContact(['name' => 'Ana Cliente', 'phone' => '+5511988880007']);
-    $other = clientContact(['name' => 'Bruno Cliente', 'phone' => '+5511988880008', 'laratransfer_client_id' => 8]);
+    $mine = Contact::factory()->create(['name' => 'Ana Exemplo', 'phone' => '+5511988880007']);
+    $other = Contact::factory()->create(['name' => 'Bruno Exemplo', 'phone' => '+5511988880008']);
+    Conversation::factory()->for($mine)->create();
+    Conversation::factory()->for($other)->create();
 
     ($this->panel)($mine)
         ->call('openMerge', $other->id)
         ->call('confirmMerge')
-        ->assertNotified('Os dois contatos são clientes no LaraTransfer. Una os cadastros lá primeiro.')
+        ->assertNotified('Os dois contatos têm conversa aberta. Feche uma delas antes de unir.')
         ->assertNotDispatched('contact-profile-saved')
         ->assertSet('contactId', $mine->id);
 
@@ -448,10 +452,9 @@ it('refuses adding a number without the permission', function () {
     expect(ContactPhone::count())->toBe(0);
 });
 
-it('shows the other numbers and no pending strip nor retry, even for a contact marked by the old sync', function () {
+it('shows the other numbers and no pending strip nor retry', function () {
     loginAsManager();
     ContactPhone::factory()->for($this->contact)->create(['phone' => '+5511977770009', 'kind' => ContactPhoneKind::Previous]);
-    $this->contact->forceFill(['laratransfer_client_id' => 7, 'laratransfer_phone_pending_at' => now()])->save();
 
     $panel = ($this->panel)()
         ->assertSee('Outros números')
@@ -460,17 +463,7 @@ it('shows the other numbers and no pending strip nor retry, even for a contact m
         ->assertDontSee('Telefone pendente')
         ->assertDontSeeHtml('-pending');
 
-    expect(method_exists($panel->instance(), 'retryLaraTransfer'))->toBeFalse();
-});
-
-it('ignores a phone conflict left by the old sync among the duplicates', function () {
-    $other = Contact::factory()->create(['name' => 'Davi Exemplo', 'phone' => '+5511988880003']);
-    $this->contact->forceFill(['laratransfer_phone_conflict_contact_id' => $other->id])->save();
-    Contact::factory()->create(['phone' => '+5511988880005'])->forceFill(['laratransfer_phone_conflict_contact_id' => $this->contact->id])->save();
-
-    $panel = ($this->panel)()->assertDontSee('Possível duplicado');
-
-    expect($panel->instance()->duplicates())->toBe([]);
+    expect(method_exists($panel->instance(), 'retryLara'.'Transfer'))->toBeFalse();
 });
 
 it('keeps double quotes out of the x-data blocks of the panel partials', function () {

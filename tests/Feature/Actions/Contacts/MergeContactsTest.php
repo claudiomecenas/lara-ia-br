@@ -44,7 +44,7 @@ function inboundAgo(Conversation $conversation, int $minutesAgo): Message
 
 it('une no caso do cliente que trocou de número', function () {
     $actor = loginAsManager();
-    $old = clientContact(['name' => 'Emília Exemplo', 'phone' => '+5511988880000', 'email' => 'emilia@exemplo.test', 'laratransfer_client_id' => 7]);
+    $old = Contact::factory()->create(['name' => 'Emília Exemplo', 'phone' => '+5511988880000', 'email' => 'emilia@exemplo.test']);
     $new = Contact::factory()->create(['name' => 'Emília', 'phone' => '+5567991110000', 'wa_id' => '556791110000']);
     Conversation::factory()->closed()->count(2)->create(['contact_id' => $old->id]);
     Conversation::factory()->legacy()->create(['contact_id' => $old->id]);
@@ -62,7 +62,6 @@ it('une no caso do cliente que trocou de número', function () {
         ->and($kept->phone)->toBe('+5567991110000')
         ->and($kept->wa_id)->toBe('556791110000')
         ->and($kept->uf)->toBe('MS')
-        ->and($kept->laratransfer_client_id)->toBe(7)
         ->and($kept->name)->toBe('Emília Exemplo')
         ->and($kept->phones()->pluck('kind', 'phone')->all())->toBe(['+5511988880000' => ContactPhoneKind::Previous])
         ->and(Conversation::withLegacy()->where('contact_id', $old->id)->count())->toBe(4)
@@ -74,15 +73,51 @@ it('une no caso do cliente que trocou de número', function () {
         ->and($kept->inbound_cutoff_at)->toBeNull();
 });
 
-it('keeps the oldest contact when neither is a client', function () {
-    $older = Contact::factory()->create(['phone' => '+5511988880000']);
-    $newer = Contact::factory()->create(['phone' => '+5567991110000']);
+it('keeps the contact of the smaller id, whatever the order of the arguments', function (bool $smallerFirst, string $primary) {
+    $actor = loginAsManager();
+    $smaller = Contact::factory()->create(['name' => 'Emília Exemplo', 'phone' => '+5511988880000']);
+    $larger = Contact::factory()->create(['name' => 'Emília', 'phone' => '+5567991110000']);
+    $moved = Conversation::factory()->closed()->create(['contact_id' => $larger->id]);
+    [$a, $b] = $smallerFirst ? [$smaller, $larger] : [$larger, $smaller];
 
-    $kept = mergeContacts($newer, $older, '+5567991110000');
+    $kept = mergeContacts($a, $b, $primary);
 
-    expect($kept->id)->toBe($older->id)
-        ->and($kept->phone)->toBe('+5567991110000')
-        ->and(Contact::withTrashed()->find($newer->id))->toBeNull();
+    $other = $primary === '+5511988880000' ? '+5567991110000' : '+5511988880000';
+    $merge = ContactMerge::query()->sole();
+
+    expect($smaller->id)->toBeLessThan($larger->id)
+        ->and($kept->id)->toBe($smaller->id)
+        ->and($kept->name)->toBe('Emília Exemplo')
+        ->and($kept->phone)->toBe($primary)
+        ->and($kept->phones()->pluck('kind', 'phone')->all())->toBe([$other => ContactPhoneKind::Previous])
+        ->and(Contact::withTrashed()->find($larger->id))->toBeNull()
+        ->and(Contact::withTrashed()->count())->toBe(1)
+        ->and($moved->refresh()->contact_id)->toBe($smaller->id)
+        ->and($merge->contact_id)->toBe($smaller->id)
+        ->and($merge->primary_phone)->toBe($primary)
+        ->and($merge->user_id)->toBe($actor->id)
+        ->and($merge->absorbed['id'])->toBe($larger->id)
+        ->and($merge->absorbed['phone'])->toBe('+5567991110000')
+        ->and($merge->absorbed['conversation_ids'])->toBe([$moved->id]);
+})->with([
+    'smaller first, its phone stays' => [true, '+5511988880000'],
+    'smaller first, the other phone stays' => [true, '+5567991110000'],
+    'larger first, its phone stays' => [false, '+5567991110000'],
+    'larger first, the other phone stays' => [false, '+5511988880000'],
+]);
+
+it('records the merge on the open conversation of the kept contact', function () {
+    $actor = loginAsManager();
+    $actor->forceFill(['name' => 'Gerente Exemplo'])->save();
+    $smaller = Contact::factory()->create(['phone' => '+5511988880000']);
+    $larger = Contact::factory()->create(['phone' => '+5567991110000']);
+    $open = Conversation::factory()->create(['contact_id' => $smaller->id, 'last_inbound_at' => now()->subMinutes(10)]);
+
+    mergeContacts($larger, $smaller, '+5511988880000');
+
+    expect($open->refresh()->last_inbound_at)->not->toBeNull()
+        ->and($open->messages()->where('type', MessageType::Event)->pluck('body')->all())
+        ->toBe(['Gerente Exemplo uniu este contato ao cadastro de +55 (67) 99111-0000']);
 });
 
 it('closes the window of the open conversation of the number that did not stay primary', function () {
@@ -270,7 +305,6 @@ it('moves the number that stops being primary out of a third contact and records
             'phone' => '+5567991110000',
             'source' => 'manual',
             'jetsales_id' => null,
-            'laratransfer_client_id' => null,
             'emails' => [['email' => 'emi@exemplo.test', 'source' => 'manual', 'removed' => false]],
             'created_at' => $newer->created_at?->toIso8601String(),
             'conversation_ids' => [$moved->id],
@@ -278,23 +312,18 @@ it('moves the number that stops being primary out of a third contact and records
         ]);
 });
 
-it('brings the other numbers and the earlier merges of the absorbed contact and clears the possible duplicate', function () {
+it('brings the other numbers and the earlier merges of the absorbed contact', function () {
     $older = Contact::factory()->create(['phone' => '+5511988880000']);
     $newer = Contact::factory()->create(['phone' => '+5567991110000']);
     $extra = ContactPhone::factory()->create(['contact_id' => $newer->id, 'kind' => ContactPhoneKind::Other]);
     ContactPhone::factory()->create(['contact_id' => $older->id, 'phone' => '+5567991110000']);
     $earlier = ContactMerge::create(['contact_id' => $newer->id, 'absorbed' => ['id' => 1], 'primary_phone' => '+5567991110000', 'user_id' => null]);
-    $older->forceFill(['laratransfer_phone_conflict_contact_id' => $newer->id])->save();
-    $watcher = Contact::factory()->create();
-    $watcher->forceFill(['laratransfer_phone_conflict_contact_id' => $older->id])->save();
 
     $kept = mergeContacts($older, $newer, '+5567991110000');
 
     expect($extra->refresh()->contact_id)->toBe($kept->id)
         ->and($kept->phones()->pluck('phone')->all())->toEqualCanonicalizing([$extra->phone, '+5511988880000'])
-        ->and($earlier->refresh()->contact_id)->toBe($kept->id)
-        ->and($kept->laratransfer_phone_conflict_contact_id)->toBeNull()
-        ->and($watcher->refresh()->laratransfer_phone_conflict_contact_id)->toBeNull();
+        ->and($earlier->refresh()->contact_id)->toBe($kept->id);
 });
 
 it('tells the screens about every moved conversation', function () {
@@ -316,14 +345,6 @@ it('accepts the primary phone typed with a mask', function () {
     $newer = Contact::factory()->create(['phone' => '+5567991110000']);
 
     expect(mergeContacts($older, $newer, '(67) 99111-0000')->phone)->toBe('+5567991110000');
-});
-
-it('refuses two LaraTransfer clients', function () {
-    $a = clientContact(['phone' => '+5511988880000', 'laratransfer_client_id' => 7]);
-    $b = clientContact(['phone' => '+5567991110000', 'laratransfer_client_id' => 8]);
-
-    expect(fn () => mergeContacts($a, $b, '+5511988880000'))
-        ->toThrow(ContactActionNotAllowed::class, 'Os dois contatos são clientes no LaraTransfer. Una os cadastros lá primeiro.');
 });
 
 it('refuses two contacts with open conversations', function () {
@@ -377,7 +398,7 @@ it('needs the merge permission', function () {
 });
 
 it('lands the next message of the primary number on the merged contact', function () {
-    $older = clientContact(['phone' => '+5511988880000', 'laratransfer_client_id' => 7]);
+    $older = Contact::factory()->create(['phone' => '+5511988880000']);
     $newer = Contact::factory()->create(['phone' => '+5567991110000']);
     $open = Conversation::factory()->create(['contact_id' => $newer->id]);
     mergeContacts($older, $newer, '+5567991110000');

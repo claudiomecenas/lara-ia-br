@@ -12,4 +12,3 @@ Schedule::command('bela:close-silent')->hourly();
 Schedule::command('bela:abandon-simulations')->hourly();
 Schedule::command('bela:watch-replies')->everyMinute()->withoutOverlapping();
 Schedule::command('contacts:harvest-emails --open')->dailyAt('03:00')->timezone(config('app.display_timezone'))->withoutOverlapping();
-Schedule::command('laratransfer:sync-clients')->dailyAt('02:30')->timezone(config('app.display_timezone'))->withoutOverlapping();

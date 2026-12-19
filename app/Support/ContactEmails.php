@@ -42,7 +42,6 @@ class ContactEmails
                     'email' => $new,
                     'source' => $created ? match ($contact->source) {
                         ContactSource::JetSales => ContactEmailSource::JetSales,
-                        ContactSource::LaraTransfer => ContactEmailSource::LaraTransfer,
                         default => ContactEmailSource::Manual,
                     } : ContactEmailSource::Manual,
                 ]);

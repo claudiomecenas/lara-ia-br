@@ -91,18 +91,6 @@ return [
         'reply_alert_emails' => env('BELA_REPLY_ALERT_EMAILS'),
     ],
 
-    'laratransfer' => [
-        // URL base e token da API do LaraTransfer (consulta de transfers do cliente). Vazio desliga a consulta.
-        'url' => env('LARATRANSFER_API_URL'),
-        'token' => env('LARATRANSFER_API_TOKEN'),
-        // Tempo limite, em segundos, da chamada ao LaraTransfer.
-        'timeout' => (int) env('LARATRANSFER_API_TIMEOUT', 3),
-        // Tempo limite, em segundos, de cada página da sincronização diária de clientes.
-        'sync_timeout' => (int) env('LARATRANSFER_SYNC_TIMEOUT', 30),
-        // Quantos transfers recentes do cliente trazer.
-        'transfers_limit' => (int) env('LARATRANSFER_TRANSFERS_LIMIT', 10),
-    ],
-
     'ai_fallback' => [
         // Intervalo mínimo, em minutos, entre alertas de falha da IA.
         'alert_every_minutes' => (int) env('AI_FALLBACK_ALERT_EVERY_MINUTES', 60),
