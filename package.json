@@ -1,0 +1,41 @@
+{
+    "$schema": "https://www.schemastore.org/package.json",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "build": "vp build",
+        "dev": "vp dev"
+    },
+    "dependencies": {
+        "concurrently": "^10.0.3",
+        "emoji-picker-element": "1.29.1",
+        "emoji-picker-element-data": "1.8.0",
+        "fontaine": "^0.8.2",
+        "laravel-vite-plugin": "^3.1",
+        "opus-recorder": "8.0.5",
+        "pdfjs-dist": "6.5.438",
+        "vite": "npm:@voidzero-dev/vite-plus-core@0.3.3",
+        "vite-plus": "0.3.3"
+    },
+    "optionalDependencies": {
+        "@laravel/multiplex": "^0.4.1",
+        "@rollup/rollup-linux-x64-gnu": "4.9.5",
+        "@tailwindcss/oxide-linux-x64-gnu": "^4.0.1",
+        "@voidzero-dev/vite-plus-linux-x64-gnu": "0.3.3",
+        "lightningcss-linux-x64-gnu": "^1.29.1"
+    },
+    "overrides": {
+        "vite": "npm:@voidzero-dev/vite-plus-core@0.3.3"
+    },
+    "devEngines": {
+        "packageManager": {
+            "name": "npm",
+            "version": "12.2.0",
+            "onFail": "download"
+        }
+    },
+    "devDependencies": {
+        "@tailwindcss/vite": "^4.3.3",
+        "tailwindcss": "^4.3.3"
+    }
+}
