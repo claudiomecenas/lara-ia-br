@@ -7,7 +7,7 @@
 ### Runtime and language
 
 - **Language**: PHP ^8.3 (`composer.json`; CI usa `php-version: '8.3'`; imagem do Sail é `runtimes/8.5`)
-- **Framework**: Laravel ^13.17 (travado em v13.36.0) + Filament ^5.0 (v5.10.1) + Livewire ^4.1 (v4.4.7)
+- **Framework**: Laravel ^13.17 (travado em v13.48.0) + Filament ^5.0 (v5.12.7) + Livewire ^4.1 (v4.4.13)
 
 | Item | Value | Evidence |
 |---|---|---|
@@ -29,6 +29,7 @@
 | Fuso | `app.timezone` = `UTC`; `app.display_timezone` = `America/Sao_Paulo` | `config/app.php` |
 | Ambiente local | Laravel Sail: `laravel.test` (portas 80, 5173, 8080), `pgsql`, `redis` | `compose.yaml` |
 | CI | GitHub Actions `tests`: push em `main` e pull request; `composer setup` + `composer ci:check` | `.github/workflows/tests.yml` |
+| Ferramentas de agente | Laravel Boost ^2.2 (v2.11.2): servidor MCP `laravel-boost` (`vendor/bin/sail artisan boost:mcp`), 9 skills em `.claude/skills/`; `composer` roda `boost:update` no `post-update-cmd` | `boost.json`, `.mcp.json`, `composer.json` |
 
 Comandos dos manifestos:
 
@@ -48,11 +49,11 @@ Comandos dos manifestos:
 | Runner | Pest (sobre PHPUnit 12.5.33), via `php artisan test` | ^4.7 (v4.7.8) |
 | Plugin | `pestphp/pest-plugin-laravel` | ^4.1 |
 | Assertions | API `expect()` do Pest; expectativa própria `toBeOne` (`tests/Pest.php`) | — |
-| Mocks | `mockery/mockery`; fakes escritos à mão em `tests/Support/` (`FakeWhatsappCloudApi`, `FakeN8nClient`, `FakeConversationSummarizer`, `FakeSpeechToText`) | ^1.6 |
+| Mocks | `mockery/mockery`; fakes escritos à mão em `tests/Support/` (`FakeWhatsappCloudApi`, `FakeN8nClient`, `FakeConversationSummarizer`, `FakeSpeechToText`, `DenyContactUpdatePolicy`) | ^1.6 |
 | Dados | Factories (13 em `database/factories/`), `fakerphp/faker` | ^1.24 |
 | Coverage | não encontrado (CI usa `coverage: none`) | — |
-| Análise estática | Larastan / PHPStan nível 7 (`phpstan.neon`) | ^3.9 (larastan v3.13.0, phpstan 2.3.1) |
-| Estilo | Laravel Pint, preset `laravel` (`pint.json`) | ^1.27 (v1.32.1) |
+| Análise estática | Larastan / PHPStan nível 7 (`phpstan.neon`) | ^3.9 (larastan v3.16.0, phpstan 2.4.0) |
+| Estilo | Laravel Pint, preset `laravel` (`pint.json`) | ^1.27 (v1.33.0) |
 
 - Suítes: `Unit` (`tests/Unit`) e `Feature` (`tests/Feature`); 196 arquivos `*Test.php`.
 - `tests/Pest.php`: `RefreshDatabase` em toda a suíte `Feature`.

@@ -50,10 +50,11 @@
 - Decisão fica em `app/Policies/` (13 policies) e no `Gate::before` do `AppServiceProvider` (super admin passa em tudo).
 - Permissões são lista fixa em `App\Enums\Permission`; hierarquia em `App\Support\RoleHierarchy` (`outranks`, `canAssign`).
 - Rota web usa a policy por middleware: `can:exportContacts,App\Models\Contact` (`routes/web.php`).
+- Actions de contato autorizam dentro da transação: `LocksContact::lockContact` chama `Gate::forUser($actor)->authorize('update', $contact)`; `AddContactPhone`, `RemoveContactPhone` e `MergeContacts` exigem também `merge` (`ContactPolicy::merge`, permissão `unir_contatos`).
 
 ### 10. Telefone sempre canônico
 
-- E.164 com `+` e regra do 9º dígito por `App\Support\PhoneNormalizer` (usado em 20 arquivos de `app/`).
+- E.164 com `+` e regra do 9º dígito por `App\Support\PhoneNormalizer` (usado em 21 arquivos de `app/`).
 - O mutator `Contact::phone` lança `InvalidArgumentException` quando não normaliza; formulários validam com `App\Rules\CanonicalPhone`.
 
 ### 11. Banco em UTC, exibição pelo `LocalTime`

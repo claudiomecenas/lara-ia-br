@@ -29,14 +29,13 @@ Pacotes públicos que estruturam o código:
 
 | Package | Version | Role |
 |---|---|---|
-| `laravel/framework` | ^13.17 (v13.36.0) | framework web |
-| `filament/filament` | ^5.0 (v5.10.1) | painel `admin` |
-| `livewire/livewire` | ^4.1 (v4.4.7) | componentes de tela |
-| `livewire/blaze` | ^1.0 (v1.0.19) | componentes Blade |
+| `laravel/framework` | ^13.17 (v13.48.0) | framework web |
+| `filament/filament` | ^5.0 (v5.12.7) | painel `admin` |
+| `livewire/livewire` | ^4.1 (v4.4.13) | componentes de tela |
+| `livewire/blaze` | ^1.0 (v1.0.21) | componentes Blade |
 | `laravel/reverb` | ^1.12 | servidor WebSocket |
 | `spatie/laravel-permission` | ^8.3 | papéis e permissões |
 | `nunomaduro/essentials` | ^1.2 | padrões estritos (`config/essentials.php`) |
-| `openspout/openspout` | ^4.23 (v4.32.0) | leitura de planilhas; declarado no `composer.json`, sem uso em `app/` |
 | `anthropic-ai/sdk` | ^0.59.0 | cliente da Anthropic |
 | `league/flysystem-aws-s3-v3` | ^3.0 | disco S3 |
 | `laravel/tinker` | ^3.0 | REPL |
@@ -46,7 +45,7 @@ Pacotes públicos que estruturam o código:
 | `tailwindcss`, `@tailwindcss/vite` | ^4.3.3 | CSS |
 | `vite-plus` | 0.3.3 | build |
 
-Desenvolvimento: `pestphp/pest` ^4.7, `pestphp/pest-plugin-laravel` ^4.1, `mockery/mockery` ^1.6, `fakerphp/faker` ^1.24, `larastan/larastan` ^3.9, `laravel/pint` ^1.27, `laravel/sail` ^1.69, `laravel/boost` ^2.2, `laravel/pail` ^1.2.5, `laravel/pao` ^1.0.6, `nunomaduro/collision` ^8.9.3.
+Desenvolvimento: `pestphp/pest` ^4.7, `pestphp/pest-plugin-laravel` ^4.1, `mockery/mockery` ^1.6, `fakerphp/faker` ^1.24, `larastan/larastan` ^3.9, `laravel/pint` ^1.27, `laravel/sail` ^1.69, `laravel/boost` ^2.2 (v2.11.2; servidor MCP `laravel-boost` em `.mcp.json`, skills em `.claude/skills/`, `boost.json`), `laravel/pail` ^1.2.5, `laravel/pao` ^1.0.6, `nunomaduro/collision` ^8.9.3.
 
 ### Shared infrastructure
 

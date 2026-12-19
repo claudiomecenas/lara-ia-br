@@ -6,7 +6,7 @@
 
 ### Entities
 
-Fonte: 20 migrations em `database/migrations/` (esquema inicial consolidado: 1 arquivo por tabela) e models em `app/Models/`. Toda tabela de entidade tem `id` e `timestamps`, salvo indicação.
+Fonte: 21 migrations em `database/migrations/` (esquema inicial consolidado: 1 arquivo por tabela) e models em `app/Models/`. Toda tabela de entidade tem `id` e `timestamps`, salvo indicação.
 
 #### `contacts` — `App\Models\Contact`
 
@@ -118,9 +118,9 @@ Fonte: 20 migrations em `database/migrations/` (esquema inicial consolidado: 1 a
 
 | Item | Value |
 |---|---|
-| Engine | PostgreSQL 18 (`compose.yaml`: `postgres:18-alpine`); extensão `unaccent` criada por migration; SQL próprio do Postgres no código (`pg_advisory_xact_lock`, `jsonb`, índice por expressão, `check`) |
+| Engine | PostgreSQL 18 (`compose.yaml`: `postgres:18-alpine`); extensão `unaccent` criada por migration; SQL próprio do Postgres no código (`pg_advisory_xact_lock`, `unaccent(lower(...))`, índice por expressão, `check`) |
 | ORM | Eloquent (Laravel ^13.17) |
-| Schema location | `database/migrations/` (20 arquivos: 3 do framework `0001_01_01_*`, a extensão `unaccent`, 1 por tabela de `2026_12_19_100100` a `2026_12_19_101600` e `2026_12_19_109900_insert_initial_content`, a última) |
+| Schema location | `database/migrations/` (21 arquivos: 3 do framework `0001_01_01_*`, a extensão `unaccent`, 1 por tabela de `2026_12_19_100100` a `2026_12_19_101600` e `2026_12_19_109900_insert_initial_content`, a última) |
 | Migration tool | `php artisan migrate` |
 | Conteúdo inicial | `App\Support\InitialContent::install()` (permissões, papéis de sistema, etapas, motivos de fechamento; nenhum usuário), chamado pela última migration, `2026_12_19_109900_insert_initial_content.php`; pulado sob testes (`app()->runningUnitTests()`) |
 | Preenchimentos | `ContactBackfill`, `WhatsappBackfill`, `AwaitingReplyBackfill`, `ContactEmailBackfill` (`app/Support/`); nenhuma migration os chama |

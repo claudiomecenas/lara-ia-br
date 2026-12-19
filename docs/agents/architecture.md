@@ -34,7 +34,7 @@ app/
 └── Support/              # 37 helpers (PhoneNormalizer, Realtime, LocalTime, ContactPhones, InitialContent, ...)
 bootstrap/                # app.php (rotas, middleware, exceções), providers.php
 config/                   # 16 arquivos; services.php concentra as integrações
-database/                 # migrations/ (20: esquema inicial consolidado), factories/ (13), seeders/ (2)
+database/                 # migrations/ (21: esquema inicial consolidado), factories/ (13), seeders/ (2)
 resources/                # css/, js/ (chat-emoji, chat-images, chat-pdf, chat-recorder), views/
 routes/                   # api.php, web.php, console.php (agenda), channels.php
 tests/                    # Feature/ (19 subpastas), Unit/Support, Fixtures/meta, Support/ (fakes)

@@ -94,9 +94,9 @@ Campos do estado (`ConversationStateResource`):
 | `conversation.returning` | o contato tem conversa anterior a esta |
 | `conversation.whatsapp` | `{phone_number_id, label}` do número de saída; `null` em simulação ou sem número ativo |
 | `previous[]` | `id`, `opened_at`, `closed_at`, `reason`, `summary`; só o primeiro traz `messages` |
-| `ai` | exatamente `name` (`services.n8n.ai_name`, padrão `IA`), `google_reviews_url` (`services.ai.google_reviews_url`, nulo por padrão) e `business_hours` (`services.ai.business_hours`) |
+| `ai` | exatamente `name` (`services.n8n.ai_name`; `N8N_AI_NAME` ausente ou vazio vale `IA`), `google_reviews_url` (`services.ai.google_reviews_url`, nulo por padrão) e `business_hours` (`services.ai.business_hours`) |
 | `knowledge[]` | `title`, `keywords`, `content` |
-| `now` | hora ISO 8601 em `America/Sao_Paulo` (`services.ai.timezone`) |
+| `now` | hora ISO 8601 no fuso de exibição (`services.ai.timezone`, que segue `APP_DISPLAY_TIMEZONE`; padrão `America/Sao_Paulo`) |
 
 Campos da mensagem (`MessageResource`):
 

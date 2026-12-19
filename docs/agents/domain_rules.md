@@ -9,7 +9,7 @@
 - **Contato** (`Contact`): pessoa identificada por telefone canônico único; tem lista de e-mails e outros números.
 - **Conversa** (`Conversation`): atendimento de 1 contato; aberta (`closed_at` nulo) ou fechada; fica numa **etapa** (`Stage`) do quadro e pode ter atendente (`assigned_user_id`).
 - **Mensagem** (`Message`): tipo `inbound` (cliente), `outbound` (equipe), `ai` (IA), `note` (nota interna), `event` (evento do sistema); espécie `text`, `audio`, `image`, `document`, `sticker`, `location`, `contacts`, `unsupported`.
-- **IA**: atende a etapa com `stages.handled_by_ai = true`; o nome visível vem de `services.n8n.ai_name` (padrão `IA`); frases com artigo usam o texto fixo "a IA" / "da IA".
+- **IA**: atende a etapa com `stages.handled_by_ai = true`; o nome visível vem de `services.n8n.ai_name` (`N8N_AI_NAME`; ausente ou vazio vale `IA`); frases com artigo usam o texto fixo "a IA" / "da IA".
 - **Simulação** (`Simulation`, `is_simulation`): conversa de teste da IA, escondida pelo escopo global `NotSimulated`.
 - **Papel e permissão**: papéis são dados (`roles` com `label`, `level`, `is_system`); permissões são código (`App\Enums\Permission`).
 
@@ -172,6 +172,8 @@ Implementação: `App\Support\PhoneNormalizer`, mutator `Contact::phone`, `App\R
 - E-mails: tabela `contact_emails`; origem `manual` ou `conversation`; remoção lógica por `removed_at`; alerta `suspected_typo` ou `other_contact` (`App\Enums\ContactEmailAlert`). Mudam pelas Actions de `app/Actions/Contacts/` e pelo núcleo `App\Support\ContactEmails`.
 - Colheita: `HarvestEmailsFromConversation`, disparada depois do commit por `HandOffFromAi`, `TakeOverFromAi`, `TransferConversation` (trait `HarvestsEmailsAfterCommit`) e por `contacts:harvest-emails --open`.
 - Outros números: `contact_phones`, únicos na tabela, espécie `previous` ou `other`; mudam por `ChangeContactPhone`, `AddContactPhone`, `RemoveContactPhone`, `MergeContacts` sobre `App\Support\ContactPhones`.
+- Troca do telefone principal: `ChangeContactPhone` exige só `update` do contato (`LocksContact`; `RecordPolicy::update` libera quem entra no painel); o formulário de Contatos (`EditContact::handleRecordUpdate`) grava o telefone alterado por ela, na mesma transação do restante do cadastro, e o número antigo fica como `previous`. `AddContactPhone`, `RemoveContactPhone` e `MergeContacts` exigem `ContactPolicy::merge` (permissão `unir_contatos`).
+- Recusas de número (`ContactPhones::ensureAvailable`): inválido, já no cadastro, de simulação, de contato na lixeira, de outro contato, registrado no cadastro de outro contato.
 - União: `MergeContacts` mantém sempre o contato de menor id, apaga o absorvido e grava a fotografia em `contact_merges`. Recusa: o mesmo contato, as duas com conversa aberta, lixeira, simulação, principal que não é de nenhum dos dois.
 - Possível duplicado: pelo telefone, `App\Support\ContactDuplicates::byPhone` (o principal do contato registrado entre os outros números de outro contato); pelo e-mail, o alerta `other_contact` de `contact_emails`.
 - Destinatário no WhatsApp: `Contact::whatsappRecipient()` devolve o `wa_id` quando preenchido, senão os dígitos de `contacts.phone`.
