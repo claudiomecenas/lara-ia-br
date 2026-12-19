@@ -158,7 +158,7 @@ class ReceiveWhatsappMessage
             'type' => MessageType::Note,
             'kind' => MessageKind::Text,
             'user_id' => null,
-            'sender_name' => 'Lara Atende',
+            'sender_name' => (string) config('app.name'),
             'body' => "Este número está registrado como {$kind} de {$registration->contact->name} ({$ownerPhone}). Pergunte ao cliente se ele realmente usa os dois números. Se for a mesma pessoa, avise a gerência para unir os contatos.",
             'meta' => ['note' => Message::NOTE_PHONE_ALERT],
             'delivery_status' => null,

@@ -119,7 +119,7 @@ class HarvestEmailsFromConversation
                 'type' => MessageType::Note,
                 'kind' => MessageKind::Text,
                 'user_id' => null,
-                'sender_name' => 'Lara Atende',
+                'sender_name' => (string) config('app.name'),
                 'body' => self::ALERT_HEADER."\n".implode("\n", $lines),
                 'meta' => ['note' => Message::NOTE_EMAIL_ALERT],
                 'delivery_status' => null,

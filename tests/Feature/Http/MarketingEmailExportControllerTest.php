@@ -74,6 +74,6 @@ it('names the file after the product name, changing with app.name', function () 
 
     expect($first)->toContain("emails-laraia-{$day}.csv")
         ->and($second)->toContain("emails-outro-produto-{$day}.csv")
-        ->and($first.$second)->not->toContain('lara-atende')
+        ->and($first.$second)->not->toContain('lara'.'-atende')
         ->and($first.$second)->not->toContain('clientes-');
 });

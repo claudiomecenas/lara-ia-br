@@ -16,7 +16,7 @@ return [
 
     'broadcasting' => [
 
-        // Echo do painel, ligado ao Reverb do próprio Lara Atende. Sem REVERB_APP_KEY o painel não conecta e as telas usam o polling de reserva.
+        // Echo do painel, ligado ao Reverb do próprio sistema. Sem REVERB_APP_KEY o painel não conecta e as telas usam o polling de reserva.
         'echo' => env('REVERB_APP_KEY') ? [
             'broadcaster' => 'reverb',
             'key' => env('REVERB_APP_KEY'),

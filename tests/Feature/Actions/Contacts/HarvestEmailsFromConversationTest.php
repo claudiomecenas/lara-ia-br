@@ -108,7 +108,7 @@ it('records a suspected typo as pending and writes one red note', function () {
     $note = Message::where('type', MessageType::Note->value)->sole();
     expect($note->meta)->toBe(['note' => 'email_alert'])
         ->and($note->user_id)->toBeNull()
-        ->and($note->sender_name)->toBe('Lara Atende')
+        ->and($note->sender_name)->toBe(config('app.name'))
         ->and($note->body)->toContain('ana@gmial.com')->toContain('ana@gmail.com')
         ->and($note->body)->toStartWith('⚠ E-mail a conferir:')
         ->and($note->noteLook())->toBe('email_alert')

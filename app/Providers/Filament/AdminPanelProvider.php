@@ -51,9 +51,8 @@ class AdminPanelProvider extends PanelProvider
             ->login(Login::class)
             ->passwordReset()
             ->profile(EditProfile::class, isSimple: false)
-            ->brandLogo(fn (): string => asset('images/lara-atende-logo.png'))
-            ->brandLogoHeight('2.5rem')
-            ->favicon(fn (): string => asset('images/lara-atende-icon.png'))
+            ->brandName(fn (): string => (string) config('app.name'))
+            ->favicon(fn (): string => asset('favicon.svg'))
             ->colors([
                 'primary' => Color::hex('#0070F0'),
             ])

@@ -355,7 +355,7 @@ it('reports the incidents to ai-fallback with the feature ai, from the three inc
 });
 
 it('names no company, old system or old assistant in the three documents of the ai', function () {
-    $company = 'laratransfer|jetsales|legacy|seu '.'transfer|apptransfer|lara atende|lara-atende';
+    $company = 'laratransfer|jetsales|legacy|seu '.'transfer|apptransfer|lara '.'atende|lara'.'-atende';
     $service = '\b(transfers|um transfer|o transfer|de transfer)\b';
 
     foreach (['prompt.md', 'workflow.json', 'workflow.md'] as $file) {

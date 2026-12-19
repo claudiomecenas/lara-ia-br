@@ -471,7 +471,7 @@ it('writes a phone alert note when a new contact writes from a number registered
     expect($note->body)->toBe(sprintf(PHONE_ALERT_TEXT, 'número antigo', 'Bruno Teste', '+55 (67) 99111-0000'))
         ->and($note->meta)->toBe(['note' => 'phone_alert'])
         ->and($note->user_id)->toBeNull()
-        ->and($note->sender_name)->toBe('Lara Atende')
+        ->and($note->sender_name)->toBe(config('app.name'))
         ->and($note->isPhoneAlertNote())->toBeTrue()
         ->and($note->isAlertNote())->toBeTrue()
         ->and($note->noteLook())->toBe('phone_alert')

@@ -1,4 +1,4 @@
-<p>O Lara Atende recusou uma mensagem do WhatsApp porque ela chegou por um número que não está cadastrado, ou está inativo, em Cadastros → Números do WhatsApp.</p>
+<p>O {{ $appName }} recusou uma mensagem do WhatsApp porque ela chegou por um número que não está cadastrado, ou está inativo, em Cadastros → Números do WhatsApp.</p>
 
 <ul>
     <li><strong>Id do número na Meta:</strong> {{ $phoneNumberId }}</li>

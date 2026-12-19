@@ -98,8 +98,8 @@ it('refuses without calling n8n when the expected workflow name is missing or bl
 ]);
 
 it('carries no workflow name in the command and in the repository workflow', function () {
-    expect((string) file_get_contents(app_path('Console/Commands/PublishAiWorkflow.php')))->not->toContain('Lara-Atende')
-        ->and((string) file_get_contents(base_path('docs/ia/workflow.json')))->not->toContain('Lara-Atende');
+    expect((string) file_get_contents(app_path('Console/Commands/PublishAiWorkflow.php')))->not->toContain('Lara'.'-Atende')
+        ->and((string) file_get_contents(base_path('docs/ia/workflow.json')))->not->toContain('Lara'.'-Atende');
 });
 
 it('changes nothing when the workflow has another name', function () {

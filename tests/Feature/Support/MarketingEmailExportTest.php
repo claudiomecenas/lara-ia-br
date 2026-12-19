@@ -161,6 +161,6 @@ it('names the file by the product name and the day, with no client cut', functio
 
     expect($first)->toBe("emails-laraia-{$day}.csv")
         ->and($second)->toBe("emails-outro-produto-{$day}.csv")
-        ->and($first.$second)->not->toContain('lara-atende')
+        ->and($first.$second)->not->toContain('lara'.'-atende')
         ->and($first.$second)->not->toContain('clientes-');
 });
