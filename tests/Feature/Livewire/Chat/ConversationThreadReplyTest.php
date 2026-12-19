@@ -4,7 +4,6 @@ use App\Actions\Atendimento\StartSimulation;
 use App\Enums\MessageType;
 use App\Enums\SimulationMode;
 use App\Livewire\Chat\ConversationThread;
-use App\Livewire\Legacy\LegacyThread;
 use App\Livewire\Simulator\SimulationThread;
 use App\Models\ClosingReason;
 use App\Models\Contact;
@@ -208,7 +207,7 @@ it('renders a bubble whose quote is not loaded without lazy loading it', functio
     expect($html)->toContain('Respondendo')->not->toContain('data-reply-quote')->not->toContain('data-reply-button');
 });
 
-it('opens the Simulator and the Legacy with a message that quotes another', function () {
+it('opens the Simulator with a message that quotes another', function () {
     app()->instance(N8nClient::class, new FakeN8nClient);
     Stage::factory()->create(['name' => 'SDR', 'handled_by_ai' => true, 'position' => 0]);
     ClosingReason::factory()->create(['name' => 'Outro']);
@@ -218,14 +217,6 @@ it('opens the Simulator and the Legacy with a message that quotes another', func
 
     expect(Livewire::test(SimulationThread::class, ['simulationId' => $simulation->id])->html())
         ->toContain('Segunda do lead')->not->toContain('data-reply-quote');
-
-    loginAsManager();
-    $legacy = Conversation::factory()->legacy()->for(Contact::factory())->create();
-    $old = Message::factory()->for($legacy)->create(['body' => 'Antiga']);
-    Message::factory()->for($legacy)->create(['body' => 'Citando a antiga', 'reply_to_message_id' => $old->id]);
-
-    expect(Livewire::test(LegacyThread::class, ['conversationId' => $legacy->id])->html())
-        ->toContain('Citando a antiga')->not->toContain('data-reply-quote');
 });
 
 it('lets Esc cancel the reply unless a layer that takes Esc is open, the history panel not being one', function () {

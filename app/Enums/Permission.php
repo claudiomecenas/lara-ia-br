@@ -11,7 +11,6 @@ enum Permission: string
     case ManageUsers = 'gerenciar_usuarios';
     case ViewRoles = 'ver_papeis';
     case ManageRoles = 'gerenciar_papeis';
-    case ViewLegacy = 'ver_legado';
     case ManageWhatsapp = 'gerenciar_whatsapp';
     case TeachAi = 'ensinar_ia';
     case ExportContacts = 'exportar_contatos';
@@ -24,7 +23,6 @@ enum Permission: string
             self::ManageUsers => 'Criar, editar e excluir usuários',
             self::ViewRoles => 'Ver papéis e suas permissões',
             self::ManageRoles => 'Criar, editar e excluir papéis',
-            self::ViewLegacy => 'Consultar o legado do JetSales',
             self::ManageWhatsapp => 'Cadastrar números e modelos do WhatsApp',
             self::TeachAi => 'Ensinar a IA (conhecimento das campanhas)',
             self::ExportContacts => 'Exportar a lista de e-mails dos contatos',

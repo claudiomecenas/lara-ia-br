@@ -17,9 +17,9 @@ it('casts level and is_system', function () {
 });
 
 it('falls back to the name when the label is empty', function () {
-    $role = Role::query()->create(['name' => 'legacy', 'guard_name' => 'web', 'label' => '', 'level' => 10, 'is_system' => false]);
+    $role = Role::query()->create(['name' => 'apoio', 'guard_name' => 'web', 'label' => '', 'level' => 10, 'is_system' => false]);
 
-    expect($role->displayLabel())->toBe('legacy');
-    $role->label = 'Legado';
-    expect($role->displayLabel())->toBe('Legado');
+    expect($role->displayLabel())->toBe('apoio');
+    $role->label = 'Apoio';
+    expect($role->displayLabel())->toBe('Apoio');
 });

@@ -1,10 +1,7 @@
 <?php
 
-use App\Actions\Legacy\PromoteLegacyConversations;
 use App\Filament\Resources\Conversations\Pages\EditConversation;
 use App\Filament\Resources\Conversations\Pages\ListConversations;
-use App\Filament\Resources\LegacyConversations\Pages\ListLegacyConversations;
-use App\Filament\Resources\LegacyConversations\Pages\ViewLegacyConversation;
 use App\Http\Resources\Integrations\ConversationStateResource;
 use App\Livewire\Chat\ConversationList;
 use App\Livewire\Chat\ConversationThread;
@@ -58,11 +55,6 @@ it('lists the conversation without a stage in Conversas', function () {
         ->assertSee('Sem etapa');
 });
 
-it('lists and opens the legacy without a stage in the Legado menu', function () {
-    Livewire::test(ListLegacyConversations::class)->assertOk()->assertSee('Sem etapa');
-    Livewire::test(ViewLegacyConversation::class, ['record' => $this->legacy->id])->assertOk()->assertSee('Sem etapa');
-});
-
 it('gives the integration a null stage and never says the conversation is with the AI', function () {
     $summary = ConversationStateResource::summary($this->closed->fresh());
 
@@ -70,17 +62,6 @@ it('gives the integration a null stage and never says the conversation is with t
         ->and($summary['closed'])->toBeTrue()
         ->and($summary['with_ai'])->toBeFalse()
         ->and($this->closed->fresh()->isHandledByAi())->toBeFalse();
-});
-
-it('keeps in the legacy the ticket whose stage was deleted, instead of taking it to the board', function () {
-    $report = app(PromoteLegacyConversations::class)->handle(false);
-
-    $legacy = Conversation::withLegacy()->findOrFail($this->legacy->id);
-
-    expect($report->promoted)->toBe(0)
-        ->and($report->kept)->toBe(['no_stage' => 1])
-        ->and($legacy->is_legacy)->toBeTrue()
-        ->and($legacy->isOpen())->toBeFalse();
 });
 
 it('saves the conversation without a stage in Conversas without asking for one', function () {

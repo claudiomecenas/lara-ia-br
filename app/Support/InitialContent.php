@@ -88,18 +88,9 @@ final class InitialContent
     }
 
     /**
-     * Creates the permission to consult the JetSales legacy and gives it to the system roles that
-     * start with it (Gerente and Administrador). Kept out of install(): it arrived with a later
+     * Creates the permission to register WhatsApp numbers and templates and gives it to the system
+     * role that starts with it (Administrador). Kept out of install(): it arrived with a later
      * migration, which calls this on installations that already have their roles.
-     */
-    public function installLegacyPermission(): void
-    {
-        $this->installPermission(Permission::ViewLegacy);
-    }
-
-    /**
-     * Same as the legacy one, for the permission to register WhatsApp numbers and templates
-     * (Administrador).
      */
     public function installWhatsappPermission(): void
     {

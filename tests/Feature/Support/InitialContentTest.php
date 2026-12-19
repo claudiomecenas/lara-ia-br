@@ -45,7 +45,7 @@ it('creates permissions and system roles with their permissions', function () {
     installInitialContent();
 
     expect(PermissionModel::query()->orderBy('name')->pluck('name')->all())
-        ->toBe(['ensinar_ia', 'excluir_registros', 'exportar_contatos', 'gerenciar_papeis', 'gerenciar_usuarios', 'gerenciar_whatsapp', 'unir_contatos', 'ver_legado', 'ver_papeis']);
+        ->toBe(['ensinar_ia', 'excluir_registros', 'exportar_contatos', 'gerenciar_papeis', 'gerenciar_usuarios', 'gerenciar_whatsapp', 'unir_contatos', 'ver_papeis']);
 
     foreach (UserRole::cases() as $case) {
         $role = Role::findByName($case->value, 'web');
@@ -83,7 +83,7 @@ it('is idempotent', function () {
     expect(Stage::query()->count())->toBe(5)
         ->and(ClosingReason::query()->count())->toBe(7)
         ->and(Role::query()->count())->toBe(4)
-        ->and(PermissionModel::query()->count())->toBe(9)
+        ->and(PermissionModel::query()->count())->toBe(8)
         ->and(User::query()->count())->toBe(5)
         ->and(User::query()->orderBy('id')->pluck('updated_at', 'email')->all())->toEqual($updatedAt);
 });

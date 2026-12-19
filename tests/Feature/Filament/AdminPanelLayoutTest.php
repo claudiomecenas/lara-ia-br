@@ -145,3 +145,19 @@ it('starts with the sidebar collapsed on desktop, once per browser, and then kee
 
     $this->get('/admin/login')->assertOk()->assertDontSee('lara_sidebar_collapsed_by_default', false);
 });
+
+it('has no page at the old address of the imported conversations', function (): void {
+    loginAsAdministrator();
+
+    $this->get('/admin/legado')->assertNotFound();
+});
+
+it('has no Legado item in the side menu', function (): void {
+    loginAsAdministrator();
+
+    $labels = collect(Filament::getPanel('admin')->getNavigation())
+        ->flatMap(fn ($group) => collect($group->getItems())->map(fn ($item) => $item->getLabel()))
+        ->all();
+
+    expect($labels)->not->toBeEmpty()->not->toContain('Legado');
+});
