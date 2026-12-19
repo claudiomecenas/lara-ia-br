@@ -8,13 +8,8 @@ use App\Models\Contact;
 use App\Models\Conversation;
 use App\Models\Simulation;
 use App\Models\Stage;
-use App\Services\LaraTransfer\ClientLookup;
-use App\Services\LaraTransfer\LaraTransferClient;
-use Tests\Support\FakeLaraTransferClient;
 
 beforeEach(function () {
-    $this->lara = new FakeLaraTransferClient;
-    app()->instance(LaraTransferClient::class, $this->lara);
     $this->action = app(StartSimulation::class);
 });
 
@@ -30,7 +25,6 @@ it('starts a new-lead simulation with a synthetic contact in the ai stage', func
         ->and($simulation->conversation->contact->name)->toBe('Simulação')
         ->and($simulation->conversation->contact->is_simulation)->toBeTrue()
         ->and($simulation->conversation->contact->source)->toBe(ContactSource::Simulation)
-        ->and($simulation->conversation->contact_context['kind'])->toBe('new')
         ->and($simulation->conversation->messages()->value('body'))->toBe('Conversa aberta')
         ->and($simulation->mode)->toBe(SimulationMode::New)
         ->and($simulation->phone)->toBeNull()
@@ -39,10 +33,9 @@ it('starts a new-lead simulation with a synthetic contact in the ai stage', func
         ->and(Conversation::query()->count())->toBe(0);
 });
 
-it('starts a client simulation with the real phone context', function () {
+it('starts a client simulation keeping the real phone only on the simulation', function () {
     $user = loginAsAttendant();
     Stage::factory()->create(['handled_by_ai' => true]);
-    $this->lara->withClient('+5511999990000', new ClientLookup('Mariana Exemplo', '2025-03-10', 3, []));
 
     $simulation = $this->action->handle($user, SimulationMode::Client, '(11) 99999-0000', 'Mariana Exemplo');
 
@@ -51,8 +44,6 @@ it('starts a client simulation with the real phone context', function () {
         ->and($simulation->client_name)->toBe('Mariana Exemplo')
         ->and($simulation->conversation->contact->phone)->toBe('+5511900000001')
         ->and($simulation->conversation->contact->name)->toBe('Mariana Exemplo')
-        ->and($simulation->conversation->contact_context['kind'])->toBe('client')
-        ->and($simulation->conversation->contact_context['client']['name'])->toBe('Mariana Exemplo')
         ->and(Contact::query()->where('phone', '+5511999990000')->exists())->toBeFalse();
 });
 

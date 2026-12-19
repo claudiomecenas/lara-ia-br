@@ -13,10 +13,7 @@ use App\Models\Simulation;
 use App\Models\Stage;
 use App\Models\User;
 use App\Models\WhatsappNumber;
-use App\Services\LaraTransfer\ClientLookup;
-use App\Services\LaraTransfer\LaraTransferClient;
 use Carbon\CarbonImmutable;
-use Tests\Support\FakeLaraTransferClient;
 
 beforeEach(function () {
     config(['services.n8n.secret' => 'segredo-n8n']);
@@ -118,32 +115,21 @@ it('answers 404 in json for a non numeric conversation id', function () {
     $this->postJson('/api/integrations/conversations/abc/handoff', [], integrationHeaders())->assertNotFound()->assertExactJson(['message' => 'Recurso não encontrado']);
 });
 
-it('captures the contact context again when the last lookup was unavailable', function () {
-    $fake = (new FakeLaraTransferClient)->withClient('+5511999990000', new ClientLookup('Mariana Exemplo', '2025-03-10', 3, []));
-    $this->app->instance(LaraTransferClient::class, $fake);
-    $conversation = Conversation::factory()->for($this->contact)->for($this->sdr)->create([
-        'contact_context' => ['kind' => 'new', 'lookup' => 'unavailable', 'previous_conversations' => 0, 'client' => null, 'fetched_at' => '2026-10-19T10:00:00-03:00'],
-    ]);
+it('serves the state without the contact snapshot, with the previous conversations', function () {
+    closedConversation($this->contact, $this->noon->subDays(10), 'Contratou', 'Resumo um', 'Mensagem um');
+    $returning = Conversation::factory()->for($this->contact)->for($this->sdr)->openedAt($this->noon)->create();
+    $new = Conversation::factory()->for(Contact::factory()->create(['phone' => '+5511999990002']))->for($this->sdr)->create();
 
-    $response = ($this->show)($conversation)->assertOk();
+    $snapshotKey = 'contact_'.'context';
 
-    expect($fake->calls())->toBe(1)
-        ->and($response->json('contact_context.lookup'))->toBe('ok')
-        ->and($response->json('contact_context.kind'))->toBe('client')
-        ->and($conversation->refresh()->contact_context['lookup'] ?? null)->toBe('ok');
-});
+    foreach ([$returning, $new] as $conversation) {
+        $response = ($this->show)($conversation)->assertOk()->assertJsonMissingPath($snapshotKey);
 
-it('returns the stored contact context without asking the laratransfer again', function () {
-    $fake = new FakeLaraTransferClient;
-    $this->app->instance(LaraTransferClient::class, $fake);
-    $context = ['kind' => 'client', 'lookup' => 'ok', 'previous_conversations' => 0, 'client' => ['name' => 'Mariana Exemplo', 'since' => null, 'transfers_count' => 1, 'transfers' => []], 'fetched_at' => '2026-10-19T10:00:00-03:00'];
-    $withContext = Conversation::factory()->for($this->contact)->for($this->sdr)->create(['contact_context' => $context]);
-    $withoutContext = Conversation::factory()->for(Contact::factory()->create(['phone' => '+5511999990002']))->for($this->sdr)->create();
+        expect(array_keys($response->json()))->toBe(['conversation', 'history', 'previous', 'has_more_previous', 'ai_messages', 'bela', 'knowledge', 'now']);
+    }
 
-    ($this->show)($withContext)->assertOk()->assertJsonPath('contact_context', $context);
-    ($this->show)($withoutContext)->assertOk()->assertJsonPath('contact_context', null);
-
-    expect($fake->calls())->toBe(0);
+    ($this->show)($returning)->assertJsonCount(1, 'previous')->assertJsonPath('previous.0.summary', 'Resumo um')->assertJsonPath('has_more_previous', false);
+    ($this->show)($new)->assertJsonPath('previous', [])->assertJsonPath('has_more_previous', false);
 });
 
 it('tells the ai a JetSales legacy contact is returning without serving the legacy text', function () {

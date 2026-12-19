@@ -37,7 +37,6 @@ use App\Services\Whatsapp\WhatsappCloudApi;
 use App\Support\ContactDuplicates;
 use App\Support\LocalTime;
 use App\Support\MessageGroups;
-use Carbon\CarbonImmutable;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\Concerns\InteractsWithActions;
@@ -71,7 +70,6 @@ use Livewire\WithFileUploads;
  * @property-read string|false|null $profileDot
  * @property-read Conversation|null $conversation
  * @property-read string|null $closureLine
- * @property-read string|null $contactContextLine
  * @property-read Collection<int, Message> $messages
  * @property-read bool $hasOlderMessages
  * @property-read Collection<int, Conversation> $previousConversations
@@ -954,45 +952,6 @@ class ConversationThread extends Component implements HasActions, HasSchemas
     }
 
     /**
-     * What the AI knew about the contact when the conversation opened.
-     */
-    #[Computed]
-    public function contactContextLine(): ?string
-    {
-        $context = $this->conversation?->contact_context;
-
-        if (! is_array($context) || ($context['lookup'] ?? null) === 'unconfigured') {
-            return null;
-        }
-
-        if (($context['lookup'] ?? null) === 'unavailable') {
-            return 'LaraTransfer indisponível';
-        }
-
-        $client = $context['client'] ?? null;
-
-        if (($context['kind'] ?? null) === 'client' && is_array($client)) {
-            $line = 'Cliente do LaraTransfer · '.(int) ($client['transfers_count'] ?? 0).' transfers';
-            $latest = is_array($client['transfers'] ?? null) ? ($client['transfers'][0] ?? null) : null;
-
-            if (is_array($latest)) {
-                $line .= ' · último em '.CarbonImmutable::parse((string) $latest['date'])->format('d/m')
-                    .': '.$latest['origin'].' → '.$latest['destination'];
-            }
-
-            return $line;
-        }
-
-        if (($context['kind'] ?? null) === 'returning') {
-            $previous = (int) ($context['previous_conversations'] ?? 0);
-
-            return $previous === 1 ? 'Já conversou 1 vez' : "Já conversou {$previous} vezes";
-        }
-
-        return 'Lead novo';
-    }
-
-    /**
      * @return Collection<int, Message>
      */
     #[Computed]
@@ -1588,7 +1547,7 @@ class ConversationThread extends Component implements HasActions, HasSchemas
 
     private function forgetComputed(): void
     {
-        unset($this->conversation, $this->whatsappState, $this->switchableNumbers, $this->hasOtherNumber, $this->canAttach, $this->canNote, $this->templates, $this->closureLine, $this->contactContextLine, $this->messages, $this->hasOlderMessages, $this->previousConversations, $this->hasMorePrevious, $this->previousCount, $this->previousMessages, $this->profileDot);
+        unset($this->conversation, $this->whatsappState, $this->switchableNumbers, $this->hasOtherNumber, $this->canAttach, $this->canNote, $this->templates, $this->closureLine, $this->messages, $this->hasOlderMessages, $this->previousConversations, $this->hasMorePrevious, $this->previousCount, $this->previousMessages, $this->profileDot);
     }
 
     private function currentUser(): User

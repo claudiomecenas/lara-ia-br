@@ -307,40 +307,6 @@ it('shows who closed the conversation, the reason and when', function () {
     thread($byPerson)->assertSee('Fechada por Aliah Fictícia · Contratou · 19/10 11:32');
 });
 
-it('describes the contact context the ai received', function (?array $context, ?string $line) {
-    $conversation = Conversation::factory()->assignedTo($this->me)->create(['contact_context' => $context]);
-
-    $component = thread($conversation);
-
-    expect($component->instance()->contactContextLine())->toBe($line);
-
-    if ($line !== null) {
-        $component->assertSee($line);
-    }
-})->with([
-    'no snapshot' => [null, null],
-    'unconfigured' => [['kind' => 'new', 'lookup' => 'unconfigured', 'previous_conversations' => 0, 'client' => null], null],
-    'unavailable' => [['kind' => 'new', 'lookup' => 'unavailable', 'previous_conversations' => 0, 'client' => null], 'LaraTransfer indisponível'],
-    'new lead' => [['kind' => 'new', 'lookup' => 'ok', 'previous_conversations' => 0, 'client' => null], 'Lead novo'],
-    'returning once' => [['kind' => 'returning', 'lookup' => 'ok', 'previous_conversations' => 1, 'client' => null], 'Já conversou 1 vez'],
-    'returning twice' => [['kind' => 'returning', 'lookup' => 'ok', 'previous_conversations' => 2, 'client' => null], 'Já conversou 2 vezes'],
-    'client' => [[
-        'kind' => 'client',
-        'lookup' => 'ok',
-        'previous_conversations' => 3,
-        'client' => [
-            'name' => 'Cliente Fictício',
-            'since' => '2024-01-10',
-            'transfers_count' => 4,
-            'transfers' => [
-                ['date' => '2026-09-12', 'time' => '08:00', 'origin' => 'Hotel Fictício', 'destination' => 'Aeroporto de Guarulhos', 'pax' => 2, 'bags' => 2, 'stops' => 0, 'round_trip' => false, 'origin_back' => null, 'destination_back' => null, 'car_type' => 'Sedan', 'transfer_type' => 'Privativo', 'situation' => 'Concluído'],
-                ['date' => '2026-08-01', 'time' => '10:00', 'origin' => 'Aeroporto de Guarulhos', 'destination' => 'Hotel Fictício', 'pax' => 2, 'bags' => 2, 'stops' => 0, 'round_trip' => false, 'origin_back' => null, 'destination_back' => null, 'car_type' => 'Sedan', 'transfer_type' => 'Privativo', 'situation' => 'Concluído'],
-            ],
-        ],
-        'fetched_at' => '2026-10-19T10:00:00-03:00',
-    ], 'Cliente do LaraTransfer · 4 transfers · último em 12/09: Hotel Fictício → Aeroporto de Guarulhos'],
-]);
-
 it('shows the validation error under the message field', function () {
     $conversation = Conversation::factory()->assignedTo($this->me)->create();
 

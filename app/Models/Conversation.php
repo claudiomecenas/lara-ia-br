@@ -42,7 +42,6 @@ use Illuminate\Support\Str;
  * @property int|null $closed_by_user_id
  * @property bool $closed_by_ai
  * @property CarbonImmutable|null $ai_closure_reviewed_at
- * @property array<string, mixed>|null $contact_context
  * @property bool $is_simulation
  * @property int|null $whatsapp_number_id number the client last wrote to; null = goes out by the default number
  * @property CarbonImmutable|null $last_inbound_at last message of the client: base of the 24h WhatsApp window
@@ -89,7 +88,6 @@ use Illuminate\Support\Str;
     'handed_off_at',
     'closed_by_ai',
     'ai_closure_reviewed_at',
-    'contact_context',
     'is_simulation',
     'is_legacy',
     'jetsales_ticket_id',
@@ -167,7 +165,6 @@ class Conversation extends Model
             'handed_off_at' => 'immutable_datetime',
             'closed_by_ai' => 'boolean',
             'ai_closure_reviewed_at' => 'immutable_datetime',
-            'contact_context' => 'array',
             'is_simulation' => 'boolean',
             'is_legacy' => 'boolean',
             'last_inbound_at' => 'immutable_datetime',

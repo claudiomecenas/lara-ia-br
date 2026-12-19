@@ -17,18 +17,15 @@ use App\Models\Message;
 use App\Models\Simulation;
 use App\Models\Stage;
 use App\Models\User;
-use App\Services\LaraTransfer\LaraTransferClient;
 use App\Services\N8n\N8nClient;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
-use Tests\Support\FakeLaraTransferClient;
 use Tests\Support\FakeN8nClient;
 
 beforeEach(function () {
     $this->me = loginAsAttendant();
     $this->n8n = new FakeN8nClient;
     app()->instance(N8nClient::class, $this->n8n);
-    app()->instance(LaraTransferClient::class, new FakeLaraTransferClient);
     Stage::factory()->create(['name' => 'SDR', 'handled_by_ai' => true, 'position' => 0]);
     Stage::factory()->create(['name' => 'Atendimento', 'handled_by_ai' => false, 'position' => 1]);
     ClosingReason::factory()->create(['name' => 'Outro']);
@@ -43,7 +40,8 @@ function simulationThread(Simulation $simulation): Testable
 it('shows the context sidebar', function () {
     simulationThread($this->simulation)
         ->assertSee('Contexto')
-        ->assertSee('Lead novo')
+        ->assertDontSee('Lead novo')
+        ->assertDontSee('Quem a Bela atende')
         ->assertSee('Mensagens da Bela: 0 de 30')
         ->assertSee('SDR');
 });

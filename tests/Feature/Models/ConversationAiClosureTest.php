@@ -10,7 +10,6 @@ it('defaults the ai closure fields and counts only ai messages', function () {
 
     expect($conversation->closed_by_ai)->toBeFalse()
         ->and($conversation->ai_closure_reviewed_at)->toBeNull()
-        ->and($conversation->contact_context)->toBeNull()
         ->and($conversation->wasClosedByAi())->toBeFalse()
         ->and($conversation->aiMessagesCount())->toBe(2);
 });

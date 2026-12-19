@@ -110,8 +110,5 @@
                 'text-gray-500' => ! $conversation->wasClosedByAi(),
             ])>{{ $closure }}</p>
         @endif
-        @if ($contactContext = $this->contactContextLine)
-            <p class="break-words text-xs text-gray-500">{{ $contactContext }}</p>
-        @endif
     </div>
 </header>

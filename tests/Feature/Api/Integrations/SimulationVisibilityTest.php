@@ -6,7 +6,6 @@ use App\Models\Conversation;
 use App\Models\Simulation;
 use App\Models\Stage;
 use App\Models\WhatsappNumber;
-use App\Services\LaraTransfer\ClientLookup;
 use App\Services\LaraTransfer\LaraTransferClient;
 use Tests\Support\FakeLaraTransferClient;
 
@@ -90,24 +89,18 @@ it('keeps a real conversation unaware of yesterday simulations', function () {
         ->assertJsonPath('conversation.returning', false);
 });
 
-it('re-captures with the real phone when the lookup was unavailable', function () {
-    $fake = (new FakeLaraTransferClient)->withClient('+5511999990000', new ClientLookup('Mariana Exemplo', '2024-05-16', 4, []));
-    $this->app->instance(LaraTransferClient::class, $fake);
+it('serves a client simulation without the contact snapshot', function () {
     $simulation = Simulation::factory()->create([
-        'conversation_id' => Conversation::factory()->simulation()->for($this->sdr)->for(Contact::factory()->simulation())->state([
-            'contact_context' => ['kind' => 'new', 'lookup' => 'unavailable', 'previous_conversations' => 0, 'client' => null, 'fetched_at' => '2026-10-20T10:00:00-03:00'],
-        ]),
+        'conversation_id' => Conversation::factory()->simulation()->for($this->sdr)->for(Contact::factory()->simulation()),
         'mode' => SimulationMode::Client,
         'phone' => '+5511999990000',
     ]);
 
     $this->withHeaders(integrationHeaders())->getJson("/api/integrations/conversations/{$simulation->conversation_id}")
         ->assertOk()
-        ->assertJsonPath('contact_context.lookup', 'ok')
-        ->assertJsonPath('contact_context.kind', 'client')
-        ->assertJsonPath('contact_context.client.name', 'Mariana Exemplo');
-
-    expect($fake->calls())->toBe(1);
+        ->assertJsonMissingPath('contact_'.'context')
+        ->assertJsonPath('previous', [])
+        ->assertJsonPath('has_more_previous', false);
 });
 
 it('counts the real contact JetSales legacy for a simulation without serving it in previous', function () {

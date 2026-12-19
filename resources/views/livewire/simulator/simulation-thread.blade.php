@@ -126,10 +126,6 @@
         <h3 class="text-sm font-semibold text-gray-950 dark:text-white">Contexto</h3>
         <dl class="space-y-3">
             <div>
-                <dt class="text-xs text-gray-500">Quem a Bela atende</dt>
-                <dd class="text-gray-950 dark:text-white">{{ $context['kind'] }}</dd>
-            </div>
-            <div>
                 <dt class="sr-only">Teto de mensagens</dt>
                 <dd class="text-gray-950 dark:text-white">Mensagens da Bela: {{ $context['sent'] }} de {{ $context['limit'] }}</dd>
             </div>

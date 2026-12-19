@@ -8,10 +8,7 @@ use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\Stage;
 use App\Models\WhatsappNumber;
-use App\Services\LaraTransfer\ClientLookup;
-use App\Services\LaraTransfer\LaraTransferClient;
 use Illuminate\Support\Facades\Queue;
-use Tests\Support\FakeLaraTransferClient;
 
 beforeEach(function () {
     Queue::fake();
@@ -205,29 +202,21 @@ it('validates the shape of the payload', function () {
     ($this->inbound)(['contacts' => 'x'])->assertUnprocessable();
 });
 
-it('captures the contact context once when the message opens a conversation', function () {
-    $fake = (new FakeLaraTransferClient)->withClient('+5511999990000', new ClientLookup('Mariana Exemplo', '2025-03-10', 2, []));
-    $this->app->instance(LaraTransferClient::class, $fake);
-
+it('answers the result of a conversation with the ai without the contact snapshot', function () {
     $first = ($this->inbound)(metaValue([textMessage('Oi, Bela!', 'wamid.t1')]))->assertOk();
     $second = ($this->inbound)(metaValue([textMessage('Quero um transfer', 'wamid.t2')]))->assertOk();
 
-    expect($fake->calls())->toBe(1)
-        ->and($first->json('results.0.contact_context.kind'))->toBe('client')
-        ->and($first->json('results.0.contact_context.client.transfers_count'))->toBe(2)
-        ->and($second->json('results.0.contact_context.kind'))->toBe('client')
-        ->and(Conversation::query()->firstOrFail()->contact_context['lookup'] ?? null)->toBe('ok');
-});
+    $snapshotKey = 'contact_'.'context';
 
-it('records the message even when the laratransfer is unavailable', function () {
-    $this->app->instance(LaraTransferClient::class, (new FakeLaraTransferClient)->failing());
+    foreach ([$first, $second] as $response) {
+        $response->assertJsonPath('results.0.status', 'recorded')
+            ->assertJsonPath('results.0.conversation.with_ai', true)
+            ->assertJsonMissingPath("results.0.{$snapshotKey}")
+            ->assertJsonPath('results.0.previous', [])
+            ->assertJsonPath('results.0.has_more_previous', false);
+    }
 
-    $response = ($this->inbound)(metaValue([textMessage('Oi, Bela!')]))->assertOk();
-
-    expect(Message::query()->where('wamid', 'wamid.t1')->exists())->toBeTrue()
-        ->and($response->json('results.0.status'))->toBe('recorded')
-        ->and($response->json('results.0.contact_context.lookup'))->toBe('unavailable')
-        ->and($response->json('results.0.contact_context.kind'))->toBe('new');
+    expect(Message::query()->whereIn('wamid', ['wamid.t1', 'wamid.t2'])->count())->toBe(2);
 });
 
 it('hands the receiving number of the webhook to the conversation', function () {

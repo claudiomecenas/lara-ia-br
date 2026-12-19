@@ -14,7 +14,6 @@ use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\Stage;
 use App\Models\WhatsappNumber;
-use App\Support\ContactContext;
 use App\Support\InboundResult;
 use App\Support\InboundWhatsappMessage;
 use App\Support\PhoneNormalizer;
@@ -24,15 +23,13 @@ use Illuminate\Support\Facades\DB;
 /**
  * Register one WhatsApp message from the Meta webhook: find or create the contact by phone,
  * use the open conversation or open a new one in the AI stage, record the message and queue
- * the media download. A new conversation gets the contact's snapshot from the LaraTransfer
- * (outside the transaction). Delivered twice (same wamid), it answers with what was already stored.
+ * the media download. Delivered twice (same wamid), it answers with what was already stored.
  */
 class ReceiveWhatsappMessage
 {
     public function __construct(
         private OpenConversation $openConversation,
         private RecordInboundMessage $recordInboundMessage,
-        private ContactContext $contactContext,
         private RecordConversationEvent $recordEvent,
         private RefusedWhatsappNumberAlerter $refusedNumbers,
     ) {}
@@ -109,11 +106,6 @@ class ReceiveWhatsappMessage
 
             return InboundResult::recorded($inbound->wamid, $message, $conversation, $opened);
         });
-
-        // Fora da transação: um LaraTransfer lento não segura a trava da conversa.
-        if ($result->status === InboundStatus::Recorded && $result->openedConversation && $result->conversation !== null) {
-            $this->contactContext->capture($result->conversation);
-        }
 
         if ($result->status === InboundStatus::Recorded && $inbound->downloadsMedia() && $result->message !== null) {
             ProcessInboundMedia::dispatch($result->message->id);

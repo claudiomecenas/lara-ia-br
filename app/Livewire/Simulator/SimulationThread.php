@@ -14,7 +14,6 @@ use App\Models\Message;
 use App\Models\Simulation;
 use App\Models\User;
 use App\Support\AiMessageBudget;
-use App\Support\ContactContext;
 use Closure;
 use Filament\Notifications\Notification;
 use Illuminate\Contracts\View\View;
@@ -86,7 +85,7 @@ class SimulationThread extends Component
     }
 
     /**
-     * @return array{kind: string, sent: int, limit: int, stage: string, note: string|null}
+     * @return array{sent: int, limit: int, stage: string, note: string|null}
      */
     #[Computed]
     public function context(): array
@@ -101,11 +100,6 @@ class SimulationThread extends Component
             ?? ($conversation->closed_by_ai ? $conversation->summary : null);
 
         return [
-            'kind' => match ($conversation->contact_context['kind'] ?? null) {
-                ContactContext::KIND_CLIENT => 'Cliente',
-                ContactContext::KIND_RETURNING => 'Lead que retorna',
-                default => 'Lead novo',
-            },
             'sent' => $budget['sent'],
             'limit' => $budget['limit'],
             'stage' => $conversation->stageLabel(),
