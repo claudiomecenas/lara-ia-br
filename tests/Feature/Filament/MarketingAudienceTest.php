@@ -2,7 +2,6 @@
 
 use App\Enums\ContactEmailAlert;
 use App\Enums\ContactSource;
-use App\Enums\LaraTransferClientType;
 use App\Enums\MarketingConsent;
 use App\Filament\Pages\Chat;
 use App\Filament\Pages\MarketingAudience;
@@ -10,7 +9,6 @@ use App\Filament\Pages\Widgets\MarketingAudienceStats;
 use App\Models\Contact;
 use App\Models\ContactEmail;
 use App\Models\Conversation;
-use App\Support\LocalTime;
 use Livewire\Livewire;
 
 function lead(array $contact = [], ?Closure $conversations = null): Contact
@@ -65,57 +63,6 @@ it('filters by email: with and without (pending bell alert is out of without)', 
         ->assertCanNotSeeTableRecords([$without]);
 });
 
-it('filters clients and non clients', function () {
-    loginAsAttendant();
-
-    $client = Contact::factory()->laraTransferClient()->create();
-    $other = Contact::factory()->create();
-
-    Livewire::test(MarketingAudience::class)
-        ->filterTable('client', true)
-        ->assertCanSeeTableRecords([$client])
-        ->assertCanNotSeeTableRecords([$other])
-        ->filterTable('client', false)
-        ->assertCanSeeTableRecords([$other])
-        ->assertCanNotSeeTableRecords([$client]);
-});
-
-it('filters by client type, including clients without a type', function () {
-    loginAsAttendant();
-
-    $pf = Contact::factory()->laraTransferClient(1, LaraTransferClientType::PF)->create();
-    $pj = Contact::factory()->laraTransferClient(1, LaraTransferClientType::PJ)->create();
-    $untyped = Contact::factory()->laraTransferClient()->create(['laratransfer_client_type' => null]);
-    $notClient = Contact::factory()->create();
-
-    Livewire::test(MarketingAudience::class)
-        ->filterTable('client_type', ['PJ'])
-        ->assertCanSeeTableRecords([$pj])
-        ->assertCanNotSeeTableRecords([$pf, $untyped, $notClient])
-        ->filterTable('client_type', ['none'])
-        ->assertCanSeeTableRecords([$untyped])
-        ->assertCanNotSeeTableRecords([$pf, $pj, $notClient])
-        ->filterTable('client_type', ['PF', 'none'])
-        ->assertCanSeeTableRecords([$pf, $untyped])
-        ->assertCanNotSeeTableRecords([$pj, $notClient]);
-});
-
-it('filters by traveled', function () {
-    loginAsAttendant();
-
-    $traveled = Contact::factory()->laraTransferClient(3)->create();
-    $never = Contact::factory()->laraTransferClient(0)->create();
-    $notClient = Contact::factory()->create();
-
-    Livewire::test(MarketingAudience::class)
-        ->filterTable('traveled', true)
-        ->assertCanSeeTableRecords([$traveled])
-        ->assertCanNotSeeTableRecords([$never, $notClient])
-        ->filterTable('traveled', false)
-        ->assertCanSeeTableRecords([$never])
-        ->assertCanNotSeeTableRecords([$traveled, $notClient]);
-});
-
 it('filters by state and source', function () {
     loginAsAttendant();
 
@@ -154,20 +101,28 @@ it('filters by having talked here: periods, ever and never', function () {
         ->assertCanNotSeeTableRecords([$inside, $outside]);
 });
 
-it('combines clients with email', function () {
+it('has exactly the email, state, talked and source filters', function () {
     loginAsAttendant();
 
-    $clientWith = Contact::factory()->laraTransferClient()->create();
-    ContactEmail::factory()->create(['contact_id' => $clientWith->id]);
-    $clientWithout = Contact::factory()->laraTransferClient()->create();
-    $otherWith = Contact::factory()->create();
-    ContactEmail::factory()->create(['contact_id' => $otherWith->id]);
+    $filters = Livewire::test(MarketingAudience::class)->instance()->getTable()->getFilters();
+
+    expect(array_keys($filters))->toBe(['email', 'uf', 'talked', 'source']);
+});
+
+it('combines state with email', function () {
+    loginAsAttendant();
+
+    $spWith = Contact::factory()->create(['uf' => 'SP']);
+    ContactEmail::factory()->create(['contact_id' => $spWith->id]);
+    $spWithout = Contact::factory()->create(['uf' => 'SP']);
+    $rjWith = Contact::factory()->create(['uf' => 'RJ']);
+    ContactEmail::factory()->create(['contact_id' => $rjWith->id]);
 
     Livewire::test(MarketingAudience::class)
-        ->filterTable('client', true)
+        ->filterTable('uf', ['SP'])
         ->filterTable('email', true)
-        ->assertCanSeeTableRecords([$clientWith])
-        ->assertCanNotSeeTableRecords([$clientWithout, $otherWith]);
+        ->assertCanSeeTableRecords([$spWith])
+        ->assertCanNotSeeTableRecords([$spWithout, $rjWith]);
 });
 
 it('orders by the latest real activity, ignoring legacy dates, with never-talked last', function () {
@@ -185,20 +140,17 @@ it('orders by the latest real activity, ignoring legacy dates, with never-talked
         ->assertCanSeeTableRecords([$recent, $legacyNewer, $old, $never], inOrder: true);
 });
 
-it('shows the client, transfers and email columns', function () {
+it('shows the email column and no client or transfers column', function () {
     loginAsAttendant();
 
-    $client = Contact::factory()->laraTransferClient(4, LaraTransferClientType::PJ)->create(['email' => 'ana@exemplo.test']);
-    ContactEmail::factory()->create(['contact_id' => $client->id]);
-    $untyped = Contact::factory()->laraTransferClient(0)->create(['laratransfer_client_type' => null]);
-    $other = Contact::factory()->create();
+    $contact = Contact::factory()->create(['email' => 'ana@exemplo.test']);
+    ContactEmail::factory()->create(['contact_id' => $contact->id]);
 
-    Livewire::test(MarketingAudience::class)
-        ->assertTableColumnStateSet('laratransfer_client_type', 'Pessoa Jurídica', $client)
-        ->assertTableColumnStateSet('laratransfer_client_type', 'Cliente', $untyped)
-        ->assertTableColumnStateSet('laratransfer_client_type', '—', $other)
-        ->assertTableColumnStateSet('laratransfer_transfers', 4, $client)
-        ->assertTableColumnStateSet('email', 'ana@exemplo.test +1', $client);
+    $test = Livewire::test(MarketingAudience::class)
+        ->assertTableColumnStateSet('email', 'ana@exemplo.test +1', $contact);
+
+    expect(array_keys($test->instance()->getTable()->getColumns()))
+        ->toBe(['name', 'phone', 'email', 'uf', 'last_activity_at']);
 });
 
 it('opens the most recent real conversation, only for contacts that have one', function () {
@@ -263,45 +215,32 @@ it('counts recurring clients as the ones with two or more trips', function () {
         ->toBe(collect([$twice->id, $often->id])->sort()->values()->all());
 });
 
+it('shows exactly two numbers: contacts and contacts with email', function () {
+    loginAsAttendant();
+
+    $widget = Livewire::test(MarketingAudienceStats::class)->instance();
+    $stats = (fn (): array => $this->getStats())->call($widget);
+
+    expect(array_map(fn ($stat): string => (string) $stat->getLabel(), $stats))
+        ->toBe(['Contatos', 'Contatos com e-mail']);
+});
+
 it('stats follow the table filters', function () {
     loginAsAttendant();
 
-    $client = Contact::factory()->laraTransferClient()->create();
-    ContactEmail::factory()->create(['contact_id' => $client->id]);
-    Contact::factory()->laraTransferClient(2)->create();
-    Contact::factory()->laraTransferClient(0)->create();
-    $other = Contact::factory()->create();
-    ContactEmail::factory()->create(['contact_id' => $other->id]);
+    $sp = Contact::factory()->create(['uf' => 'SP']);
+    ContactEmail::factory()->create(['contact_id' => $sp->id]);
+    Contact::factory()->count(2)->create(['uf' => 'SP']);
+    $rj = Contact::factory()->create(['uf' => 'RJ']);
+    ContactEmail::factory()->create(['contact_id' => $rj->id]);
 
     Livewire::test(MarketingAudienceStats::class)
-        ->assertSeeInOrder(['Contatos', '4', 'Contatos com e-mail', '2', 'Clientes', '3', 'Clientes c/ e-mail', '1', 'Clientes recorrentes', '1']);
+        ->assertSeeInOrder(['Contatos', '4', 'Contatos com e-mail', '2'])
+        ->assertDontSee('Clientes');
 
     Livewire::test(MarketingAudienceStats::class, [
-        'tableFilters' => ['client' => ['value' => '0']],
-    ])->assertSeeInOrder(['Contatos', '1', 'Contatos com e-mail', '1', 'Clientes', '0', 'Clientes c/ e-mail', '0', 'Clientes recorrentes', '0']);
-});
-
-it('shows the share of B2C, B2B, international and untyped clients, adding up to 100%, following the filters', function () {
-    loginAsAttendant();
-
-    Contact::factory()->laraTransferClient(1, LaraTransferClientType::PF)->count(3)->create();
-    Contact::factory()->laraTransferClient(1, LaraTransferClientType::PJ)->create();
-    Contact::factory()->laraTransferClient(1, LaraTransferClientType::Partners)->create();
-    Contact::factory()->laraTransferClient(1, LaraTransferClientType::International)->create();
-    Contact::factory()->laraTransferClient()->create(['laratransfer_client_type' => null]);
-    Contact::factory()->create();
-
-    Livewire::test(MarketingAudienceStats::class)
-        ->assertSeeInOrder([
-            'Clientes B2C', '42,9%', '3 clientes · Pessoa Física',
-            'Clientes B2B', '28,6%', '2 clientes · PJ e parceiros',
-            'Clientes internacionais', '14,3%', '1 cliente',
-            'Indeterminado', '14,3%', '1 cliente · sem tipo no LaraTransfer',
-        ]);
-
-    Livewire::test(MarketingAudienceStats::class, [
-        'tableFilters' => ['client' => ['value' => '0']],
-    ])->assertSeeInOrder(['Clientes B2C', '0%', 'Clientes B2B', '0%', 'Clientes internacionais', '0%', 'Indeterminado', '0%']);
+        'tableFilters' => ['uf' => ['values' => ['RJ']]],
+    ])->assertSeeInOrder(['Contatos', '1', 'Contatos com e-mail', '1']);
 });
 
 /** @return array{name: string, lines: list<string>} */
@@ -316,28 +255,21 @@ function exportDownload($test): array
     ];
 }
 
-it('exports what the table shows: the client filter cuts the rows and names the file', function () {
+it('exports what the table shows: the filter cuts the rows and never names the file', function () {
     loginAsManager();
-    $client = Contact::factory()->laraTransferClient(3, LaraTransferClientType::Partners)->create(['name' => 'Cliente Um']);
-    $plain = Contact::factory()->create(['name' => 'Nao Cliente']);
-    ContactEmail::factory()->create(['contact_id' => $client->id, 'email' => 'cliente@exemplo.com']);
-    ContactEmail::factory()->create(['contact_id' => $plain->id, 'email' => 'plain@exemplo.com']);
-    $day = LocalTime::now()->format('Y-m-d');
+    $sp = Contact::factory()->create(['name' => 'Ana Paulista', 'uf' => 'SP']);
+    $rj = Contact::factory()->create(['name' => 'Bia Carioca', 'uf' => 'RJ']);
+    ContactEmail::factory()->create(['contact_id' => $sp->id, 'email' => 'ana@exemplo.com']);
+    ContactEmail::factory()->create(['contact_id' => $rj->id, 'email' => 'bia@exemplo.com']);
 
-    $clients = exportDownload(Livewire::test(MarketingAudience::class)->filterTable('client', true));
-    expect($clients['name'])->toBe("emails-lara-atende-clientes-{$day}.csv")
-        ->and($clients['lines'])->toHaveCount(2)
-        ->and($clients['lines'][1])->toStartWith('cliente@exemplo.com;Cliente;Um;')
-        ->and($clients['lines'][1])->toEndWith(';SIM;PARCEIRO;3');
-
-    $others = exportDownload(Livewire::test(MarketingAudience::class)->filterTable('client', false));
-    expect($others['name'])->toBe("emails-lara-atende-nao-clientes-{$day}.csv")
-        ->and($others['lines'])->toHaveCount(2)
-        ->and($others['lines'][1])->toStartWith('plain@exemplo.com;');
+    $cut = exportDownload(Livewire::test(MarketingAudience::class)->filterTable('uf', ['SP']));
+    expect($cut['lines'])->toHaveCount(2)
+        ->and($cut['lines'][1])->toStartWith('ana@exemplo.com;Ana;Paulista;');
 
     $all = exportDownload(Livewire::test(MarketingAudience::class));
-    expect($all['name'])->toBe("emails-lara-atende-{$day}.csv")
-        ->and($all['lines'])->toHaveCount(3);
+    expect($all['lines'])->toHaveCount(3)
+        ->and($all['name'])->toBe($cut['name'])
+        ->and($all['name'])->not->toContain('clientes-');
 });
 
 it('exports only what the search finds', function () {

@@ -3,7 +3,6 @@
 namespace App\Filament\Pages;
 
 use App\Enums\ContactSource;
-use App\Enums\LaraTransferClientType;
 use App\Enums\MarketingConsent;
 use App\Filament\Pages\Widgets\MarketingAudienceStats;
 use App\Models\Contact;
@@ -31,8 +30,8 @@ use UnitEnum;
 
 /**
  * The marketing audience: real contacts (conversation or not) that did not refuse offers, filterable
- * by email, LaraTransfer client, type, trips, state, conversation and source. A pending alert on the
- * bell keeps a contact out of "Sem e-mail"; a suspected typo from the history run (no bell) stays in.
+ * by email, state, conversation and source. A pending alert on the bell keeps a contact out of
+ * "Sem e-mail"; a suspected typo from the history run (no bell) stays in.
  */
 class MarketingAudience extends Page implements HasTable
 {
@@ -80,25 +79,11 @@ class MarketingAudience extends Page implements HasTable
                 ->icon(Heroicon::OutlinedArrowDownTray)
                 ->action(fn (): StreamedResponse => response()->streamDownload(
                     MarketingEmailExport::stream($this->getFilteredTableQuery()),
-                    MarketingEmailExport::fileName($this->clientFilterState()),
+                    MarketingEmailExport::fileName(null),
                     ['Content-Type' => 'text/csv; charset=UTF-8'],
                 ))
                 ->visible(fn (): bool => auth()->user()?->can('exportContacts', Contact::class) ?? false),
         ];
-    }
-
-    /**
-     * The "Cliente" filter as the file name needs it: true, false or none.
-     */
-    private function clientFilterState(): ?bool
-    {
-        $value = $this->tableFilters['client']['value'] ?? null;
-
-        return match (true) {
-            $value === true, $value === 1, $value === '1', $value === 'true' => true,
-            $value === false, $value === 0, $value === '0', $value === 'false' => false,
-            default => null,
-        };
     }
 
     public function table(Table $table): Table
@@ -132,14 +117,6 @@ class MarketingAudience extends Page implements HasTable
 
                         return $count > 1 ? $record->email.' +'.($count - 1) : $record->email;
                     }),
-                TextColumn::make('laratransfer_client_type')
-                    ->label('Cliente')
-                    ->state(fn (Contact $record): string => $record->laratransfer_client_id === null
-                        ? '—'
-                        : ($record->laratransfer_client_type?->label() ?? 'Cliente')),
-                TextColumn::make('laratransfer_transfers')
-                    ->label('Transfers')
-                    ->placeholder('—'),
                 TextColumn::make('uf')
                     ->label('UF')
                     ->state(fn (Contact $record): string => $record->ufLabel()),
@@ -162,51 +139,6 @@ class MarketingAudience extends Page implements HasTable
                         false: fn (Builder $query): Builder => $query
                             ->whereDoesntHave('activeEmails')
                             ->whereDoesntHave('emails', fn (Builder $emails) => $emails->scopes('pendingAlert')),
-                        blank: fn (Builder $query): Builder => $query,
-                    ),
-                TernaryFilter::make('client')
-                    ->label('Cliente')
-                    ->trueLabel('Clientes')
-                    ->falseLabel('Não clientes')
-                    ->queries(
-                        true: fn (Builder $query): Builder => $query->scopes('client'),
-                        false: fn (Builder $query): Builder => $query->scopes('notClient'),
-                        blank: fn (Builder $query): Builder => $query,
-                    ),
-                SelectFilter::make('client_type')
-                    ->label('Tipo de cliente')
-                    ->multiple()
-                    ->options(
-                        collect(LaraTransferClientType::cases())
-                            ->mapWithKeys(fn (LaraTransferClientType $type): array => [$type->value => $type->label()])
-                            ->all() + ['none' => 'Sem tipo'],
-                    )
-                    ->query(function (Builder $query, array $data): Builder {
-                        /** @var list<string> $values */
-                        $values = $data['values'] ?? [];
-
-                        if ($values === []) {
-                            return $query;
-                        }
-
-                        $types = array_values(array_diff($values, ['none']));
-
-                        return $query->scopes('client')->where(function (Builder $query) use ($types, $values): void {
-                            if ($types !== []) {
-                                $query->whereIn('laratransfer_client_type', $types);
-                            }
-                            if (in_array('none', $values, true)) {
-                                $query->orWhereNull('laratransfer_client_type');
-                            }
-                        });
-                    }),
-                TernaryFilter::make('traveled')
-                    ->label('Já viajou')
-                    ->trueLabel('Sim')
-                    ->falseLabel('Não')
-                    ->queries(
-                        true: fn (Builder $query): Builder => $query->scopes('traveled'),
-                        false: fn (Builder $query): Builder => $query->scopes('notTraveled'),
                         blank: fn (Builder $query): Builder => $query,
                     ),
                 SelectFilter::make('uf')
