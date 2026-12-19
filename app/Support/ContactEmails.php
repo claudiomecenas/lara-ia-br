@@ -4,7 +4,6 @@ namespace App\Support;
 
 use App\Enums\ContactEmailAlert;
 use App\Enums\ContactEmailSource;
-use App\Enums\ContactSource;
 use App\Models\Contact;
 use App\Models\ContactEmail;
 
@@ -40,10 +39,7 @@ class ContactEmails
                 ContactEmail::create([
                     'contact_id' => $contact->id,
                     'email' => $new,
-                    'source' => $created ? match ($contact->source) {
-                        ContactSource::JetSales => ContactEmailSource::JetSales,
-                        default => ContactEmailSource::Manual,
-                    } : ContactEmailSource::Manual,
+                    'source' => ContactEmailSource::Manual,
                 ]);
             } elseif ($row->removed_at !== null || ($row->alert === ContactEmailAlert::SuspectedTypo && $row->reviewed_at === null)) {
                 // Restores a removed address; typing a suspected typo by hand is the team confirming it

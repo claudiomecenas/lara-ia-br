@@ -218,12 +218,12 @@ it('lets the retry of a transient failure send, and leaves no trace of the attem
         ->and($message->fresh()->meta['delivery']['sending'] ?? false)->toBeFalse();
 });
 
-it('sends to the number the JetSales had when the contact never wrote to Lara Atende', function () {
-    $this->contact->forceFill(['wa_id' => null, 'jetsales_data' => [['id' => '500001', 'number' => '551199990001']]])->save();
+it('sends to the digits of the phone when the contact never wrote here', function () {
+    $this->contact->forceFill(['wa_id' => null])->save();
 
     ($this->deliver)(($this->pending)());
 
-    expect($this->api->sent[0]['to'])->toBe('551199990001');
+    expect($this->api->sent[0]['to'])->toBe(ltrim($this->contact->phone, '+'));
 });
 
 it('sends a template by the number stored in it, even if the conversation is on another number by then', function () {

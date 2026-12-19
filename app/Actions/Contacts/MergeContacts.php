@@ -121,7 +121,7 @@ class MergeContacts
         $cutoffs = array_filter([$kept->inbound_cutoff_at, $absorbed->inbound_cutoff_at, $recentOnOther ? now()->toImmutable() : null]);
         $cutoff = $cutoffs === [] ? null : max($cutoffs);
 
-        // contacts.phone and jetsales_id are unique: the absorbed contact leaves before its values move.
+        // contacts.phone is unique: the absorbed contact leaves before its values move.
         $absorbed->forceDelete();
 
         $kept->phone = $primary; // the mutator recalculates the UF, unless uf_is_manual
@@ -157,7 +157,6 @@ class MergeContacts
             'name' => $absorbed->name,
             'phone' => $absorbed->phone,
             'source' => $absorbed->source->value,
-            'jetsales_id' => $absorbed->jetsales_id,
             'emails' => ContactEmail::query()->where('contact_id', $absorbed->id)->orderBy('id')->get()
                 ->map(fn (ContactEmail $email): array => [
                     'email' => $email->email,
@@ -217,11 +216,6 @@ class MergeContacts
         $kept->city ??= $absorbed->city;
         $kept->person_type ??= $absorbed->person_type;
         $kept->birthday ??= $absorbed->birthday;
-        $kept->jetsales_id ??= $absorbed->jetsales_id;
-
-        if ($kept->jetsales_data !== null || $absorbed->jetsales_data !== null) {
-            $kept->jetsales_data = [...$kept->jetsales_data ?? [], ...$absorbed->jetsales_data ?? []];
-        }
 
         if ($absorbed->marketing_consent === MarketingConsent::Refused && $kept->marketing_consent !== MarketingConsent::Refused) {
             $kept->marketing_consent = MarketingConsent::Refused;

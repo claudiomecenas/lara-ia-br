@@ -21,10 +21,10 @@ it('creates a manual active row when a contact is created with an email', functi
         ->and($rows[0]->removed_at)->toBeNull();
 });
 
-it('creates a jetsales row for a jetsales contact', function () {
-    $contact = Contact::factory()->create(['email' => 'j@exemplo.com', 'source' => ContactSource::JetSales]);
+it('creates a manual row whatever the source of the contact', function () {
+    $contact = Contact::factory()->create(['email' => 'j@exemplo.com', 'source' => ContactSource::Whatsapp]);
 
-    expect($contact->emails()->first()->source)->toBe(ContactEmailSource::JetSales);
+    expect($contact->emails()->first()->source)->toBe(ContactEmailSource::Manual);
 });
 
 it('lowercases mixed case emails in the list', function () {

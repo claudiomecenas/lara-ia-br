@@ -36,7 +36,7 @@ final class ContactEmailBackfill
                     $rows[] = [
                         'contact_id' => $contact->id,
                         'email' => $email,
-                        'source' => $contact->source === 'jetsales' ? 'jetsales' : 'manual',
+                        'source' => 'manual',
                         'created_at' => $now,
                         'updated_at' => $now,
                     ];

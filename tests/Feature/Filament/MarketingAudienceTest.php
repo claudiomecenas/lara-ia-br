@@ -66,7 +66,7 @@ it('filters by email: with and without (pending bell alert is out of without)', 
 it('filters by state and source', function () {
     loginAsAttendant();
 
-    $sp = Contact::factory()->create(['uf' => 'SP', 'source' => ContactSource::JetSales]);
+    $sp = Contact::factory()->create(['uf' => 'SP', 'source' => ContactSource::Whatsapp]);
     $rj = Contact::factory()->create(['uf' => 'RJ', 'source' => ContactSource::Manual]);
 
     Livewire::test(MarketingAudience::class)
@@ -98,6 +98,15 @@ it('filters by having talked here: periods, ever and never', function () {
         ->filterTable('talked', 'never')
         ->assertCanSeeTableRecords([$never])
         ->assertCanNotSeeTableRecords([$inside, $outside]);
+});
+
+it('offers only the sources that exist as options of the source filter', function () {
+    loginAsAttendant();
+
+    $filter = Livewire::test(MarketingAudience::class)->instance()->getTable()->getFilter('source');
+    $field = $filter?->getFormField();
+
+    expect($field?->getOptions())->toBe(['whatsapp' => 'WhatsApp', 'manual' => 'Manual']);
 });
 
 it('has exactly the email, state, talked and source filters', function () {

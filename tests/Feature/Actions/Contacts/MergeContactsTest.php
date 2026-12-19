@@ -271,18 +271,8 @@ it('keeps the refusal of offers of either contact', function () {
         ->and($kept->marketing_consent_at?->toDateString())->toBe(now()->subDay()->toDateString());
 });
 
-it('sums the JetSales rows and keeps the jetsales id of the kept contact or else the absorbed one', function () {
-    $older = Contact::factory()->create(['phone' => '+5511988880000', 'jetsales_data' => [['number' => '5511988880000']]]);
-    $newer = Contact::factory()->create(['phone' => '+5567991110000', 'jetsales_id' => 4321, 'jetsales_data' => [['number' => '556791110000']]]);
-
-    $kept = mergeContacts($older, $newer, '+5511988880000');
-
-    expect($kept->jetsales_data)->toBe([['number' => '5511988880000'], ['number' => '556791110000']])
-        ->and($kept->jetsales_id)->toBe(4321);
-});
-
 it('moves the number that stops being primary out of a third contact and records it', function () {
-    $older = Contact::factory()->create(['name' => 'Emília Exemplo', 'phone' => '+5511988880000', 'email' => 'emilia@exemplo.test', 'jetsales_id' => 55]);
+    $older = Contact::factory()->create(['name' => 'Emília Exemplo', 'phone' => '+5511988880000', 'email' => 'emilia@exemplo.test']);
     $newer = Contact::factory()->create(['name' => 'Emília', 'phone' => '+5567991110000', 'email' => 'emi@exemplo.test']);
     $third = Contact::factory()->create();
     ContactPhone::factory()->create(['contact_id' => $third->id, 'phone' => '+5567991110000', 'kind' => ContactPhoneKind::Other]);
@@ -303,7 +293,6 @@ it('moves the number that stops being primary out of a third contact and records
             'name' => 'Emília',
             'phone' => '+5567991110000',
             'source' => 'manual',
-            'jetsales_id' => null,
             'emails' => [['email' => 'emi@exemplo.test', 'source' => 'manual', 'removed' => false]],
             'created_at' => $newer->created_at?->toIso8601String(),
             'conversation_ids' => [$moved->id],

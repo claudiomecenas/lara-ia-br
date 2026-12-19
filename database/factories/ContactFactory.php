@@ -46,14 +46,6 @@ class ContactFactory extends Factory
         ]);
     }
 
-    public function jetsales(): static
-    {
-        return $this->state(fn (array $attributes): array => [
-            'source' => ContactSource::JetSales,
-            'jetsales_id' => fake()->unique()->numberBetween(1000, 9999999),
-        ]);
-    }
-
     public function whatsapp(): static
     {
         return $this->state(fn (array $attributes): array => ['source' => ContactSource::Whatsapp]);

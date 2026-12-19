@@ -137,10 +137,10 @@ it('filters by state, abroad, source and creation period', function () {
         ->assertCanSeeTableRecords([$abroad])
         ->assertCanNotSeeTableRecords([$sergipe, $paulista]);
 
-    $jet = Contact::factory()->jetsales()->create();
+    $fromWhatsapp = Contact::factory()->whatsapp()->create();
     Livewire::test(ListContacts::class)
-        ->filterTable('source', 'jetsales')
-        ->assertCanSeeTableRecords([$jet])
+        ->filterTable('source', 'whatsapp')
+        ->assertCanSeeTableRecords([$fromWhatsapp])
         ->assertCanNotSeeTableRecords([$sergipe]);
 
     $old = Contact::factory()->create(['created_at' => '2026-01-10 12:00:00']);

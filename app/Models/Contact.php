@@ -36,10 +36,8 @@ use InvalidArgumentException;
  * @property MarketingConsent $marketing_consent
  * @property CarbonImmutable|null $marketing_consent_at when the consent last changed
  * @property ContactSource $source
- * @property int|null $jetsales_id
  * @property CarbonImmutable|null $inbound_cutoff_at messages received before this moment do not count for the 24 h window
  * @property string|null $wa_id id of the contact at Meta, as it came in the last inbound message
- * @property list<array<string, mixed>>|null $jetsales_data original JetSales rows, one per merged line
  * @property CarbonImmutable|null $deleted_at
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
@@ -49,7 +47,7 @@ use InvalidArgumentException;
  * @property-read Collection<int, ContactPhone> $phones
  * @property-read string $initial
  */
-#[Fillable(['name', 'phone', 'is_simulation', 'email', 'source', 'jetsales_id', 'jetsales_data', 'wa_id',
+#[Fillable(['name', 'phone', 'is_simulation', 'email', 'source', 'wa_id',
     'city', 'uf', 'uf_is_manual', 'person_type', 'birthday', 'marketing_consent', 'marketing_consent_at',
 ])]
 class Contact extends Model
@@ -85,7 +83,6 @@ class Contact extends Model
         return [
             'is_simulation' => 'boolean',
             'source' => ContactSource::class,
-            'jetsales_data' => 'array',
             'uf_is_manual' => 'boolean',
             'person_type' => ContactPersonType::class,
             'birthday' => 'immutable_date',
@@ -177,21 +174,12 @@ class Contact extends Model
      */
     /**
      * Where a WhatsApp message to this contact is sent: the id Meta gave when the contact last
-     * wrote; for who never wrote here, the number as the JetSales had it (which is what the
-     * WhatsApp of that contact answered to), only when it is the primary phone; otherwise the canonical phone digits.
+     * wrote; for who never wrote here, the canonical phone digits.
      */
     public function whatsappRecipient(): string
     {
         if ($this->wa_id !== null && $this->wa_id !== '') {
             return $this->wa_id;
-        }
-
-        foreach ($this->jetsales_data ?? [] as $row) {
-            $number = PhoneNormalizer::digits(is_scalar($row['number'] ?? null) ? (string) $row['number'] : null);
-
-            if ($number !== '' && PhoneNormalizer::key($number) === $this->phone) {
-                return $number;
-            }
         }
 
         return PhoneNormalizer::digits($this->phone);

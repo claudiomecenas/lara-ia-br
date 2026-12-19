@@ -212,16 +212,14 @@ it('gives the last message of the contact by every number at once', function () 
     expect($byNumber)->toBe([$main->id => '2026-11-13 10:00:00', $campaigns->id => '2026-11-13 11:00:00']);
 });
 
-it('ignores the JetSales number that is not the primary phone', function () {
-    $contact = Contact::factory()->create(['phone' => '+5567991110000', 'wa_id' => null,
-        'jetsales_data' => [['number' => '5511988880000']]]);
+it('sends to the digits of the primary phone when the contact has no id at Meta', function () {
+    $contact = Contact::factory()->create(['phone' => '+5567991110000', 'wa_id' => null]);
 
     expect($contact->whatsappRecipient())->toBe('5567991110000');
 });
 
-it('keeps using the JetSales number when it is the primary phone', function () {
-    $contact = Contact::factory()->create(['phone' => '+5511988880000', 'wa_id' => null,
-        'jetsales_data' => [['number' => '551188880000']]]);
+it('keeps sending to the id Meta gave even when it differs from the primary phone', function () {
+    $contact = Contact::factory()->create(['phone' => '+5511988880000', 'wa_id' => '551188880000']);
 
     expect($contact->whatsappRecipient())->toBe('551188880000');
 });
