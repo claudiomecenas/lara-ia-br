@@ -5,7 +5,6 @@
      bar: the top padding keeps the dialog clear of it. No double quote inside x-data. --}}
 @php
     $sides = $mergeChoosing ? [] : $this->mergeSides();
-    $mergeHasClient = collect($sides)->contains('client', true);
     $radio = 'flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-950 has-[:checked]:border-primary-500 has-[:checked]:bg-primary-50 lg:min-h-0 dark:border-white/10 dark:text-white dark:has-[:checked]:bg-primary-500/10';
 @endphp
 
@@ -71,7 +70,6 @@
                         <div wire:key="merge-side-{{ $side['id'] }}" data-merge-side class="min-w-0 space-y-0.5 rounded-lg border border-gray-200 p-3 text-sm dark:border-white/10">
                             <p class="break-words font-semibold text-gray-950 dark:text-white">{{ $side['name'] }}</p>
                             <p class="text-gray-950 dark:text-white">{{ $side['phone_label'] }}</p>
-                            <p class="text-gray-700 dark:text-gray-300">{{ $side['status'] }}</p>
                             <p class="text-gray-700 dark:text-gray-300">{{ $side['history'] }}</p>
                             @foreach ($side['emails'] as $email)
                                 <p class="break-all text-gray-700 dark:text-gray-300">{{ $email }}</p>
@@ -109,9 +107,6 @@
                 <div class="space-y-1 text-sm text-gray-700 dark:text-gray-300">
                     <p>Fica um contato só, com as conversas e os e-mails dos dois.</p>
                     <p>
-                        @if ($mergeHasClient)
-                            O telefone será corrigido no LaraTransfer.
-                        @endif
                         <span class="font-semibold text-danger-700 dark:text-danger-400">Não dá para desfazer.</span>
                     </p>
                 </div>

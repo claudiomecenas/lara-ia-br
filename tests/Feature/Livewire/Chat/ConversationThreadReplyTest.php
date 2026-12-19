@@ -12,13 +12,11 @@ use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\Stage;
 use App\Models\WhatsappNumber;
-use App\Services\LaraTransfer\LaraTransferClient;
 use App\Services\N8n\N8nClient;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
-use Tests\Support\FakeLaraTransferClient;
 use Tests\Support\FakeN8nClient;
 
 beforeEach(function () {
@@ -212,7 +210,6 @@ it('renders a bubble whose quote is not loaded without lazy loading it', functio
 
 it('opens the Simulator and the Legacy with a message that quotes another', function () {
     app()->instance(N8nClient::class, new FakeN8nClient);
-    app()->instance(LaraTransferClient::class, new FakeLaraTransferClient);
     Stage::factory()->create(['name' => 'SDR', 'handled_by_ai' => true, 'position' => 0]);
     ClosingReason::factory()->create(['name' => 'Outro']);
     $simulation = app(StartSimulation::class)->handle($this->me, SimulationMode::New);

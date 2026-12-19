@@ -15,16 +15,6 @@
 @endphp
 
 <div class="space-y-3" data-contact-phones>
-    @if ($record?->hasLaraTransferPhonePending())
-        <div data-laratransfer-pending class="rounded-lg border border-warning-300 bg-warning-50 p-2.5 text-sm text-warning-800 dark:border-warning-500/40 dark:bg-warning-500/10 dark:text-warning-200">
-            <p class="font-semibold">Telefone pendente no LaraTransfer</p>
-            <p>{{ $record->laratransfer_phone_issue?->label() ?? 'Correção a caminho do LaraTransfer.' }}</p>
-            @if ($canMerge)
-                <button type="button" wire:click="retryLaraTransfer" wire:loading.attr="disabled" wire:target="retryLaraTransfer" class="text-xs font-semibold text-warning-800 underline dark:text-warning-200">Tentar de novo</button>
-            @endif
-        </div>
-    @endif
-
     @foreach ($duplicates as $duplicate)
         <div wire:key="contact-duplicate-{{ $duplicate['reason'] }}-{{ $duplicate['contact_id'] }}" data-duplicate-alert="{{ $duplicate['reason'] }}" class="rounded-lg border border-danger-300 bg-danger-50 p-2.5 text-sm text-danger-700 dark:border-danger-500/40 dark:bg-danger-500/10 dark:text-danger-300">
             <p class="font-semibold">Possível duplicado</p>

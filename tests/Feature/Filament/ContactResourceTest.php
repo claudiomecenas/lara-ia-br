@@ -2,14 +2,11 @@
 
 use App\Actions\Contacts\AddContactEmail;
 use App\Enums\ContactPhoneKind;
-use App\Enums\LaraTransferClientType;
-use App\Enums\LaraTransferPhoneIssue;
 use App\Filament\Pages\Chat;
 use App\Filament\Resources\Contacts\Pages\CreateContact;
 use App\Filament\Resources\Contacts\Pages\EditContact;
 use App\Filament\Resources\Contacts\Pages\ListContacts;
 use App\Filament\Resources\Contacts\Widgets\ContactStats;
-use App\Jobs\PushContactPhoneToLaraTransfer;
 use App\Models\Contact;
 use App\Models\ContactEmail;
 use App\Models\ContactPhone;
@@ -471,81 +468,71 @@ it('limits the city to 120 characters on the form', function () {
         ->assertHasFormErrors(['city']);
 });
 
-it('filters contacts by client and client type', function () {
-    loginAsAttendant();
+it('has no client, client type, pending phone nor possible duplicate filter', function () {
+    $table = Livewire::test(ListContacts::class)->instance()->getTable();
 
-    $pf = Contact::factory()->laraTransferClient(1, LaraTransferClientType::PF)->create();
-    $pj = Contact::factory()->laraTransferClient(1, LaraTransferClientType::PJ)->create();
-    $other = Contact::factory()->create();
+    foreach (['client', 'client_type', 'laratransfer_phone_pending', 'possible_duplicate'] as $filter) {
+        expect($table->getFilter($filter))->toBeNull();
+    }
 
-    Livewire::test(ListContacts::class)
-        ->filterTable('client', true)
-        ->assertCanSeeTableRecords([$pf, $pj])
-        ->assertCanNotSeeTableRecords([$other])
-        ->filterTable('client', false)
-        ->assertCanSeeTableRecords([$other])
-        ->assertCanNotSeeTableRecords([$pf, $pj])
-        ->resetTableFilters()
-        ->filterTable('client_type', ['PJ'])
-        ->assertCanSeeTableRecords([$pj])
-        ->assertCanNotSeeTableRecords([$pf, $other]);
+    expect($table->getFilter('has_email'))->not->toBeNull()
+        ->and(collect($table->getFilters())->map(fn ($filter) => $filter->getLabel())->all())
+        ->not->toContain('Cliente', 'Tipo de cliente', 'Possível duplicado');
 });
 
-it('locks the phone of a client for an attendant and ignores a forged value', function () {
-    $client = clientContact(['name' => 'Cliente Travado', 'phone' => '+5511988880000']);
-
-    Livewire::test(EditContact::class, ['record' => $client->getRouteKey()])
-        ->assertFormFieldIsDisabled('phone')
-        ->assertSee('Cliente do LaraTransfer: a gerência troca o telefone.')
-        ->set('data.phone', '+5567991110000')
-        ->set('data.name', 'Nome Novo')
-        ->call('save')
-        ->assertHasNoFormErrors();
-
-    expect($client->refresh()->phone)->toBe('+5511988880000')
-        ->and($client->name)->toBe('Nome Novo')
-        ->and(ContactPhone::query()->count())->toBe(0);
-});
-
-it('lets a manager change the phone of a client, keeping the old one and correcting the laratransfer', function () {
+it('keeps the phone editable whatever mark the old sync left, for whoever can edit the contact', function (Closure $login, bool $marked) {
     Queue::fake();
-    loginAsManager();
-    $client = clientContact(['name' => 'Cliente Gerente', 'phone' => '+5511988880000']);
+    $login();
+    $contact = $marked
+        ? clientContact(['name' => 'Ana Exemplo', 'phone' => '+5511988880000'])
+        : Contact::factory()->create(['name' => 'Ana Exemplo', 'phone' => '+5511988880000']);
 
-    Livewire::test(EditContact::class, ['record' => $client->getRouteKey()])
+    Livewire::test(EditContact::class, ['record' => $contact->getRouteKey()])
         ->assertFormFieldIsEnabled('phone')
-        ->fillForm(['phone' => '67 99111-0000', 'name' => 'Cliente Renomeado'])
+        ->assertSee('Com DDD, ex.: 11 99999-0000.')
+        ->assertDontSee('a gerência troca o telefone')
+        ->fillForm(['phone' => '67 99111-0000', 'name' => 'Ana Renomeada'])
         ->call('save')
         ->assertHasNoFormErrors();
 
-    expect($client->refresh()->phone)->toBe('+5567991110000')
-        ->and($client->name)->toBe('Cliente Renomeado')
-        ->and($client->laratransfer_phone_pending_at)->not->toBeNull()
-        ->and($client->phones()->sole()->only(['phone', 'kind']))->toBe(['phone' => '+5511988880000', 'kind' => ContactPhoneKind::Previous]);
-
-    Queue::assertPushed(PushContactPhoneToLaraTransfer::class, fn (PushContactPhoneToLaraTransfer $job): bool => $job->contactId === $client->id);
-});
-
-it('shows the action refusal and saves nothing when a manager types the number of another contact on a client', function () {
-    Queue::fake();
-    loginAsManager();
-    Contact::factory()->create(['phone' => '+5567991110000']);
-    $client = clientContact(['name' => 'Cliente Antes', 'phone' => '+5511988880000']);
-
-    Livewire::test(EditContact::class, ['record' => $client->getRouteKey()])
-        ->fillForm(['phone' => '+5567991110000', 'name' => 'Cliente Depois'])
-        ->call('save')
-        ->assertHasNoFormErrors()
-        ->assertNotified('Este número já é de outro contato. Una os dois contatos.');
-
-    expect($client->refresh()->phone)->toBe('+5511988880000')
-        ->and($client->name)->toBe('Cliente Antes')
+    expect($contact->refresh()->phone)->toBe('+5567991110000')
+        ->and($contact->name)->toBe('Ana Renomeada')
         ->and(ContactPhone::query()->count())->toBe(0);
 
     Queue::assertNothingPushed();
-});
+})->with([
+    'attendant, marked' => [fn () => loginAsAttendant(), true],
+    'attendant, not marked' => [fn () => loginAsAttendant(), false],
+    'manager, marked' => [fn () => loginAsManager(), true],
+    'manager, not marked' => [fn () => loginAsManager(), false],
+]);
 
-it('changes the phone of a contact that is not a client as before, without other numbers', function () {
+it('refuses on save the number of another contact, whatever mark the old sync left', function (Closure $login, bool $marked) {
+    Queue::fake();
+    $login();
+    Contact::factory()->create(['phone' => '+5567991110000']);
+    $contact = $marked
+        ? clientContact(['name' => 'Ana Antes', 'phone' => '+5511988880000'])
+        : Contact::factory()->create(['name' => 'Ana Antes', 'phone' => '+5511988880000']);
+
+    Livewire::test(EditContact::class, ['record' => $contact->getRouteKey()])
+        ->fillForm(['phone' => '(67) 99111-0000', 'name' => 'Ana Depois'])
+        ->call('save')
+        ->assertHasFormErrors(['phone'])
+        ->assertSee('Já existe um contato com este telefone.');
+
+    expect($contact->refresh()->phone)->toBe('+5511988880000')
+        ->and($contact->name)->toBe('Ana Antes')
+        ->and(ContactPhone::query()->count())->toBe(0);
+
+    Queue::assertNothingPushed();
+})->with([
+    'attendant, marked' => [fn () => loginAsAttendant(), true],
+    'manager, marked' => [fn () => loginAsManager(), true],
+    'attendant, not marked' => [fn () => loginAsAttendant(), false],
+]);
+
+it('changes the phone of a contact by the plain save, without other numbers', function () {
     Queue::fake();
     $contact = Contact::factory()->create(['phone' => '+5511988880000']);
 
@@ -561,8 +548,8 @@ it('changes the phone of a contact that is not a client as before, without other
     Queue::assertNothingPushed();
 });
 
-it('refuses one of the contact own other numbers as the phone of a contact that is not a client', function () {
-    $contact = Contact::factory()->create(['phone' => '+5511988880000']);
+it('refuses one of the contact own other numbers as its phone, whatever mark the old sync left', function (bool $marked) {
+    $contact = $marked ? clientContact(['phone' => '+5511988880000']) : Contact::factory()->create(['phone' => '+5511988880000']);
     $other = ContactPhone::factory()->for($contact)->create(['phone' => '+5567991110000', 'kind' => ContactPhoneKind::Previous]);
 
     Livewire::test(EditContact::class, ['record' => $contact->getRouteKey()])
@@ -573,7 +560,7 @@ it('refuses one of the contact own other numbers as the phone of a contact that 
 
     expect($contact->refresh()->phone)->toBe('+5511988880000')
         ->and(ContactPhone::query()->whereKey($other->id)->where('contact_id', $contact->id)->where('phone', '+5567991110000')->exists())->toBeTrue();
-});
+})->with([false, true]);
 
 it('lists the other numbers on edit, with add and remove only for who can merge', function () {
     $contact = Contact::factory()->create(['phone' => '+5511988880000']);
@@ -624,23 +611,29 @@ it('keeps the add window open with the refusal when the number is of another con
     expect($contact->phones()->count())->toBe(0);
 });
 
-it('shows the laratransfer pending strip with retry only for who can merge', function () {
-    Queue::fake();
-    $client = clientContact(['laratransfer_phone_pending_at' => now(), 'laratransfer_phone_issue' => LaraTransferPhoneIssue::PhoneTaken]);
-
-    Livewire::test(EditContact::class, ['record' => $client->getRouteKey()])
-        ->assertSee('Telefone pendente no LaraTransfer')
-        ->assertSee('O número já é de outro cliente no LaraTransfer')
-        ->assertDontSee('Tentar de novo');
-
+it('shows no pending strip nor retry on edit, even for a contact the old sync left pending', function () {
     loginAsManager();
+    $contact = clientContact(['laratransfer_phone_pending_at' => now()]);
+    ContactPhone::factory()->for($contact)->create(['phone' => '+5567991110000', 'kind' => ContactPhoneKind::Previous]);
 
-    Livewire::test(EditContact::class, ['record' => $client->getRouteKey()])
-        ->assertSee('Tentar de novo')
-        ->call('retryLaraTransfer')
-        ->assertNotified('Correção enviada de novo ao LaraTransfer');
+    $page = Livewire::test(EditContact::class, ['record' => $contact->getRouteKey()])
+        ->assertSee('Outros números')
+        ->assertSee('+55 (67) 99111-0000')
+        ->assertDontSee('Telefone pendente')
+        ->assertDontSee('Tentar de novo')
+        ->assertDontSeeHtml('-pending');
 
-    Queue::assertPushed(PushContactPhoneToLaraTransfer::class);
+    expect(method_exists($page->instance(), 'retryLaraTransfer'))->toBeFalse();
+});
+
+it('shows no possible duplicate for a phone conflict the old sync left', function () {
+    $holder = Contact::factory()->create(['name' => 'Davi Exemplo']);
+    $contact = clientContact(['phone' => '+5511988880000']);
+    $contact->forceFill(['laratransfer_phone_conflict_contact_id' => $holder->id])->save();
+
+    foreach ([$contact, $holder] as $record) {
+        Livewire::test(EditContact::class, ['record' => $record->getRouteKey()])->assertDontSee('Possível duplicado');
+    }
 });
 
 it('warns about a possible duplicate with the other contact name and points to the Chat', function () {
@@ -671,21 +664,4 @@ it('searches contacts by another number too', function () {
         ->searchTable('99111-0000')
         ->assertCanSeeTableRecords([$ana])
         ->assertCanNotSeeTableRecords([$other]);
-});
-
-it('filters contacts with a pending phone at the laratransfer and possible duplicates', function () {
-    $pending = clientContact(['laratransfer_phone_pending_at' => now()]);
-    $holder = Contact::factory()->create();
-    $conflicted = clientContact(['laratransfer_client_id' => 8]);
-    $conflicted->forceFill(['laratransfer_phone_conflict_contact_id' => $holder->id])->save();
-    $plain = Contact::factory()->create();
-
-    Livewire::test(ListContacts::class)
-        ->filterTable('laratransfer_phone_pending')
-        ->assertCanSeeTableRecords([$pending])
-        ->assertCanNotSeeTableRecords([$holder, $conflicted, $plain])
-        ->resetTableFilters()
-        ->filterTable('possible_duplicate')
-        ->assertCanSeeTableRecords([$holder, $conflicted])
-        ->assertCanNotSeeTableRecords([$pending, $plain]);
 });

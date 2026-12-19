@@ -103,14 +103,11 @@ it('marks the toggle with a dot', function (Closure $setup, ?string $dot) {
         ContactEmail::factory()->for($c)->create();
         ContactPhone::factory()->for(Contact::factory())->create(['phone' => $c->phone]);
     }, 'alert'],
-    'LaraTransfer conflict, holder side: alert' => [function (Contact $c) {
+    'phone conflict left by the old sync, either side: none' => [function (Contact $c) {
         ContactEmail::factory()->for($c)->create();
         $c->forceFill(['laratransfer_phone_conflict_contact_id' => Contact::factory()->create()->id])->save();
-    }, 'alert'],
-    'LaraTransfer conflict, other side: alert' => [function (Contact $c) {
-        ContactEmail::factory()->for($c)->create();
         Contact::factory()->create()->forceFill(['laratransfer_phone_conflict_contact_id' => $c->id])->save();
-    }, 'alert'],
+    }, null],
     'reviewed alert: none' => [fn (Contact $c) => ContactEmail::factory()->for($c)->create(['alert' => ContactEmailAlert::OtherContact, 'reviewed_at' => now()]), null],
 ]);
 
