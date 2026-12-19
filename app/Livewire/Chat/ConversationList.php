@@ -308,7 +308,7 @@ class ConversationList extends Component implements HasActions, HasSchemas
 
         $query
             ->whereIn('id', $latestPerContact)
-            ->withCount(['contactConversations as closed_conversations_count' => fn (Builder $closedQuery) => $closedQuery->whereNotNull('closed_at')->where('is_legacy', false)])
+            ->withCount(['contactConversations as closed_conversations_count' => fn (Builder $closedQuery) => $closedQuery->whereNotNull('closed_at')])
             ->limit(self::CLOSED_LIMIT);
     }
 

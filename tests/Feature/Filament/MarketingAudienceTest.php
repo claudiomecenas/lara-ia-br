@@ -84,20 +84,19 @@ it('filters by having talked here: periods, ever and never', function () {
 
     $inside = lead([], fn (Contact $c) => Conversation::factory()->create(['contact_id' => $c->id, 'last_message_at' => now()->subDays(10)]));
     $outside = lead([], fn (Contact $c) => Conversation::factory()->create(['contact_id' => $c->id, 'last_message_at' => now()->subDays(60)]));
-    $legacyOnly = lead([], fn (Contact $c) => Conversation::factory()->legacy()->create(['contact_id' => $c->id]));
     $never = Contact::factory()->create();
 
     Livewire::test(MarketingAudience::class)
         ->filterTable('talked', '30')
         ->assertCanSeeTableRecords([$inside])
-        ->assertCanNotSeeTableRecords([$outside, $never, $legacyOnly])
+        ->assertCanNotSeeTableRecords([$outside, $never])
         ->filterTable('talked', '90')
         ->assertCanSeeTableRecords([$inside, $outside])
         ->filterTable('talked', 'ever')
         ->assertCanSeeTableRecords([$inside, $outside])
-        ->assertCanNotSeeTableRecords([$never, $legacyOnly])
+        ->assertCanNotSeeTableRecords([$never])
         ->filterTable('talked', 'never')
-        ->assertCanSeeTableRecords([$never, $legacyOnly])
+        ->assertCanSeeTableRecords([$never])
         ->assertCanNotSeeTableRecords([$inside, $outside]);
 });
 
@@ -125,19 +124,19 @@ it('combines state with email', function () {
         ->assertCanNotSeeTableRecords([$spWithout, $rjWith]);
 });
 
-it('orders by the latest real activity, ignoring legacy dates, with never-talked last', function () {
+it('orders by the latest activity, with never-talked last', function () {
     loginAsAttendant();
 
     $never = Contact::factory()->create();
     $old = lead([], fn (Contact $c) => Conversation::factory()->create(['contact_id' => $c->id, 'last_message_at' => now()->subDays(10)]));
     $recent = lead([], fn (Contact $c) => Conversation::factory()->create(['contact_id' => $c->id, 'last_message_at' => now()->subDay()]));
-    $legacyNewer = lead([], function (Contact $c) {
+    $middle = lead([], function (Contact $c) {
+        Conversation::factory()->closed()->create(['contact_id' => $c->id, 'last_message_at' => now()->subDays(8)]);
         Conversation::factory()->create(['contact_id' => $c->id, 'last_message_at' => now()->subDays(5)]);
-        Conversation::factory()->legacy()->create(['contact_id' => $c->id, 'last_message_at' => now()]);
     });
 
     Livewire::test(MarketingAudience::class)
-        ->assertCanSeeTableRecords([$recent, $legacyNewer, $old, $never], inOrder: true);
+        ->assertCanSeeTableRecords([$recent, $middle, $old, $never], inOrder: true);
 });
 
 it('shows the email column and no client or transfers column', function () {
@@ -160,7 +159,6 @@ it('opens the most recent real conversation, only for contacts that have one', f
     $contact = lead([], function (Contact $c) use (&$newest) {
         Conversation::factory()->create(['contact_id' => $c->id, 'last_message_at' => now()->subDays(3)]);
         $newest = Conversation::factory()->closed()->create(['contact_id' => $c->id, 'last_message_at' => now()->subDay()]);
-        Conversation::factory()->legacy()->create(['contact_id' => $c->id, 'last_message_at' => now()]);
     });
     $silent = Contact::factory()->create();
 

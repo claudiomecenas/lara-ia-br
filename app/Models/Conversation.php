@@ -4,7 +4,6 @@ namespace App\Models;
 
 use App\Enums\DeliveryStatus;
 use App\Enums\MessageType;
-use App\Models\Scopes\NotLegacy;
 use App\Models\Scopes\NotSimulated;
 use App\Observers\ConversationObserver;
 use App\Support\LocalTime;
@@ -50,11 +49,6 @@ use Illuminate\Support\Str;
  * @property int|null $pinned_by_user_id who pinned it: the only one who unpins
  * @property CarbonImmutable|null $ai_reply_failed_at when bela:watch-replies found the lead waiting too long for the Bela; null = no failure to warn about
  * @property CarbonImmutable|null $ai_reply_requested_at last time the team asked the Bela to answer
- * @property bool $is_legacy imported from the JetSales, hidden by the global scope `NotLegacy`
- * @property int|null $jetsales_ticket_id
- * @property string|null $jetsales_status open, pending or closed, as in the last imported backup
- * @property array<string, mixed>|null $jetsales_data original ticket row
- * @property string|null $legacy_kept_reason why an open JetSales ticket stayed in the legacy at the cutover, for good
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Contact $contact
@@ -71,7 +65,7 @@ use Illuminate\Support\Str;
  * @property-read int|null $closed_conversations_count closed conversations of the contact; loaded only by the Fechados tab
  */
 #[ObservedBy(ConversationObserver::class)]
-#[ScopedBy([NotSimulated::class, NotLegacy::class])]
+#[ScopedBy([NotSimulated::class])]
 #[Fillable([
     'contact_id',
     'stage_id',
@@ -89,10 +83,6 @@ use Illuminate\Support\Str;
     'closed_by_ai',
     'ai_closure_reviewed_at',
     'is_simulation',
-    'is_legacy',
-    'jetsales_ticket_id',
-    'jetsales_status',
-    'jetsales_data',
     'whatsapp_number_id',
     'last_inbound_at',
     'awaiting_reply_since',
@@ -110,7 +100,6 @@ class Conversation extends Model
     protected $attributes = [
         'closed_by_ai' => false,
         'is_simulation' => false,
-        'is_legacy' => false,
         'pinned_at' => null,
         'pinned_by_user_id' => null,
     ];
@@ -166,14 +155,11 @@ class Conversation extends Model
             'closed_by_ai' => 'boolean',
             'ai_closure_reviewed_at' => 'immutable_datetime',
             'is_simulation' => 'boolean',
-            'is_legacy' => 'boolean',
             'last_inbound_at' => 'immutable_datetime',
             'awaiting_reply_since' => 'immutable_datetime',
             'pinned_at' => 'immutable_datetime',
             'ai_reply_failed_at' => 'immutable_datetime',
             'ai_reply_requested_at' => 'immutable_datetime',
-            'jetsales_ticket_id' => 'integer',
-            'jetsales_data' => 'array',
         ];
     }
 
@@ -186,27 +172,6 @@ class Conversation extends Model
     public static function withSimulations(): Builder
     {
         return Conversation::query()->withoutGlobalScope(NotSimulated::class);
-    }
-
-    /**
-     * Query including the conversations imported from the JetSales, which the global scope
-     * `NotLegacy` hides everywhere else. Simulations stay hidden.
-     *
-     * @return Builder<Conversation>
-     */
-    public static function withLegacy(): Builder
-    {
-        return Conversation::query()->withoutGlobalScope(NotLegacy::class);
-    }
-
-    /**
-     * Only the conversations imported from the JetSales.
-     *
-     * @return Builder<Conversation>
-     */
-    public static function legacyOnly(): Builder
-    {
-        return static::withLegacy()->where('is_legacy', true);
     }
 
     /**
@@ -368,14 +333,14 @@ class Conversation extends Model
     }
 
     /**
-     * Every conversation of the same contact, this one and the JetSales legacy included. Load its count on lists
+     * Every conversation of the same contact, this one included. Load its count on lists
      * (`withCount('contactConversations')`) so cards can tell a new lead from a returning contact.
      *
      * @return HasMany<Conversation, $this>
      */
     public function contactConversations(): HasMany
     {
-        return $this->hasMany(Conversation::class, 'contact_id', 'contact_id')->withoutGlobalScope(NotLegacy::class);
+        return $this->hasMany(Conversation::class, 'contact_id', 'contact_id');
     }
 
     /**
@@ -406,23 +371,19 @@ class Conversation extends Model
 
     /**
      * Earlier conversations of the same contact, newest first. The chain has no pointer:
-     * it is the contact plus the opening date and time. The JetSales legacy is an archive:
-     * every legacy conversation of the contact is in the chain, whatever its date.
+     * it is the contact plus the opening date and time.
      *
      * @return Builder<Conversation>
      */
     public static function previousOf(Conversation $conversation): Builder
     {
-        return static::withLegacy()
+        return Conversation::query()
             ->where('contact_id', $conversation->contact_id)
             ->whereKeyNot($conversation->id)
-            ->where(fn (Builder $chain) => $chain
-                ->where('is_legacy', true)
-                ->orWhere(fn (Builder $earlier) => $earlier
-                    ->where('opened_at', '<=', $conversation->opened_at)
-                    ->where(fn (Builder $query) => $query
-                        ->where('opened_at', '<', $conversation->opened_at)
-                        ->orWhere('id', '<', $conversation->id))))
+            ->where('opened_at', '<=', $conversation->opened_at)
+            ->where(fn (Builder $query) => $query
+                ->where('opened_at', '<', $conversation->opened_at)
+                ->orWhere('id', '<', $conversation->id))
             ->orderByDesc('opened_at')
             ->orderByDesc('id');
     }
@@ -444,7 +405,7 @@ class Conversation extends Model
             return Conversation::query()->whereRaw('1 = 0');
         }
 
-        return static::withLegacy()
+        return Conversation::query()
             ->where('contact_id', $contact->id)
             ->whereNotNull('closed_at')
             ->orderByDesc('opened_at')

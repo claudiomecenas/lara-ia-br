@@ -101,25 +101,6 @@ it('serves a client simulation without the contact snapshot', function () {
         ->assertJsonPath('has_more_previous', false);
 });
 
-it('counts the real contact JetSales legacy for a simulation without serving it in previous', function () {
-    $contact = Contact::factory()->create(['phone' => '+5511999990000']);
-    Conversation::factory()->legacy()->for($contact)->for($this->sdr)->openedAt(now()->subYear()->toImmutable())->create();
-    $simulation = Simulation::factory()->create([
-        'conversation_id' => Conversation::factory()->simulation()->for($this->sdr)->for(Contact::factory()->simulation()),
-        'mode' => SimulationMode::Client,
-        'phone' => '+5511999990000',
-    ]);
-    $simulated = Conversation::withSimulations()->findOrFail($simulation->conversation_id);
-
-    expect(Conversation::realPreviousOf($simulated)->count())->toBe(1);
-
-    $this->withHeaders(integrationHeaders())->getJson("/api/integrations/conversations/{$simulation->conversation_id}")
-        ->assertOk()
-        ->assertJsonPath('conversation.returning', true)
-        ->assertJsonCount(0, 'previous')
-        ->assertJsonPath('has_more_previous', false);
-});
-
 it('never tells a WhatsApp number for a simulated conversation', function () {
     WhatsappNumber::factory()->default()->create();
     $simulation = Simulation::factory()->create([

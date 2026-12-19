@@ -7,7 +7,6 @@ use App\Enums\MessageType;
 use App\Exceptions\Atendimento\ConversationActionNotAllowed;
 use App\Models\Conversation;
 use App\Models\Message;
-use App\Models\Scopes\NotLegacy;
 use App\Models\User;
 use App\Support\Realtime;
 use Illuminate\Support\Facades\DB;
@@ -38,13 +37,12 @@ class AddConversationNote
         }
 
         return DB::transaction(function () use ($conversation, $author, $body, $mark): Message {
-            // Simulations accept notes; legacy is reached only to be refused with the closed message.
+            // Simulations accept notes.
             $locked = Conversation::withSimulations()
-                ->withoutGlobalScope(NotLegacy::class)
                 ->lockForUpdate()
                 ->findOrFail($conversation->id);
 
-            if (! $locked->isOpen() || $locked->is_legacy) {
+            if (! $locked->isOpen()) {
                 throw new ConversationActionNotAllowed('Conversa fechada não recebe nota');
             }
 

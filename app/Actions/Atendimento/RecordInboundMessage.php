@@ -9,7 +9,6 @@ use App\Events\MessageReceived;
 use App\Exceptions\Atendimento\ConversationActionNotAllowed;
 use App\Models\Conversation;
 use App\Models\Message;
-use App\Models\Scopes\NotLegacy;
 use App\Models\WhatsappNumber;
 use App\Support\InboundWhatsappMessage;
 use App\Support\Realtime;
@@ -65,7 +64,7 @@ class RecordInboundMessage
 
     /**
      * The message the client quoted, when it is one of this contact's own (any of their
-     * conversations, closed and legacy included). Anything else is simply no reference.
+     * conversations, closed included). Anything else is simply no reference.
      */
     private function quotedMessageId(Conversation $conversation, ?InboundWhatsappMessage $inbound): ?int
     {
@@ -75,9 +74,7 @@ class RecordInboundMessage
 
         $id = Message::query()
             ->where('wamid', $inbound->replyToWamid)
-            ->whereHas('conversation', fn ($query) => $query
-                ->withoutGlobalScope(NotLegacy::class)
-                ->where('contact_id', $conversation->contact_id))
+            ->whereHas('conversation', fn ($query) => $query->where('contact_id', $conversation->contact_id))
             ->value('id');
 
         return is_int($id) ? $id : null;

@@ -300,15 +300,15 @@ it('limits Fechados by leads, not by conversations', function () {
         ->assertSee('Juliana Fechada');
 });
 
-it('does not count the JetSales legacy among the closed conversations of the lead in Fechados', function () {
+it('counts only the closed conversations of the lead in Fechados', function () {
     $contact = Contact::factory()->create(['name' => 'Helena Recorrente']);
     Conversation::factory()->closed()->for($contact)->count(2)->create();
-    Conversation::factory()->legacy()->for($contact)->count(3)->create();
+    Conversation::factory()->for($contact)->create();
 
     Livewire::test(ConversationList::class)
         ->call('setTab', 'fechados')
         ->assertSeeHtml('data-closed-count="2"')
-        ->assertDontSeeHtml('data-closed-count="5"');
+        ->assertDontSeeHtml('data-closed-count="3"');
 });
 
 it('starts a conversation with a contact chosen in the Chat and opens it', function () {

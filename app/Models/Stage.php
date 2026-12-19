@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Models\Scopes\NotLegacy;
 use App\Models\Scopes\NotSimulated;
 use App\Observers\StageObserver;
 use Database\Factories\StageFactory;
@@ -87,8 +86,7 @@ class Stage extends Model
     }
 
     /**
-     * How many closed conversations, the JetSales legacy included, stay without a stage when this
-     * one is deleted.
+     * How many closed conversations stay without a stage when this one is deleted.
      */
     public function closedConversationsCount(): int
     {
@@ -100,7 +98,7 @@ class Stage extends Model
      */
     private function everyConversation(): HasMany
     {
-        return $this->conversations()->withoutGlobalScopes([NotLegacy::class, NotSimulated::class]);
+        return $this->conversations()->withoutGlobalScope(NotSimulated::class);
     }
 
     /**

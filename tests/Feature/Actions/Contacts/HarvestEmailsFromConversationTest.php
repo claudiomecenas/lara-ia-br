@@ -194,11 +194,11 @@ it('does nothing for a simulation contact or a trashed one', function () {
     expect(ContactEmail::count())->toBe(0);
 });
 
-it('works with a legacy conversation', function () {
+it('works with a closed conversation', function () {
     [$contact, $conversation] = harvestSetup('ana@exemplo.com');
-    $conversation->forceFill(['is_legacy' => true])->saveQuietly();
+    $conversation->forceFill(['closed_at' => now()])->saveQuietly();
 
-    $result = harvest(Conversation::withLegacy()->findOrFail($conversation->id));
+    $result = harvest($conversation->fresh());
 
     expect($result->added)->toBe(1);
 });

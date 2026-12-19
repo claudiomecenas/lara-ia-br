@@ -2,22 +2,16 @@
 
 use Illuminate\Support\Facades\Blade;
 
-it('marks a legacy JetSales block with its own badge and colour', function () {
-    $html = Blade::render('<x-chat.history-card variant="legacy" title="2024 – 2025 · 37 mensagens">corpo</x-chat.history-card>');
+it('renders a previous conversation card with its title and content, in the only look there is', function () {
+    $html = Blade::render('<x-chat.history-card title="10/11/2026 02:53 → 03:21">corpo</x-chat.history-card>');
 
-    expect($html)
-        ->toContain('data-history-variant="legacy"')
-        ->toContain('Legado · JetSales')
-        ->toContain('2024 – 2025 · 37 mensagens')
+    preg_match_all('/data-history-variant="([^"]*)"/', $html, $variants);
+
+    expect($variants[1])->toBe(['previous'])
+        ->and($html)
+        ->toContain('10/11/2026 02:53 → 03:21')
         ->toContain('corpo')
-        ->toContain('border-violet-');
-});
-
-it('keeps a previous conversation card without the legacy badge', function () {
-    $html = Blade::render('<x-chat.history-card variant="previous" title="10/11/2026 02:53 → 03:21">corpo</x-chat.history-card>');
-
-    expect($html)
-        ->toContain('data-history-variant="previous"')
+        ->toContain('border-gray-400')
         ->not->toContain('Legado')
         ->not->toContain('border-violet-');
 });

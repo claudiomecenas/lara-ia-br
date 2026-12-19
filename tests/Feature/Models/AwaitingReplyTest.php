@@ -148,18 +148,17 @@ describe('filling the conversations that already exist', function () {
             ->and($other->fresh()->awaiting_reply_since)->toBeNull();
     });
 
-    it('leaves closed, simulated and legacy conversations alone', function () {
+    it('leaves closed and simulated conversations alone', function () {
         $closed = Conversation::factory()->closed()->create();
         $simulated = Conversation::factory()->simulation()->for(Contact::factory()->simulation())->create();
-        $legacy = Conversation::factory()->legacy()->create();
 
-        foreach ([$closed, $simulated, $legacy] as $conversation) {
+        foreach ([$closed, $simulated] as $conversation) {
             ($this->message)($conversation, 'inbound', '08:00:00');
         }
 
         AwaitingReplyBackfill::run();
 
-        foreach ([$closed, $simulated, $legacy] as $conversation) {
+        foreach ([$closed, $simulated] as $conversation) {
             expect(Conversation::query()->withoutGlobalScopes()->findOrFail($conversation->id)->awaiting_reply_since)->toBeNull();
         }
     });

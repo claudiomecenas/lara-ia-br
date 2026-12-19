@@ -46,8 +46,7 @@ it('une no caso do cliente que trocou de número', function () {
     $actor = loginAsManager();
     $old = Contact::factory()->create(['name' => 'Emília Exemplo', 'phone' => '+5511988880000', 'email' => 'emilia@exemplo.test']);
     $new = Contact::factory()->create(['name' => 'Emília', 'phone' => '+5567991110000', 'wa_id' => '556791110000']);
-    Conversation::factory()->closed()->count(2)->create(['contact_id' => $old->id]);
-    Conversation::factory()->legacy()->create(['contact_id' => $old->id]);
+    Conversation::factory()->closed()->count(3)->create(['contact_id' => $old->id]);
     $open = Conversation::factory()->create(['contact_id' => $new->id, 'last_inbound_at' => now()->subMinutes(10)]);
     inboundAgo($open, 10);
     ContactEmail::factory()->create([
@@ -64,7 +63,7 @@ it('une no caso do cliente que trocou de número', function () {
         ->and($kept->uf)->toBe('MS')
         ->and($kept->name)->toBe('Emília Exemplo')
         ->and($kept->phones()->pluck('kind', 'phone')->all())->toBe(['+5511988880000' => ContactPhoneKind::Previous])
-        ->and(Conversation::withLegacy()->where('contact_id', $old->id)->count())->toBe(4)
+        ->and(Conversation::query()->where('contact_id', $old->id)->count())->toBe(4)
         ->and(Contact::withTrashed()->find($new->id))->toBeNull()
         ->and($kept->emails()->where('email', 'emilia@exemplo.test')->count())->toBe(1)
         ->and(EmailAlertCounter::count())->toBe(0)
@@ -329,13 +328,12 @@ it('brings the other numbers and the earlier merges of the absorbed contact', fu
 it('tells the screens about every moved conversation', function () {
     $older = Contact::factory()->create(['phone' => '+5511988880000']);
     $newer = Contact::factory()->create(['phone' => '+5567991110000']);
-    $moved = Conversation::factory()->closed()->count(2)->create(['contact_id' => $newer->id]);
-    $legacy = Conversation::factory()->legacy()->create(['contact_id' => $newer->id]);
+    $moved = Conversation::factory()->closed()->count(3)->create(['contact_id' => $newer->id]);
     Event::fake([ConversationChanged::class]);
 
     mergeContacts($older, $newer, '+5511988880000');
 
-    foreach ([...$moved->pluck('id'), $legacy->id] as $id) {
+    foreach ($moved->pluck('id') as $id) {
         Event::assertDispatched(ConversationChanged::class, fn (ConversationChanged $event) => $event->conversationId === $id);
     }
 });

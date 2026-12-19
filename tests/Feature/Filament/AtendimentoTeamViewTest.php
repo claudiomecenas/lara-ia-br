@@ -251,11 +251,10 @@ it('the phone menu transfers the same way', function () {
     expect($conversation->fresh()->assigned_user_id)->toBeNull();
 });
 
-it('leaves simulations and legacy out of every column', function () {
+it('leaves simulations out of every column', function () {
     Conversation::factory()->simulation()->for($this->atendimento)->for(Contact::factory()->state(['name' => 'Lead Simulado']))->assignedTo($this->carlos)->create();
-    Conversation::factory()->legacy()->for($this->atendimento)->for(Contact::factory()->state(['name' => 'Lead Legado']))->assignedTo($this->bia)->create();
 
-    $component = ($this->team)()->assertDontSee('Lead Simulado')->assertDontSee('Lead Legado');
+    $component = ($this->team)()->assertDontSee('Lead Simulado');
 
     expect($component->instance()->teamColumns->pluck('key')->all())->toBe(['unassigned']);
 });

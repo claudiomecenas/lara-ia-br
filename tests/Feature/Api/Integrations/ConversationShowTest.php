@@ -132,29 +132,15 @@ it('serves the state without the contact snapshot, with the previous conversatio
     ($this->show)($new)->assertJsonPath('previous', [])->assertJsonPath('has_more_previous', false);
 });
 
-it('tells the ai a JetSales legacy contact is returning without serving the legacy text', function () {
-    $legacy = Conversation::factory()->legacy()->for($this->contact)->openedAt($this->noon->subYear())->create();
-    Message::factory()->for($legacy)->create(['body' => 'Orçamento antigo de 2025']);
+it('says the contact is returning only when there is a conversation before this one', function () {
+    $first = Conversation::factory()->for($this->contact)->for($this->sdr)->closed()->openedAt($this->noon->subDays(10))->create();
     $current = Conversation::factory()->for($this->contact)->for($this->sdr)->openedAt($this->noon)->create();
+    $stranger = Conversation::factory()->for($this->sdr)->openedAt($this->noon)->create();
 
-    ($this->show)($current)
-        ->assertOk()
-        ->assertJsonPath('conversation.returning', true)
-        ->assertJsonCount(0, 'previous')
-        ->assertJsonPath('has_more_previous', false)
-        ->assertDontSee('Orçamento antigo de 2025');
-});
-
-it('serves only the Lara Atende conversations in previous when the contact also has legacy', function () {
-    Conversation::factory()->legacy()->for($this->contact)->openedAt($this->noon->subDays(5))->create();
-    $closed = closedConversation($this->contact, $this->noon->subDays(10), 'Preço', 'Resumo um', 'Mensagem um');
-    $current = Conversation::factory()->for($this->contact)->for($this->sdr)->openedAt($this->noon)->create();
-
-    ($this->show)($current)
-        ->assertOk()
-        ->assertJsonCount(1, 'previous')
-        ->assertJsonPath('previous.0.id', $closed->id)
-        ->assertJsonPath('has_more_previous', false);
+    ($this->show)($current)->assertOk()->assertJsonPath('conversation.returning', true);
+    // The one after it does not make the first a return, nor does the conversation of another contact.
+    ($this->show)($first)->assertOk()->assertJsonPath('conversation.returning', false);
+    ($this->show)($stranger)->assertOk()->assertJsonPath('conversation.returning', false);
 });
 
 it('tells which number the conversation happens by', function () {
@@ -170,22 +156,6 @@ it('tells which number the conversation happens by', function () {
     $other->update(['is_active' => false]);
 
     ($this->show)($onDefault)->assertOk()->assertJsonPath('conversation.whatsapp', null);
-});
-
-it('never serves the JetSales messages of a conversation brought from the legacy to the ai, and says the contact returns', function () {
-    $promoted = Conversation::factory()->for($this->contact)->for($this->sdr)->openedAt($this->noon->subDays(20))
-        ->create(['jetsales_ticket_id' => 700001, 'jetsales_status' => 'open']);
-    Message::factory()->for($promoted)->create(['body' => 'Orçamento antigo do JetSales', 'jetsales_id' => '00000000-0000-4000-8000-000000000001']);
-    Message::factory()->for($promoted)->create(['type' => 'outbound', 'body' => 'Resposta antiga da equipe', 'jetsales_id' => '00000000-0000-4000-8000-000000000002']);
-    Message::factory()->for($promoted)->create(['body' => 'Oi, voltei']);
-
-    ($this->show)($promoted)
-        ->assertOk()
-        ->assertJsonPath('conversation.returning', true)
-        ->assertJsonCount(1, 'history')
-        ->assertJsonPath('history.0.body', 'Oi, voltei')
-        ->assertDontSee('Orçamento antigo do JetSales')
-        ->assertDontSee('Resposta antiga da equipe');
 });
 
 it('history carries the guidance of the current conversation with author team and leaves the other team notes out', function () {

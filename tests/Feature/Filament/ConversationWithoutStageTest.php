@@ -18,8 +18,6 @@ beforeEach(function () {
     $this->removed = Stage::factory()->create(['name' => 'REMOVIDA']);
     $this->contact = Contact::factory()->create(['name' => 'Mariana Exemplo']);
     $this->closed = Conversation::factory()->for($this->removed)->for($this->contact)->closed()->create();
-    $this->legacy = Conversation::factory()->legacy()->for($this->removed)->for($this->contact)
-        ->create(['jetsales_status' => 'open', 'opened_at' => now()->subDays(3), 'closed_at' => now()->subDays(2)]);
     $this->removed->delete();
 });
 
@@ -36,16 +34,6 @@ it('lists the closed conversation in Fechados of the Chat', function () {
         ->call('setTab', 'fechados')
         ->assertOk()
         ->assertSee('Mariana Exemplo');
-});
-
-it('shows the legacy without a stage in the history of the contact', function () {
-    $current = Conversation::factory()->for($this->contact)->assignedTo($this->me)->create();
-
-    Livewire::test(ConversationThread::class, ['conversationId' => $current->id])
-        ->call('toggleHistory')
-        ->assertOk()
-        ->assertSee('Legado · JetSales')
-        ->assertSee('Sem etapa');
 });
 
 it('lists the conversation without a stage in Conversas', function () {

@@ -547,7 +547,7 @@ class ContactProfilePanel extends Component
      */
     private function side(Contact $contact): array
     {
-        $conversations = Conversation::withLegacy()->where('contact_id', $contact->id);
+        $conversations = Conversation::query()->where('contact_id', $contact->id);
         $count = (clone $conversations)->count();
         $since = (clone $conversations)->min('opened_at');
 

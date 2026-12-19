@@ -340,8 +340,7 @@ it('gives no candidates without the permission', function () {
 
 it('shows both sides in the window, with no client line', function () {
     loginAsManager();
-    Conversation::factory()->for($this->contact)->closed()->create();
-    Conversation::factory()->for($this->contact)->legacy()->create();
+    Conversation::factory()->for($this->contact)->closed()->count(2)->create();
     $other = Contact::factory()->create(['name' => 'Bruno Exemplo', 'phone' => '+5567991110000']);
     ContactEmail::factory()->for($other)->create(['email' => 'bruno@exemplo.test']);
 

@@ -20,7 +20,7 @@ use Throwable;
 /**
  * Reads what the client wrote in a conversation and keeps the addresses found in the contact's list.
  * Suspected typos and addresses of another contact raise an alert (one internal note per run).
- * Never throws: a failed harvest must not break a transfer. The conversation may be legacy.
+ * Never throws: a failed harvest must not break a transfer.
  */
 class HarvestEmailsFromConversation
 {

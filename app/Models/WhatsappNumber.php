@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Models\Scopes\NotLegacy;
 use App\Models\Scopes\NotSimulated;
 use App\Support\PhoneNormalizer;
 use Carbon\CarbonImmutable;
@@ -74,13 +73,13 @@ class WhatsappNumber extends Model
     }
 
     /**
-     * Whether something still points at this number (conversations, the legacy included, or
-     * templates): it is deactivated instead of deleted.
+     * Whether something still points at this number (conversations or templates): it is
+     * deactivated instead of deleted.
      */
     public function isInUse(): bool
     {
         return $this->templates()->exists()
-            || $this->conversations()->withoutGlobalScopes([NotLegacy::class, NotSimulated::class])->exists();
+            || $this->conversations()->withoutGlobalScope(NotSimulated::class)->exists();
     }
 
     public function formattedPhone(): string

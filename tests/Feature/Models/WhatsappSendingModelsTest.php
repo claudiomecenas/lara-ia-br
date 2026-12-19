@@ -132,8 +132,6 @@ it('fills the last inbound date of the open conversations that already existed',
     $silent = Conversation::factory()->create();
     $closed = Conversation::factory()->closed()->create();
     Message::factory()->for($closed)->create();
-    $legacy = Conversation::factory()->legacy()->create();
-    Message::factory()->for($legacy)->create();
     $simulated = Conversation::factory()->simulation()->for(Contact::factory()->simulation())->create();
     Message::factory()->for($simulated)->create();
 
@@ -141,7 +139,6 @@ it('fills the last inbound date of the open conversations that already existed',
         ->and($open->fresh()->last_inbound_at?->toDateTimeString())->toBe('2026-11-10 12:30:00')
         ->and($silent->fresh()->last_inbound_at)->toBeNull()
         ->and($closed->fresh()->last_inbound_at)->toBeNull()
-        ->and(Conversation::legacyOnly()->findOrFail($legacy->id)->last_inbound_at)->toBeNull()
         ->and(Conversation::withSimulations()->findOrFail($simulated->id)->last_inbound_at)->toBeNull()
         ->and(WhatsappBackfill::lastInboundAt())->toBe(0);
 });

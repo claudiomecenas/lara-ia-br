@@ -9,14 +9,10 @@ use App\Models\Message;
 use App\Models\Stage;
 use Illuminate\Console\Scheduling\Schedule;
 
-function harvestConversation(string $text, array $state = [], ?Contact $contact = null, bool $legacy = false): Conversation
+function harvestConversation(string $text, array $state = [], ?Contact $contact = null): Conversation
 {
     $contact ??= Contact::factory()->create(['email' => null]);
     $factory = Conversation::factory()->for(Stage::factory()->create())->state(['contact_id' => $contact->id] + $state);
-
-    if ($legacy) {
-        $factory = Conversation::factory()->legacy()->state(['contact_id' => $contact->id]);
-    }
 
     $conversation = $factory->create();
     Message::factory()->create(['conversation_id' => $conversation->id, 'body' => $text]);
@@ -24,9 +20,9 @@ function harvestConversation(string $text, array $state = [], ?Contact $contact 
     return $conversation;
 }
 
-it('harvests every conversation, legacy included, without notes', function () {
+it('harvests every conversation, closed included, without notes', function () {
     harvestConversation('ana@exemplo.com');
-    harvestConversation('bia@gmial.com', legacy: true);
+    harvestConversation('bia@gmial.com', ['closed_at' => now(), 'closing_reason_id' => ClosingReason::factory()->create()->id]);
 
     $this->artisan('contacts:harvest-emails')
         ->expectsOutput('Conversas lidas: 2')
@@ -73,7 +69,6 @@ it('writes nothing on a dry run', function () {
 it('with --open reads only open conversations and writes the alert note', function () {
     harvestConversation('ana@gmial.com');
     harvestConversation('bia@exemplo.com', ['closed_at' => now(), 'closing_reason_id' => ClosingReason::factory()->create()->id]);
-    harvestConversation('cris@exemplo.com', legacy: true);
 
     $this->artisan('contacts:harvest-emails --open')->expectsOutput('Conversas lidas: 1')->assertSuccessful();
 

@@ -157,12 +157,10 @@ it('fails the message when no number is active anymore', function () {
         ->and($message->fresh()->delivery_error)->toBe('Nenhum número do WhatsApp ativo');
 });
 
-it('never sends for simulated or legacy conversations', function () {
+it('never sends for simulated conversations', function () {
     $simulated = Conversation::factory()->simulation()->for(Contact::factory()->simulation())->create();
-    $legacy = Conversation::factory()->legacy()->create();
 
     ($this->deliver)(($this->pending)(conversation: $simulated));
-    ($this->deliver)(($this->pending)(conversation: $legacy));
 
     expect($this->api->attempts)->toBe(0);
 });

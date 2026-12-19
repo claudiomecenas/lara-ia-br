@@ -239,12 +239,8 @@ it('marks the active tab for screen readers', function () {
         ->and($html)->toMatch('/data-note-tab="reply"[^>]*aria-selected="true"|aria-selected="true"[^>]*data-note-tab="reply"/');
 });
 
-it('closed and legacy conversations have no note field', function () {
+it('closed conversations have no note field', function () {
     ($this->thread)(Conversation::factory()->closed()->create())
-        ->assertDontSeeHtml('data-note-mode')
-        ->assertDontSeeHtml('data-note-tab');
-
-    Livewire::test(ConversationThread::class, ['conversationId' => Conversation::factory()->legacy()->create()->id])
         ->assertDontSeeHtml('data-note-mode')
         ->assertDontSeeHtml('data-note-tab');
 });

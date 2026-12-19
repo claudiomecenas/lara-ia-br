@@ -81,7 +81,6 @@ it('refuses', function (Closure $make, string $body, string $message) {
         ->toThrow(ConversationActionNotAllowed::class, $message);
 })->with([
     'closed' => [fn () => Conversation::factory()->closed()->create(), 'Nota', 'Conversa fechada não recebe nota'],
-    'legacy' => [fn () => Conversation::factory()->legacy()->create(), 'Nota', 'Conversa fechada não recebe nota'],
     'blank' => [fn () => Conversation::factory()->create(), "  \n ", 'Escreva a nota antes de enviar'],
     'too long' => [fn () => Conversation::factory()->create(), str_repeat('a', 2001), 'A nota passa de 2.000 caracteres'],
 ]);

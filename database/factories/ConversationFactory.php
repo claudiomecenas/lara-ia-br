@@ -63,22 +63,6 @@ class ConversationFactory extends Factory
     }
 
     /**
-     * A ticket imported from the JetSales: an archive, hidden by the global scope.
-     */
-    public function legacy(): static
-    {
-        return $this->state(fn (array $attributes): array => [
-            'is_legacy' => true,
-            'closed_at' => now(),
-            'closing_reason_id' => null,
-            'closed_by_user_id' => null,
-            'summary' => null,
-            'jetsales_ticket_id' => fake()->unique()->numberBetween(1_000_000, 9_999_999),
-            'jetsales_status' => 'closed',
-        ]);
-    }
-
-    /**
      * The client wrote less than 24 hours ago: free text can be sent over WhatsApp.
      */
     public function withWindowOpen(?WhatsappNumber $number = null): static

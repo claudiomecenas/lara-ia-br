@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Fills `awaiting_reply_since` from the messages, for the open conversations that already
- * existed and for the ones the legacy promotion brings to the board. Plain SQL on purpose:
+ * existed and for the ones whose messages were written without the model. Plain SQL on purpose:
  * no model events, safe to run from a migration.
  */
 final class AwaitingReplyBackfill
@@ -42,7 +42,7 @@ final class AwaitingReplyBackfill
                     limit 1
                 ) last_reply on true
                 left join lateral (
-                    -- Same second as the reply (second-precision legacy data): the id tells the order.
+                    -- Same second as the reply (second-precision data): the id tells the order.
                     select min(m.created_at) as at
                     from messages m
                     where m.conversation_id = c.id and m.type = 'inbound'
@@ -50,7 +50,6 @@ final class AwaitingReplyBackfill
                 ) first_inbound on true
                 where c.closed_at is null
                   and c.is_simulation = false
-                  and c.is_legacy = false
                   {$only}
             ) as waits
             where waits.id = conversations.id

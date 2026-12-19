@@ -95,7 +95,7 @@ class ConversationThread extends Component implements HasActions, HasSchemas
 
     public const int HISTORY_PAGE = 2;
 
-    /** Messages of a previous conversation loaded at a time: a JetSales ticket may hold thousands. */
+    /** Messages of a previous conversation loaded at a time: a long one may hold thousands. */
     public const int HISTORY_MESSAGES_PAGE = 50;
 
     /**
@@ -396,14 +396,14 @@ class ConversationThread extends Component implements HasActions, HasSchemas
     }
 
     /**
-     * Whether the team can write a note here: an open conversation that is not legacy.
+     * Whether the team can write a note here: an open conversation.
      */
     #[Computed]
     public function canNote(): bool
     {
         $conversation = $this->conversation;
 
-        return $conversation !== null && $conversation->isOpen() && ! $conversation->is_legacy;
+        return $conversation !== null && $conversation->isOpen();
     }
 
     /**
@@ -1107,7 +1107,7 @@ class ConversationThread extends Component implements HasActions, HasSchemas
         }
 
         return Conversation::previousOf($conversation)
-            ->with(['closingReason', 'closedBy', 'stage', 'assignee'])
+            ->with(['closingReason', 'closedBy'])
             ->limit($this->previousLimit)
             ->get();
     }

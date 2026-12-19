@@ -107,7 +107,7 @@ class MergeContacts
         $openOnOther = Conversation::query()->open()->where('contact_id', $other->id)->exists();
         $recentOnOther = $this->wroteInTheLastDay($other);
 
-        // Legacy and simulation scopes included: nothing of the absorbed contact goes in the cascade.
+        // Simulations included: nothing of the absorbed contact goes in the cascade.
         $movedIds = array_values(Conversation::query()->withoutGlobalScopes()->where('contact_id', $absorbed->id)
             ->orderBy('id')->pluck('id')->map(fn (mixed $id): int => (int) $id)->all());
         Conversation::query()->withoutGlobalScopes()->whereKey($movedIds)->update(['contact_id' => $kept->id]);
