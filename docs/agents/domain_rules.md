@@ -6,12 +6,11 @@
 
 ### Overview
 
-- **Contato** (`Contact`): pessoa identificada por telefone canônico único; tem lista de e-mails, outros números e marca de cliente do LaraTransfer.
+- **Contato** (`Contact`): pessoa identificada por telefone canônico único; tem lista de e-mails e outros números.
 - **Conversa** (`Conversation`): atendimento de 1 contato; aberta (`closed_at` nulo) ou fechada; fica numa **etapa** (`Stage`) do quadro e pode ter atendente (`assigned_user_id`).
 - **Mensagem** (`Message`): tipo `inbound` (cliente), `outbound` (equipe), `ai` (IA), `note` (nota interna), `event` (evento do sistema); espécie `text`, `audio`, `image`, `document`, `sticker`, `location`, `contacts`, `unsupported`.
-- **IA ("Bela")**: atende a etapa com `stages.handled_by_ai = true`; nome vem de `services.n8n.ai_name`.
+- **IA**: atende a etapa com `stages.handled_by_ai = true`; o nome visível vem de `services.n8n.ai_name` (padrão `IA`); frases com artigo usam o texto fixo "a IA" / "da IA".
 - **Simulação** (`Simulation`, `is_simulation`): conversa de teste da IA, escondida pelo escopo global `NotSimulated`.
-- **Legado** (`is_legacy`): conversa importada do JetSales, só leitura, escondida pelo escopo global `NotLegacy`.
 - **Papel e permissão**: papéis são dados (`roles` com `label`, `level`, `is_system`); permissões são código (`App\Enums\Permission`).
 
 ### Estados derivados da conversa
@@ -49,7 +48,7 @@ Implementação: `App\Actions\Atendimento\ReceiveWhatsappMessage`.
 - Conversa: reusa a aberta do contato; senão abre em `Stage::aiStage()`, depois `Stage::firstHumanStage()`; sem etapa ativa lança "Nenhuma etapa ativa para receber a conversa".
 - Cada mensagem grava `last_inbound_at = now()`; número diferente move a conversa (`whatsapp_number_id`) e grava evento "Cliente passou a escrever pelo número ...".
 - Conversa aberta por número registrado em `contact_phones` de outro contato: nota `meta.note = phone_alert`, 1 por conversa aberta.
-- Fora da transação: `ContactContext::capture` (LaraTransfer) em conversa nova; `ProcessInboundMedia` para áudio, imagem e documento.
+- Fora da transação: `ProcessInboundMedia` para áudio, imagem e documento.
 
 ### Atividade e espera por resposta
 
@@ -68,7 +67,7 @@ Implementação: `Conversation::recordActivity`, `MessageType::countsAsActivity`
 | Fechar | `CloseConversationByAi` | aberta e na IA; resumo de 1 a 2000; motivo conhecido e ativo | `closed_by_ai = true`, nota com resumo, evento, `ConversationClosedByAi` quando pede revisão |
 
 - Etapa de destino: etapa humana ativa com `receives_ai_handoff`, senão a primeira etapa humana (`Stage::aiHandoffStage`).
-- Motivos que a IA pode mandar: chaves de `services.n8n.closing_reasons` menos `no_reply` (`AiClosingReasons::apiKeys`): `price`, `disrespect`, `other`. `no_reply` é do sistema (`bela:close-silent`, após `services.bela.silence_hours`, padrão 24).
+- Motivos que a IA pode mandar: chaves de `services.n8n.closing_reasons` menos `no_reply` (`AiClosingReasons::apiKeys`): `price`, `disrespect`, `other`. `no_reply` é do sistema (`ai:close-silent`, após `services.ai.silence_hours`, padrão 24).
 - Teto de mensagens: `AiMessageBudget` informa `sent`, `limit` (`services.n8n.ai_message_limit`, padrão 30), `remaining`, `limit_reached`; gravar nunca é recusado.
 - Estender motivos: acrescentar par chave → nome em `services.n8n.closing_reasons` e cadastrar o `ClosingReason` com o mesmo nome.
 
@@ -76,10 +75,11 @@ Implementação: `Conversation::recordActivity`, `MessageType::countsAsActivity`
 
 Implementação: `App\Http\Resources\Integrations\ConversationStateResource`.
 
-- Histórico: mensagens sem `event`, sem `jetsales_id`, as últimas `services.n8n.history_max_messages` (padrão 500), mais antigas primeiro.
+- Histórico: mensagens sem `event`, as últimas `services.n8n.history_max_messages` (padrão 500), mais antigas primeiro.
 - Notas: alertas (`Message::isAlertNote`) nunca; nota da equipe só com `meta.for_ai = true` e só da conversa atual.
-- Anteriores: até 3 conversas não legadas (`PREVIOUS_LIMIT`), a primeira com mensagens, as outras com resumo; `has_more_previous` quando há mais.
+- Anteriores: até 3 conversas (`PREVIOUS_LIMIT`; `Conversation::previousOf`, ou `realPreviousOf` em simulação), a primeira com mensagens, as outras com resumo; `has_more_previous` quando há mais.
 - Conhecimento: `AiKnowledge::inForce($isSimulation)`, ordenado por título.
+- Dados da IA: chave `ai` com `name`, `google_reviews_url` e `business_hours`.
 
 ### Conhecimento da IA
 
@@ -95,10 +95,10 @@ Implementação: `App\Models\AiKnowledge`, `App\Enums\AiKnowledgeStatus`.
 
 ### IA sem responder
 
-Implementação: `Conversation::awaitingAiReplyTooLong`, `MarkAiReplyFailed`, `RequestAiReply`, comando `bela:watch-replies`.
+Implementação: `Conversation::awaitingAiReplyTooLong`, `MarkAiReplyFailed`, `RequestAiReply`, comando `ai:watch-replies`.
 
-- Marca quando: aberta, etapa da IA, `awaiting_reply_since` mais antigo que `services.bela.reply_alert_minutes` (padrão 5) e mais novo que 1 dia, sem `ai_reply_failed_at`, sem `ai_reply_requested_at` dentro do mesmo limite.
-- A conversa continua na IA; `AiReplyFailedMail` vai para `BELA_REPLY_ALERT_EMAILS`.
+- Marca quando: aberta, etapa da IA, `awaiting_reply_since` mais antigo que `services.ai.reply_alert_minutes` (padrão 5) e mais novo que 1 dia, sem `ai_reply_failed_at`, sem `ai_reply_requested_at` dentro do mesmo limite.
+- A conversa continua na IA; `AiReplyFailedMail` vai para `AI_REPLY_ALERT_EMAILS` (`App\Support\AiReplyAlertRecipients`; vazio = só o sino).
 
 ### Envio pela equipe e situação de entrega
 
@@ -150,7 +150,6 @@ Implementação: `App\Enums\UserRole`, `App\Enums\Permission`, `App\Support\Role
 | `gerenciar_usuarios` | — | sim | sim | sim |
 | `ver_papeis` | — | sim | sim | sim |
 | `gerenciar_papeis` | — | — | sim | sim |
-| `ver_legado` | — | sim | sim | sim |
 | `gerenciar_whatsapp` | — | — | sim | sim |
 | `ensinar_ia` | — | sim | sim | sim |
 | `exportar_contatos` | — | sim | sim | sim |
@@ -158,7 +157,7 @@ Implementação: `App\Enums\UserRole`, `App\Enums\Permission`, `App\Support\Role
 
 - Tabela = permissões iniciais dos papéis de sistema (`UserRole::permissions`); papéis são editáveis no painel.
 - Hierarquia: `outranks` exige nível do alvo ≤ nível de quem age; `canAssign` exige nível do papel ≤ nível de quem age; super admin ignora (`Gate::before`).
-- Estender: novo caso em `Permission` com `label()`, concessão por migration (`*_grant_*_permission.php`) e checagem numa policy.
+- Estender: novo caso em `Permission` com `label()`, concessão em `UserRole::permissions` (instalada por `InitialContent`) e checagem numa policy.
 
 ### Telefone canônico
 
@@ -168,13 +167,14 @@ Implementação: `App\Support\PhoneNormalizer`, mutator `Contact::phone`, `App\R
 - Outro país: aceito só com prefixo `+` ou `00`.
 - Entrada inválida no model lança `InvalidArgumentException`.
 
-### Contatos: e-mails, números, união, LaraTransfer
+### Contatos: e-mails, números, união
 
-- E-mails: tabela `contact_emails`; origem `manual`, `jetsales`, `conversation`, `laratransfer`; remoção lógica por `removed_at`; alerta `suspected_typo` ou `other_contact` (`App\Enums\ContactEmailAlert`). Mudam pelas Actions de `app/Actions/Contacts/` e pelo núcleo `App\Support\ContactEmails`.
+- E-mails: tabela `contact_emails`; origem `manual` ou `conversation`; remoção lógica por `removed_at`; alerta `suspected_typo` ou `other_contact` (`App\Enums\ContactEmailAlert`). Mudam pelas Actions de `app/Actions/Contacts/` e pelo núcleo `App\Support\ContactEmails`.
 - Colheita: `HarvestEmailsFromConversation`, disparada depois do commit por `HandOffFromAi`, `TakeOverFromAi`, `TransferConversation` (trait `HarvestsEmailsAfterCommit`) e por `contacts:harvest-emails --open`.
 - Outros números: `contact_phones`, únicos na tabela, espécie `previous` ou `other`; mudam por `ChangeContactPhone`, `AddContactPhone`, `RemoveContactPhone`, `MergeContacts` sobre `App\Support\ContactPhones`.
-- União: `MergeContacts` apaga o absorvido e grava a fotografia em `contact_merges`.
-- Cliente: marca `contacts.laratransfer_client_id` gravada por `SyncLaraTransferClients`; correção de telefone no LaraTransfer pelo job `PushContactPhoneToLaraTransfer`, com resultado em `laratransfer_phone_issue` (`unavailable`, `phone_taken`, `client_missing`, `note_not_saved`).
+- União: `MergeContacts` mantém sempre o contato de menor id, apaga o absorvido e grava a fotografia em `contact_merges`. Recusa: o mesmo contato, as duas com conversa aberta, lixeira, simulação, principal que não é de nenhum dos dois.
+- Possível duplicado: pelo telefone, `App\Support\ContactDuplicates::byPhone` (o principal do contato registrado entre os outros números de outro contato); pelo e-mail, o alerta `other_contact` de `contact_emails`.
+- Destinatário no WhatsApp: `Contact::whatsappRecipient()` devolve o `wa_id` quando preenchido, senão os dígitos de `contacts.phone`.
 
 ### Ordem do quadro
 

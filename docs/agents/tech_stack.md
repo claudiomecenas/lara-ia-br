@@ -18,12 +18,12 @@
 | Gerenciador PHP | Composer v2 | `.github/workflows/tests.yml` |
 | Gerenciador JS | npm 12.2.0 (`devEngines.packageManager`), `ignore-scripts=true` | `package.json`, `.npmrc` |
 | Node | 22 no CI | `.github/workflows/tests.yml` |
-| Banco | PostgreSQL 18 (`postgres:18-alpine`); extensão `unaccent`; `pg_advisory_xact_lock` usado no código | `compose.yaml`, migration `2026_10_20_100200`, `ReceiveWhatsappMessage` |
+| Banco | PostgreSQL 18 (`postgres:18-alpine`); extensão `unaccent`; `pg_advisory_xact_lock` usado no código | `compose.yaml`, migration `2026_12_19_100000_create_unaccent_extension`, `ReceiveWhatsappMessage` |
 | Padrão de `DB_CONNECTION` na config | `sqlite` | `config/database.php` |
 | Fila | padrão `database`; falhas em `database-uuids` | `config/queue.php` |
 | Cache / sessão | padrão `database` | `config/cache.php`, `config/session.php` |
 | Broadcast | Laravel Reverb ^1.12; padrão da config `null` | `config/broadcasting.php`, `config/reverb.php` |
-| Arquivos | disco `s3` (`league/flysystem-aws-s3-v3` ^3.0), raiz `lara-atende` | `config/filesystems.php` |
+| Arquivos | disco `s3` (`league/flysystem-aws-s3-v3` ^3.0), raiz `Str::slug(config('app.name'))` | `config/filesystems.php` |
 | Autorização | `spatie/laravel-permission` ^8.3 | `config/permission.php` |
 | Padrões estritos | `nunomaduro/essentials` ^1.2: `ShouldBeStrict`, `ImmutableDates`, `AutomaticallyEagerLoadRelationships`, `PreventStrayRequests`, `ProhibitDestructiveCommands` | `config/essentials.php` |
 | Fuso | `app.timezone` = `UTC`; `app.display_timezone` = `America/Sao_Paulo` | `config/app.php` |
@@ -48,13 +48,13 @@ Comandos dos manifestos:
 | Runner | Pest (sobre PHPUnit 12.5.33), via `php artisan test` | ^4.7 (v4.7.8) |
 | Plugin | `pestphp/pest-plugin-laravel` | ^4.1 |
 | Assertions | API `expect()` do Pest; expectativa própria `toBeOne` (`tests/Pest.php`) | — |
-| Mocks | `mockery/mockery`; fakes escritos à mão em `tests/Support/` (`FakeWhatsappCloudApi`, `FakeN8nClient`, `FakeLaraTransferClient`, `FakeConversationSummarizer`, `FakeSpeechToText`) | ^1.6 |
+| Mocks | `mockery/mockery`; fakes escritos à mão em `tests/Support/` (`FakeWhatsappCloudApi`, `FakeN8nClient`, `FakeConversationSummarizer`, `FakeSpeechToText`) | ^1.6 |
 | Dados | Factories (13 em `database/factories/`), `fakerphp/faker` | ^1.24 |
 | Coverage | não encontrado (CI usa `coverage: none`) | — |
 | Análise estática | Larastan / PHPStan nível 7 (`phpstan.neon`) | ^3.9 (larastan v3.13.0, phpstan 2.3.1) |
 | Estilo | Laravel Pint, preset `laravel` (`pint.json`) | ^1.27 (v1.32.1) |
 
-- Suítes: `Unit` (`tests/Unit`) e `Feature` (`tests/Feature`); 213 arquivos `*Test.php`.
+- Suítes: `Unit` (`tests/Unit`) e `Feature` (`tests/Feature`); 196 arquivos `*Test.php`.
 - `tests/Pest.php`: `RefreshDatabase` em toda a suíte `Feature`.
 - `phpunit.xml` força: `APP_ENV=testing`, `DB_DATABASE=testing`, `QUEUE_CONNECTION=sync`, `CACHE_STORE=array`, `SESSION_DRIVER=array`, `MAIL_MAILER=array`, `BROADCAST_CONNECTION=null`; `ANTHROPIC_API_KEY`, `WHATSAPP_TOKEN`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `N8N_INTEGRATION_SECRET` vazios.
 
@@ -64,7 +64,6 @@ Comandos dos manifestos:
 |---|---|
 | Meta WhatsApp Cloud API | `WhatsappCloudApi` ligado no `AppServiceProvider`: `GraphWhatsappCloudApi` com `WHATSAPP_TOKEN`, senão `UnconfiguredWhatsappCloudApi` |
 | n8n | `N8nClient`: `HttpN8nClient` com `N8N_SIMULATION_WEBHOOK_URL`, senão `UnconfiguredN8nClient`; entrada por `N8N_INTEGRATION_SECRET` |
-| LaraTransfer | `LaraTransferClient`: `HttpLaraTransferClient` com `LARATRANSFER_API_URL`/`LARATRANSFER_API_TOKEN`, senão `UnconfiguredLaraTransferClient` |
 | Anthropic | `anthropic-ai/sdk` ^0.59.0; `ConversationSummarizer`: `ClaudeConversationSummarizer` com `ANTHROPIC_API_KEY`, senão `NullConversationSummarizer` |
 | Gemini | `GeminiSpeechToText` (HTTP direto) com `GEMINI_API_KEY` |
 | OpenAI | `OpenAiSpeechToText` (HTTP direto) com `OPENAI_API_KEY` |

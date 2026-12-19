@@ -6,7 +6,7 @@
 
 ### Purpose
 
-Lara Atende recebe conversas de clientes pelo WhatsApp, entrega a primeira etapa a uma IA ("Bela", orquestrada no n8n) e organiza o atendimento da equipe num quadro Kanban e num Chat dentro de um painel Filament em `/admin`.
+O sistema (nome do produto em `config('app.name')`, padrão `Lara.IA`) recebe conversas de clientes pelo WhatsApp, entrega a primeira etapa a uma IA (orquestrada no n8n; nome visível em `services.n8n.ai_name`, padrão `IA`) e organiza o atendimento da equipe num quadro Kanban e num Chat dentro de um painel Filament em `/admin`.
 
 ### Business problem
 
@@ -14,32 +14,29 @@ Lara Atende recebe conversas de clientes pelo WhatsApp, entrega a primeira etapa
 - Mensagem do WhatsApp sem registro central: `ReceiveWhatsappMessage` cria contato e conversa por telefone e grava cada mensagem uma única vez (`wamid` único).
 - Lead sem triagem: a conversa nova nasce na etapa marcada `stages.handled_by_ai` e a IA qualifica antes de entregar à equipe (`HandOffFromAi`).
 - Equipe sem visão de fila: quadro por etapas ou por pessoa (`App\Filament\Pages\Atendimento`), pendentes por pessoa (`Conversation::pendingFor`), avisos em tempo real (canal privado `atendimento`).
-- IA calada sem ninguém perceber: `bela:watch-replies` (a cada minuto) marca `conversations.ai_reply_failed_at` e avisa por e-mail e sino.
+- IA calada sem ninguém perceber: `ai:watch-replies` (a cada minuto) marca `conversations.ai_reply_failed_at` e avisa por e-mail e sino.
 - Envio pela equipe fora das regras da Meta: janela de 24 h por número (`Conversation::whatsappWindowOpen`) e retomada por modelo (`SendTemplateMessage`).
-- Cadastro de cliente espalhado: e-mails colhidos das conversas (`HarvestEmailsFromConversation`), marca de cliente sincronizada do LaraTransfer (`SyncLaraTransferClients`), união de contatos duplicados (`MergeContacts`), exportação de público para marketing (`MarketingEmailExport`).
-- Histórico do sistema anterior (JetSales): importado como legado só leitura (`is_legacy`, escopo global `NotLegacy`).
+- Cadastro de cliente espalhado: e-mails colhidos das conversas (`HarvestEmailsFromConversation`), outros números do contato (`contact_phones`), união de contatos duplicados (`MergeContacts`), exportação de público para marketing (`MarketingEmailExport`).
 
 ### Consumers and integrations
 
 | System | Role |
 |---|---|
-| Equipe de atendimento (navegador) | Usa o painel Filament `admin`: Atendimento (Kanban), Chat, Dashboard, Simulador da Bela, Marketing → Público, 12 Resources de cadastro |
+| Equipe de atendimento (navegador) | Usa o painel Filament `admin`: Atendimento (Kanban), Chat, Dashboard, Simulador da IA, Marketing → Público, 11 Resources de cadastro |
 | n8n | Único cliente de `/api/integrations/*` (segredo em `X-Integration-Secret`); encaminha o webhook da Meta, lê estado e histórico, grava respostas da IA, transfere e fecha; recebe o disparo `N8nClient::triggerReply` / `triggerSimulation` |
 | Meta WhatsApp Cloud API | Envio de texto, mídia e modelo e download de mídia (`GraphWhatsappCloudApi`, `graph.facebook.com`) |
-| LaraTransfer | Consulta de transfers do cliente, lista de clientes (sincronização diária) e correção de telefone (`HttpLaraTransferClient`) |
 | Anthropic (Claude) | Sugestão de resumo ao fechar conversa (`ClaudeConversationSummarizer`) |
 | Gemini / OpenAI | Transcrição de áudio recebido; Gemini primeiro, OpenAI como reserva (`FallbackSpeechToText`) |
-| S3 | Mídia das mensagens e imagens de mensagens rápidas (disco `s3`, raiz `lara-atende`) |
+| S3 | Mídia das mensagens e imagens de mensagens rápidas (disco `s3`, raiz derivada de `app.name`) |
 | Reverb | WebSocket do painel (eventos `conversation.changed`, `message.received`, ...) |
 | SMTP | E-mails de alerta em fila (`AiFallbackAlertMail`, `AiReplyFailedMail`, `RefusedWhatsappNumberMail`) |
-| JetSales (planilhas e backup) | Fonte de importação única de contatos e conversas (`contacts:import-jetsales`, `legacy:import-jetsales`) |
 
 ### Macro flow
 
 1. Cliente escreve no WhatsApp; a Meta chama o n8n, que repassa o objeto `value` para `POST /api/integrations/whatsapp/inbound`.
 2. `ReceiveWhatsappMessage` valida o número da empresa, normaliza o telefone, trava por telefone (`pg_advisory_xact_lock`), acha ou cria o `Contact`, reusa a conversa aberta ou abre uma na etapa da IA e grava a `Message`.
 3. Mídia (áudio, imagem, PDF) vai para o job `ProcessInboundMedia` (fila `media`): download da Meta, gravação no S3, transcrição do áudio.
-4. A resposta HTTP devolve o estado da conversa; com a IA, vai junto histórico, conversas anteriores, contexto do contato e conhecimento em vigor.
+4. A resposta HTTP devolve o estado da conversa; com a IA, vai junto histórico, conversas anteriores, dados da IA (`ai`) e conhecimento em vigor.
 5. O n8n gera a resposta, envia pela Meta e grava em `POST .../conversations/{id}/ai-messages`; ao terminar chama `.../handoff` (resumo vira nota, conversa vai para a etapa humana) ou `.../close`.
 6. A equipe vê a conversa no quadro e no Chat (tempo real via Reverb), aceita, responde, transfere, fixa, anota.
 7. Resposta da equipe: Action grava `delivery_status = pending` e despacha `DeliverWhatsappMessage` (fila `whatsapp`), que chama a Meta; os status `sent/delivered/read/failed` voltam pelo mesmo endpoint de entrada (`statuses`).

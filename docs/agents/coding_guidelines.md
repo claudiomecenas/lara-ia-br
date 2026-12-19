@@ -19,7 +19,7 @@
 
 ### 4. Uma Action por operação, método `handle()`
 
-- Regra de negócio fica em `app/Actions/<Assunto>/`, uma classe por operação; 55 classes expõem `public function handle(`.
+- Regra de negócio fica em `app/Actions/<Assunto>/`, uma classe por operação; 51 classes expõem `public function handle(`.
 - Exemplos: `App\Actions\Atendimento\TransferConversation`, `App\Actions\Atendimento\RecordAiMessage`, `App\Actions\Contacts\MergeContacts`.
 - Controllers, páginas Filament e componentes Livewire só chamam Actions (`ConversationController` injeta `RecordAiMessage`, `HandOffFromAi`, `CloseConversationByAi`).
 
@@ -37,13 +37,13 @@
 
 ### 7. Integração externa atrás de interface, com implementação "não configurada"
 
-- Cada serviço em `app/Services/<Nome>/` tem interface, implementação real e implementação desligada: `WhatsappCloudApi` / `GraphWhatsappCloudApi` / `UnconfiguredWhatsappCloudApi`; `N8nClient` / `HttpN8nClient` / `UnconfiguredN8nClient`; `LaraTransferClient` / `HttpLaraTransferClient` / `UnconfiguredLaraTransferClient`.
+- Cada serviço em `app/Services/<Nome>/` tem interface, implementação real e implementação desligada: `WhatsappCloudApi` / `GraphWhatsappCloudApi` / `UnconfiguredWhatsappCloudApi`; `N8nClient` / `HttpN8nClient` / `UnconfiguredN8nClient`; `ConversationSummarizer` / `ClaudeConversationSummarizer` / `NullConversationSummarizer`.
 - A escolha fica em `AppServiceProvider::register()` conforme a chave de `config/services.php` estar vazia ou não.
 - Testes trocam por fakes de `tests/Support/` (`fakeWhatsapp()` em `tests/Pest.php`).
 
 ### 8. Livewire sem model em propriedade pública
 
-- Componentes guardam ids e consultam com `findOrFail` (6 arquivos em `app/Livewire/`); nenhuma propriedade pública tipada com `Conversation`, `Contact`, `Message`, `Stage` ou `User`.
+- Componentes guardam ids e consultam com `findOrFail` (5 arquivos em `app/Livewire/`); nenhuma propriedade pública tipada com `Conversation`, `Contact`, `Message`, `Stage` ou `User`.
 
 ### 9. Autorização por permissão e nível, nunca por nome de papel
 
@@ -53,12 +53,12 @@
 
 ### 10. Telefone sempre canônico
 
-- E.164 com `+` e regra do 9º dígito por `App\Support\PhoneNormalizer` (usado em 26 arquivos de `app/`).
+- E.164 com `+` e regra do 9º dígito por `App\Support\PhoneNormalizer` (usado em 20 arquivos de `app/`).
 - O mutator `Contact::phone` lança `InvalidArgumentException` quando não normaliza; formulários validam com `App\Rules\CanonicalPhone`.
 
 ### 11. Banco em UTC, exibição pelo `LocalTime`
 
-- `app.timezone` = `UTC`; data mostrada passa por `App\Support\LocalTime` (28 arquivos em `app/` e `resources/views/`); `FilamentTimezone::set(LocalTime::timezone())` no `AppServiceProvider`.
+- `app.timezone` = `UTC`; data mostrada passa por `App\Support\LocalTime` (25 arquivos em `app/` e `resources/views/`); `FilamentTimezone::set(LocalTime::timezone())` no `AppServiceProvider`.
 - Agenda diária usa `->timezone(config('app.display_timezone'))` (`routes/console.php`).
 
 ### 12. Tempo real por uma porta só
@@ -72,7 +72,7 @@
 
 ### 14. Testes Feature com Pest, factories e helpers de login
 
-- `tests/Pest.php` aplica `RefreshDatabase` à suíte `Feature` e define `loginAs(UserRole)`, `loginAsAttendant()`, `loginAsManager()`, `loginAsAdministrator()`, `loginAsSuperAdmin()`, `integrationHeaders()`, `fakeWhatsapp()`, `clientContact()`.
+- `tests/Pest.php` aplica `RefreshDatabase` à suíte `Feature` e define `loginAs(UserRole)`, `loginAsAttendant()`, `loginAsManager()`, `loginAsAdministrator()`, `loginAsSuperAdmin()`, `integrationHeaders()`, `pngBytes()`, `fakeWhatsapp()`.
 - Dados montados por factory com estados (`Stage::factory()->handledByAi()`, `Conversation::factory()->closed()`, `Message::factory()->ai()`).
 - Cada endpoint da API tem suíte cobrindo sucesso, `404`, `409` e validação (`tests/Feature/Api/Integrations/`).
 

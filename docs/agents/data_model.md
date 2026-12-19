@@ -6,7 +6,7 @@
 
 ### Entities
 
-Fonte: 55 migrations em `database/migrations/` e models em `app/Models/`. Toda tabela de entidade tem `id` e `timestamps`, salvo indicação.
+Fonte: 20 migrations em `database/migrations/` (esquema inicial consolidado: 1 arquivo por tabela) e models em `app/Models/`. Toda tabela de entidade tem `id` e `timestamps`, salvo indicação.
 
 #### `contacts` — `App\Models\Contact`
 
@@ -23,25 +23,16 @@ Fonte: 55 migrations em `database/migrations/` e models em `app/Models/`. Toda t
 | `birthday` | date nulo | |
 | `marketing_consent` | string(20) | `unknown` (padrão), `granted`, `refused` |
 | `marketing_consent_at` | timestamp nulo | |
-| `source` | string(20) | `whatsapp`, `manual` (padrão), `jetsales`, `laratransfer`, `simulation`; indexado |
-| `wa_id` | string(20) nulo | id da Meta para envio |
-| `jetsales_id` | bigint nulo | único |
-| `jetsales_data` | jsonb nulo | |
-| `laratransfer_client_id` | bigint nulo | único |
-| `laratransfer_transfers` | int nulo | |
-| `laratransfer_client_type` | string(20) nulo | `PF`, `PJ`, `PARTNERS`, `INTERNATIONAL` |
-| `laratransfer_synced_at` | timestamp nulo | |
+| `source` | string(20) | `whatsapp`, `manual` (padrão), `simulation` (`App\Enums\ContactSource`); indexado |
+| `wa_id` | string(20) nulo | id da Meta para envio; `Contact::whatsappRecipient()` usa o `wa_id` e, sem ele, os dígitos de `phone` |
 | `inbound_cutoff_at` | timestamp nulo | corte da janela de 24 h após troca de telefone |
-| `laratransfer_phone_pending_at` | timestamp nulo | |
-| `laratransfer_phone_issue` | string(20) nulo | `unavailable`, `phone_taken`, `client_missing`, `note_not_saved` |
-| `laratransfer_phone_conflict_contact_id` | FK `contacts` nulo | `nullOnDelete` |
 | `deleted_at` | timestamp nulo | soft delete |
 
 - Relações: `conversations`, `emails`, `activeEmails`, `phones`.
 
 #### `contact_emails` — `App\Models\ContactEmail`
 
-- `contact_id` (FK, cascade), `email` string(255), `source` string(20) (`manual`, `jetsales`, `conversation`, `laratransfer`), `message_id` (FK nula), `removed_at`, `removed_by_user_id`, `alert` string(20) nulo (`suspected_typo`, `other_contact`), `alert_conversation_id`, `reviewed_at`, `reviewed_by_user_id`.
+- `contact_id` (FK, cascade), `email` string(255), `source` string(20) (`manual` padrão, `conversation`; `App\Enums\ContactEmailSource`), `message_id` (FK nula), `removed_at`, `removed_by_user_id`, `alert` string(20) nulo (`suspected_typo`, `other_contact`), `alert_conversation_id`, `reviewed_at`, `reviewed_by_user_id`.
 - Único: (`contact_id`, `email`). Índice: (`alert`, `reviewed_at`).
 
 #### `contact_phones` — `App\Models\ContactPhone`
@@ -76,13 +67,7 @@ Fonte: 55 migrations em `database/migrations/` e models em `app/Models/`. Toda t
 | `closed_by_user_id` | FK `users` nulo | |
 | `closed_by_ai` | boolean | padrão `false` |
 | `ai_closure_reviewed_at` | timestamp nulo | |
-| `contact_context` | json nulo | foto do contato no LaraTransfer |
 | `is_simulation` | boolean | indexado |
-| `is_legacy` | boolean | indexado |
-| `jetsales_ticket_id` | bigint nulo | único |
-| `jetsales_status` | string(20) nulo | |
-| `jetsales_data` | jsonb nulo | |
-| `legacy_kept_reason` | string(40) nulo | |
 | `whatsapp_number_id` | FK `whatsapp_numbers` nulo | `nullOnDelete` |
 | `last_inbound_at` | timestamp nulo | base da janela de 24 h |
 | `awaiting_reply_since` | timestamp nulo | |
@@ -92,7 +77,7 @@ Fonte: 55 migrations em `database/migrations/` e models em `app/Models/`. Toda t
 
 - Índices: (`stage_id`, `position`), (`contact_id`, `opened_at`).
 - Invariante no banco: `check (stage_id is not null or closed_at is not null)` — restrição `conversations_open_has_stage`.
-- Escopos globais: `NotSimulated`, `NotLegacy`; contornados por `withSimulations()`, `withLegacy()`, `legacyOnly()`.
+- Escopo global: `NotSimulated`; contornado por `withSimulations()`.
 - Relações: `contact`, `stage`, `assignee`, `pinnedBy`, `closingReason`, `closedBy`, `whatsappNumber`, `messages`, `simulation`.
 
 #### `messages` — `App\Models\Message`
@@ -108,7 +93,6 @@ Fonte: 55 migrations em `database/migrations/` e models em `app/Models/`. Toda t
 | `wamid` | string(100) nulo | único (id da Meta) |
 | `media_path`, `media_mime` | string nulos | arquivo no disco `s3` |
 | `meta` | json nulo | `note` (`team`, `transfer`, `email_alert`, `phone_alert`), `for_ai`, `delivery`, `template`, `transcription`, `media_id`, `filename`, `caption` |
-| `jetsales_id` | uuid nulo | único |
 | `delivery_status` | string(20) nulo | `pending`, `sent`, `delivered`, `read`, `failed` |
 | `delivery_error` | string(500) nulo | |
 | `whatsapp_number_id` | FK nulo | número que recebeu ou enviou |
@@ -136,12 +120,12 @@ Fonte: 55 migrations em `database/migrations/` e models em `app/Models/`. Toda t
 |---|---|
 | Engine | PostgreSQL 18 (`compose.yaml`: `postgres:18-alpine`); extensão `unaccent` criada por migration; SQL próprio do Postgres no código (`pg_advisory_xact_lock`, `jsonb`, índice por expressão, `check`) |
 | ORM | Eloquent (Laravel ^13.17) |
-| Schema location | `database/migrations/` (55 arquivos, de `0001_01_01_000000` a `2026_12_15_000001`) |
+| Schema location | `database/migrations/` (20 arquivos: 3 do framework `0001_01_01_*`, a extensão `unaccent`, 1 por tabela de `2026_12_19_100100` a `2026_12_19_101600` e `2026_12_19_109900_insert_initial_content`, a última) |
 | Migration tool | `php artisan migrate` |
-| Conteúdo inicial | `App\Support\InitialContent`, chamado pela migration `2026_10_16_200100_insert_initial_content.php` e migrations `*_grant_*_permission.php`; pulado sob testes (`app()->runningUnitTests()`) |
-| Backfills em migration | `ContactBackfill`, `WhatsappBackfill`, `AwaitingReplyBackfill`, `ContactEmailBackfill` (`app/Support/`) |
-| Factories / seeders | 13 factories; `DatabaseSeeder`, `DemoSeeder` |
-| Arquivos | disco `s3`, raiz `lara-atende` (`config/filesystems.php`); mídia de mensagens em `messages.media_path`, imagens em `quick_messages.images` |
+| Conteúdo inicial | `App\Support\InitialContent::install()` (permissões, papéis de sistema, etapas, motivos de fechamento; nenhum usuário), chamado pela última migration, `2026_12_19_109900_insert_initial_content.php`; pulado sob testes (`app()->runningUnitTests()`) |
+| Preenchimentos | `ContactBackfill`, `WhatsappBackfill`, `AwaitingReplyBackfill`, `ContactEmailBackfill` (`app/Support/`); nenhuma migration os chama |
+| Factories / seeders | 13 factories; `DatabaseSeeder`, `DemoSeeder` (só em `APP_ENV=local`: cria `admin@example.com` como Super Admin, atendentes de exemplo em `example.com`, contatos e conversas) |
+| Arquivos | disco `s3`, raiz `Str::slug(config('app.name'))` (`config/filesystems.php`); mídia de mensagens em `messages.media_path`, imagens em `quick_messages.images` |
 | Tabelas de infraestrutura | `cache`, `cache_locks`, `jobs`, `job_batches`, `failed_jobs`, `sessions`, `password_reset_tokens` (migrations `0001_01_01_*`) |
 
 ### Cache

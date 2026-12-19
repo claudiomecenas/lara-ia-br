@@ -6,7 +6,7 @@
 
 ### HTTP endpoints
 
-Sem esquema OpenAPI nem GraphQL no repositório. Contrato lido de `routes/api.php`, `app/Http/Requests/Api/Integrations/`, `app/Http/Resources/Integrations/` e `tests/Feature/Api/Integrations/`.
+Sem esquema OpenAPI nem GraphQL servido pela aplicação. Contrato lido de `routes/api.php`, `app/Http/Requests/Api/Integrations/`, `app/Http/Resources/Integrations/` e `tests/Feature/Api/Integrations/`.
 
 Família `/api/integrations` (servidor-a-servidor, cliente: n8n):
 
@@ -45,12 +45,12 @@ Request: objeto `value` do webhook da Meta, repassado como veio (`WhatsappInboun
   "metadata": { "display_phone_number": "5511900000001", "phone_number_id": "100000000000001" },
   "contacts": [{ "profile": { "name": "Cliente Exemplo" }, "wa_id": "5511900000000" }],
   "messages": [
-    { "from": "5511900000000", "id": "wamid.t1", "timestamp": "1760000000", "type": "text", "text": { "body": "Oi, Bela!" } }
+    { "from": "5511900000000", "id": "wamid.t1", "timestamp": "1760000000", "type": "text", "text": { "body": "Oi, tudo bem?" } }
   ]
 }
 ```
 
-Response 200: 1 item em `results` por mensagem, na ordem. `status`: `recorded`, `duplicate`, `ignored`, `invalid` (`App\Enums\InboundStatus`). `invalid` traz `error`. Conversa aberta e com a IA traz também `history`, `previous`, `has_more_previous`, `contact_context`, `ai_messages`, `bela`, `knowledge`, `now`; fora da IA, só `conversation` e `message`.
+Response 200: 1 item em `results` por mensagem, na ordem. `status`: `recorded`, `duplicate`, `ignored`, `invalid` (`App\Enums\InboundStatus`). `invalid` traz `error`. Conversa aberta e com a IA traz também `history`, `previous`, `has_more_previous`, `ai_messages`, `ai`, `knowledge`, `now`; fora da IA, só `conversation` e `message`.
 
 ```json
 {
@@ -70,16 +70,15 @@ Response 200: 1 item em `results` por mensagem, na ordem. `status`: `recorded`, 
         "contact": { "id": 7, "name": "Cliente Exemplo", "phone": "+5511900000000" }
       },
       "history": [
-        { "id": 31, "type": "inbound", "kind": "text", "body": "Oi, Bela!", "author": null, "media_id": null, "reply_to": null, "created_at": "2026-12-18T12:00:00+00:00" }
+        { "id": 31, "type": "inbound", "kind": "text", "body": "Oi, tudo bem?", "author": null, "media_id": null, "reply_to": null, "created_at": "2026-12-18T12:00:00+00:00" }
       ],
       "previous": [],
       "has_more_previous": false,
-      "contact_context": null,
       "ai_messages": { "sent": 0, "limit": 30, "remaining": 30 },
-      "bela": { "name": "Bela", "google_reviews_url": null, "business_hours": "em horário comercial" },
+      "ai": { "name": "IA", "google_reviews_url": null, "business_hours": "em horário comercial" },
       "knowledge": [],
       "now": "2026-12-18T09:00:00-03:00",
-      "message": { "id": 31, "type": "inbound", "kind": "text", "body": "Oi, Bela!", "author": null, "media_id": null, "reply_to": null, "created_at": "2026-12-18T12:00:00+00:00" }
+      "message": { "id": 31, "type": "inbound", "kind": "text", "body": "Oi, tudo bem?", "author": null, "media_id": null, "reply_to": null, "created_at": "2026-12-18T12:00:00+00:00" }
     }
   ],
   "statuses_applied": 0
@@ -92,11 +91,12 @@ Campos do estado (`ConversationStateResource`):
 |---|---|
 | `conversation.with_ai` | aberta e na etapa da IA |
 | `conversation.stage` | nome da etapa; `null` em conversa fechada sem etapa |
-| `conversation.returning` | veio do JetSales ou tem conversa anterior |
+| `conversation.returning` | o contato tem conversa anterior a esta |
 | `conversation.whatsapp` | `{phone_number_id, label}` do número de saída; `null` em simulação ou sem número ativo |
 | `previous[]` | `id`, `opened_at`, `closed_at`, `reason`, `summary`; só o primeiro traz `messages` |
+| `ai` | exatamente `name` (`services.n8n.ai_name`, padrão `IA`), `google_reviews_url` (`services.ai.google_reviews_url`, nulo por padrão) e `business_hours` (`services.ai.business_hours`) |
 | `knowledge[]` | `title`, `keywords`, `content` |
-| `now` | hora ISO 8601 em `America/Sao_Paulo` (`services.bela.timezone`) |
+| `now` | hora ISO 8601 em `America/Sao_Paulo` (`services.ai.timezone`) |
 
 Campos da mensagem (`MessageResource`):
 
@@ -109,21 +109,21 @@ Campos da mensagem (`MessageResource`):
 
 #### GET `/conversations/{conversation}`
 
-Response 200: mesmo estado com histórico do item de `results` acima, sem `wamid`, `status` e `message`. Retira de novo o contexto do contato quando a foto anterior falhou (`ContactContext::isUnavailable`).
+Response 200: mesmo estado com histórico do item de `results` acima, sem `wamid`, `status` e `message`. Chaves de primeiro nível: `conversation`, `history`, `previous`, `has_more_previous`, `ai_messages`, `ai`, `knowledge`, `now`.
 
 #### POST `/conversations/{conversation}/ai-messages`
 
 Request (`AiMessageRequest`): `body` obrigatório, até 4000; `wamid` opcional, até 100.
 
 ```json
-{ "body": "Olá! Sou a Bela.", "wamid": "wamid.bela1" }
+{ "body": "Olá! Como posso ajudar?", "wamid": "wamid.ai1" }
 ```
 
 Response 201 (200 quando o mesmo `wamid` já é de uma mensagem da IA desta conversa):
 
 ```json
 {
-  "message": { "id": 32, "type": "ai", "kind": "text", "body": "Olá! Sou a Bela.", "author": null, "media_id": null, "reply_to": null, "created_at": "2026-12-18T12:00:05+00:00" },
+  "message": { "id": 32, "type": "ai", "kind": "text", "body": "Olá! Como posso ajudar?", "author": null, "media_id": null, "reply_to": null, "created_at": "2026-12-18T12:00:05+00:00" },
   "ai_messages": { "sent": 1, "limit": 30, "remaining": 29, "limit_reached": false }
 }
 ```
@@ -172,7 +172,7 @@ Response 200: só `conversation`, com `"closed": true` e `"closing_reason": "Pre
 Request (`AiFallbackRequest`): `feature` e `provider` até 60, `reason` até 1000, `status` inteiro 100-599 opcional, `paused` e `fallback_failed` booleanos obrigatórios, `fallback_reason` até 1000 opcional.
 
 ```json
-{ "feature": "bela", "provider": "anthropic", "reason": "HTTP 529 overloaded", "status": 529, "paused": true, "fallback_failed": false }
+{ "feature": "ai", "provider": "anthropic", "reason": "HTTP 529 overloaded", "status": 529, "paused": true, "fallback_failed": false }
 ```
 
 Response 202:
@@ -181,7 +181,7 @@ Response 202:
 { "message": "Incidente registrado" }
 ```
 
-- Efeito: log de erro e `AiFallbackAlertMail` em fila para usuários com papel de nível ≥ Administrador, no máximo 1 a cada `services.ai_fallback.alert_every_minutes` (padrão 60) (`AiFallbackAlerter`).
+- Efeito: log de erro e `AiFallbackAlertMail` (alerta "IA de Fallback") em fila para usuários com papel de nível ≥ Administrador, no máximo 1 a cada `services.ai_fallback.alert_every_minutes` (padrão 60) (`AiFallbackAlerter`).
 
 Família web (sessão do painel, middleware `auth`; visitante é redirecionado ao login do Filament):
 
@@ -203,7 +203,6 @@ Filas (`config/queue.php`: conexão padrão `database`; falhas em `failed_jobs` 
 |---|---|---|---|---|---|
 | `DeliverWhatsappMessage` | `whatsapp` | `messageId: int`, `then: list<int>` (próximas a entregar, em ordem) | 3 | 10, 60 | mensagem fica `delivery_status = failed` com `delivery_error` |
 | `ProcessInboundMedia` | `media` | `messageId: int` | 3 | 10, 60 | `failed()` chama `giveUp`: mensagem sem arquivo recebe o motivo da falha |
-| `PushContactPhoneToLaraTransfer` | `default` | `contactId: int` | 5 | 60, 300, 900, 3600 | `laratransfer_phone_issue = unavailable`, pendência mantida |
 | `AiFallbackAlertMail`, `AiReplyFailedMail`, `RefusedWhatsappNumberMail` | padrão | mailable `ShouldQueue` | padrão | padrão | `failed_jobs` |
 
 - `DeliverWhatsappMessage`: timeout de 90 s; só retenta falha que comprovadamente não chegou à Meta; recusa ou envio sem confirmação marca `failed` sem reenviar.

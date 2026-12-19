@@ -11,8 +11,7 @@
 | Meta WhatsApp Cloud API (`graph.facebook.com`) | Enviar texto, mídia e modelo; subir e baixar mídia | `App\Services\Whatsapp\GraphWhatsappCloudApi` | `services.whatsapp.token` (`WHATSAPP_TOKEN`), `graph_version` (padrão `v23.0`), `WHATSAPP_MARKETING_COST_FACTOR` |
 | n8n (webhook de resposta) | Disparar a resposta da IA no Simulador e no botão do Chat | `App\Services\N8n\HttpN8nClient` | `N8N_SIMULATION_WEBHOOK_URL`, `N8N_SIMULATION_TIMEOUT` (padrão 5 s), `N8N_INTEGRATION_SECRET` |
 | n8n (chamador da API) | Encaminhar o webhook da Meta e operar a IA | `routes/api.php` + `EnsureIntegrationSecret` | `N8N_INTEGRATION_SECRET`, `N8N_AI_MESSAGE_LIMIT` |
-| n8n (API pública) | Publicar o workflow da IA | comando `bela:publish-workflow` | `N8N_API_URL`, `N8N_API_KEY`, `N8N_WORKFLOW_ID` |
-| LaraTransfer | `GET /clients/transfers`, `GET /clients`, `GET /lara-atende/clients`, `PATCH /lara-atende/clients/{id}/phone` | `App\Services\LaraTransfer\HttpLaraTransferClient` (Bearer) | `LARATRANSFER_API_URL`, `LARATRANSFER_API_TOKEN`, `LARATRANSFER_API_TIMEOUT` (3 s), `LARATRANSFER_SYNC_TIMEOUT` (30 s), `LARATRANSFER_TRANSFERS_LIMIT` (10) |
+| n8n (API pública) | Publicar `docs/ia/workflow.json` no workflow da IA (só local) | comando `ai:publish-workflow` | `N8N_API_URL`, `N8N_API_KEY`, `N8N_WORKFLOW_ID`, `N8N_WORKFLOW_NAME` (lidas direto do ambiente) |
 | Anthropic API | Sugestão de resumo ao fechar conversa | `anthropic-ai/sdk` ^0.59.0, `ClaudeConversationSummarizer` | `ANTHROPIC_API_KEY`, `ANTHROPIC_SUMMARY_MODEL` |
 | Google Gemini (`generativelanguage.googleapis.com`) | Transcrição de áudio (principal) | `GeminiSpeechToText` | `GEMINI_API_KEY` |
 | OpenAI (`api.openai.com/v1/audio/transcriptions`) | Transcrição de áudio (reserva) | `OpenAiSpeechToText` | `OPENAI_API_KEY` |
@@ -37,7 +36,7 @@ Pacotes públicos que estruturam o código:
 | `laravel/reverb` | ^1.12 | servidor WebSocket |
 | `spatie/laravel-permission` | ^8.3 | papéis e permissões |
 | `nunomaduro/essentials` | ^1.2 | padrões estritos (`config/essentials.php`) |
-| `openspout/openspout` | ^4.23 (v4.32.0) | leitura de planilhas na importação do JetSales |
+| `openspout/openspout` | ^4.23 (v4.32.0) | leitura de planilhas; declarado no `composer.json`, sem uso em `app/` |
 | `anthropic-ai/sdk` | ^0.59.0 | cliente da Anthropic |
 | `league/flysystem-aws-s3-v3` | ^3.0 | disco S3 |
 | `laravel/tinker` | ^3.0 | REPL |
@@ -54,12 +53,12 @@ Desenvolvimento: `pestphp/pest` ^4.7, `pestphp/pest-plugin-laravel` ^4.1, `mocke
 | Item | Use | Evidence |
 |---|---|---|
 | PostgreSQL 18 | Dados, filas, cache, sessão; travas consultivas por telefone | `compose.yaml`, `config/queue.php`, `config/cache.php`, `config/session.php`, `ReceiveWhatsappMessage` |
-| Filas `whatsapp`, `media`, `default` | Entrega à Meta, mídia recebida, push ao LaraTransfer e e-mails | `app/Jobs/`, `app/Mail/` |
+| Filas `whatsapp`, `media`, `default` | Entrega à Meta, mídia recebida e e-mails de alerta | `app/Jobs/`, `app/Mail/` |
 | Tabela `failed_jobs` | Jobs esgotados (`database-uuids`) | `config/queue.php` |
-| Agendador do Laravel | 5 comandos (`bela:close-silent`, `bela:abandon-simulations`, `bela:watch-replies`, `contacts:harvest-emails --open`, `laratransfer:sync-clients`) | `routes/console.php` |
+| Agendador do Laravel | 4 comandos (`ai:close-silent`, `ai:abandon-simulations`, `ai:watch-replies`, `contacts:harvest-emails --open`) | `routes/console.php` |
 | Reverb | Broadcast no canal privado `atendimento` (porta 8080 no Sail) | `config/reverb.php`, `routes/channels.php`, `compose.yaml` |
 | Redis | Serviço disponível no Sail; padrões da config não o usam | `compose.yaml`, `config/queue.php`, `config/cache.php` |
-| Bucket S3 | Pasta fixa `lara-atende` | `config/filesystems.php` |
+| Bucket S3 | Pasta raiz única, derivada do nome do produto: `Str::slug(config('app.name'))` | `config/filesystems.php` |
 | Logs | Canal definido por `LOG_CHANNEL` / `LOG_STACK`; incidentes de IA em `Log::error` | `.env.example`, `AiFallbackAlerter` |
 | GitHub Actions + Dependabot | CI `tests`; atualização semanal de actions | `.github/workflows/tests.yml`, `.github/dependabot.yml` |
 

@@ -13,32 +13,31 @@ Monólito Laravel em camadas: painel Filament/Livewire e API de integração na 
 ```
 app/
 ├── Actions/
-│   ├── Atendimento/      # 40 Actions de conversa + Concerns/ (LocksConversation, ChecksReplyTarget, ...)
-│   ├── Contacts/         # 17 arquivos: e-mails, telefones, união, sincronização LaraTransfer
-│   └── Legacy/           # importação e promoção do legado JetSales
+│   ├── Atendimento/      # 39 Actions de conversa + Concerns/ (LocksConversation, ChecksReplyTarget, ...)
+│   └── Contacts/         # 14 arquivos: e-mails, telefones, união, perfil, lixeira
 ├── Broadcasting/         # AtendimentoChannel (autorização do canal privado)
-├── Console/Commands/     # 9 comandos artisan (bela:*, contacts:*, legacy:*, laratransfer:*)
-├── Enums/                # 22 enums (estados, permissões, tipos)
+├── Console/Commands/     # 5 comandos artisan (ai:*, contacts:harvest-emails)
+├── Enums/                # 20 enums (estados, permissões, tipos)
 ├── Events/               # 5 eventos de broadcast
 ├── Exceptions/           # Atendimento/ConversationActionNotAllowed
-├── Filament/             # Pages/ (Atendimento, Chat, Dashboard, BelaSimulator, MarketingAudience), Resources/ (12)
+├── Filament/             # Pages/ (Atendimento, Chat, Dashboard, AiSimulator, MarketingAudience), Resources/ (11)
 ├── Http/                 # Controllers/ (4 web + Api/Integrations/ 3), Middleware/, Requests/, Resources/
-├── Jobs/                 # DeliverWhatsappMessage, ProcessInboundMedia, PushContactPhoneToLaraTransfer
-├── Livewire/             # Chat/, Simulator/, Legacy/, sinos, MobileNav, RealtimeAlerts
+├── Jobs/                 # DeliverWhatsappMessage, ProcessInboundMedia
+├── Livewire/             # Chat/, Simulator/, sinos, MobileNav, RealtimeAlerts
 ├── Mail/                 # 3 mailables em fila
-├── Models/               # 15 models + Scopes/ (NotLegacy, NotSimulated)
+├── Models/               # 15 models + Scopes/ (NotSimulated)
 ├── Observers/            # Conversation, Stage, QuickMessage
 ├── Policies/             # 13 policies
 ├── Providers/            # AppServiceProvider, Filament/AdminPanelProvider
 ├── Rules/                # CanonicalPhone
-├── Services/             # Ai/, LaraTransfer/, N8n/, Speech/, Whatsapp/
-└── Support/              # ~40 helpers (PhoneNormalizer, Realtime, LocalTime, ContactPhones, InitialContent, JetSales/)
+├── Services/             # Ai/, N8n/, Speech/, Whatsapp/
+└── Support/              # 37 helpers (PhoneNormalizer, Realtime, LocalTime, ContactPhones, InitialContent, ...)
 bootstrap/                # app.php (rotas, middleware, exceções), providers.php
-config/                   # 17 arquivos; services.php concentra as integrações
-database/                 # migrations/ (55), factories/ (13), seeders/ (2)
+config/                   # 16 arquivos; services.php concentra as integrações
+database/                 # migrations/ (20: esquema inicial consolidado), factories/ (13), seeders/ (2)
 resources/                # css/, js/ (chat-emoji, chat-images, chat-pdf, chat-recorder), views/
 routes/                   # api.php, web.php, console.php (agenda), channels.php
-tests/                    # Feature/ (17 subpastas), Unit/Support, Fixtures/meta, Support/ (fakes)
+tests/                    # Feature/ (19 subpastas), Unit/Support, Fixtures/meta, Support/ (fakes)
 compose.yaml              # Sail: laravel.test, pgsql, redis
 ```
 
@@ -53,7 +52,7 @@ compose.yaml              # Sail: laravel.test, pgsql, redis
 | `app/Models` | Colunas, casts, relações, escopos, predicados de estado (`isOpen`, `isHandledByAi`, `whatsappWindowOpen`), hooks `creating`/`saving` | Chamadas externas |
 | `app/Policies` + `Gate::before` | Autorização por permissão (`App\Enums\Permission`) e nível (`RoleHierarchy`) | Regras de estado da conversa |
 | `app/Services` | Clientes externos: interface + implementação real + implementação "não configurada" | Persistência de domínio |
-| `app/Jobs` | Trabalho assíncrono com retentativa (entrega, mídia, push de telefone) | Decisão de quem pode enviar (feita na Action antes do despacho) |
+| `app/Jobs` | Trabalho assíncrono com retentativa (entrega, mídia) | Decisão de quem pode enviar (feita na Action antes do despacho) |
 | `app/Observers` + `App\Support\Realtime` | Aviso de mudança às telas, 1 evento por conversa por transação, depois do commit | Lógica de negócio |
 | `app/Support` | Helpers puros e núcleos compartilhados (telefone, fuso, contadores, e-mails, ordem do quadro) | Entrada HTTP |
 
@@ -64,11 +63,10 @@ compose.yaml              # Sail: laravel.test, pgsql, redis
 | Meta WhatsApp Cloud API | `App\Services\Whatsapp\WhatsappCloudApi` → `GraphWhatsappCloudApi`; `services.whatsapp.token`, `graph_version` (`v23.0`) | Token vazio liga `UnconfiguredWhatsappCloudApi`: nada sai |
 | n8n (entrada) | `routes/api.php`, middleware `integration.secret`; `services.n8n.secret` | Segredo vazio → rotas respondem 404 |
 | n8n (saída) | `App\Services\N8n\N8nClient` → `HttpN8nClient`; `services.n8n.simulation_webhook_url`, `simulation_timeout` | `POST` com `conversation_id` e `message_id` |
-| n8n (API pública) | Comando `bela:publish-workflow`; `N8N_API_URL`, `N8N_API_KEY`, `N8N_WORKFLOW_ID` | Header `X-N8N-API-KEY` |
-| LaraTransfer | `App\Services\LaraTransfer\LaraTransferClient` → `HttpLaraTransferClient`; `services.laratransfer.*` | Bearer token; URL vazia liga `UnconfiguredLaraTransferClient` |
+| n8n (API pública) | Comando `ai:publish-workflow` (só local); `N8N_API_URL`, `N8N_API_KEY`, `N8N_WORKFLOW_ID`, `N8N_WORKFLOW_NAME` | Header `X-N8N-API-KEY`; recusa sem `N8N_WORKFLOW_NAME` ou quando o nome do workflow remoto difere |
 | Anthropic | `Anthropic\Client` singleton + `ClaudeConversationSummarizer`; `services.anthropic.*` | Timeout 20 s, 0 retentativas; sem chave → `NullConversationSummarizer` |
 | Gemini / OpenAI | `SpeechToText` → `GeminiSpeechToText`, `OpenAiSpeechToText`, `FallbackSpeechToText` | Sem chave → `UnavailableSpeechToText` |
-| S3 | Disco `s3` em `config/filesystems.php`, `root` = `lara-atende` | `Message::MEDIA_DISK = 's3'` |
+| S3 | Disco `s3` em `config/filesystems.php`, `root` = `Str::slug(config('app.name'))` (padrão `laraia`) | `Message::MEDIA_DISK = 's3'` |
 | Reverb | `config/broadcasting.php`, `config/reverb.php`, `routes/channels.php` | Canal privado único `atendimento` |
 
 ### Macro flow: mensagem recebida do WhatsApp
@@ -85,7 +83,6 @@ WhatsappInboundController
     |                       |-- pg_advisory_xact_lock(hashtext(phone))
     |                       |-- Contact (acha/cria) -> Conversation (aberta ou nova na etapa da IA)
     |                       |-- RecordInboundMessage -> messages
-    |                       |-- [fora da transacao] ContactContext::capture (LaraTransfer)
     |                       '-- [midia] dispatch ProcessInboundMedia --> fila "media"
     |                                                                      |
     |                                                                      v
@@ -121,11 +118,10 @@ SendAgentMessage / SendAgentMedia / SendTemplateMessage / RetryMessageDelivery
 
 ```
 scheduler (routes/console.php)
-    |-- hourly         bela:close-silent            -> CloseConversationByAi (motivo "Sem resposta")
-    |-- hourly         bela:abandon-simulations
-    |-- everyMinute    bela:watch-replies           -> MarkAiReplyFailed -> AiReplyFailedMail (fila "default")
-    |-- 03:00 (SP)     contacts:harvest-emails --open
-    '-- 02:30 (SP)     laratransfer:sync-clients    -> SyncLaraTransferClients
+    |-- hourly         ai:close-silent              -> CloseConversationByAi (motivo "Sem resposta")
+    |-- hourly         ai:abandon-simulations
+    |-- everyMinute    ai:watch-replies             -> MarkAiReplyFailed -> AiReplyFailedMail (fila "default"); sem sobreposicao
+    '-- 03:00          contacts:harvest-emails --open  (fuso de app.display_timezone; sem sobreposicao)
 ```
 
 ## Related documents

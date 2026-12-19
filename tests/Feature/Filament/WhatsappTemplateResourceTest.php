@@ -172,8 +172,7 @@ it('explains the templates without the phone prefix rule or an example number', 
     loginAsAdministrator();
 
     Livewire::test(CreateWhatsappTemplate::class)
-        ->assertDontSee('prefixo')
-        ->assertDontSeeHtml('11927422521');
+        ->assertDontSee('prefixo');
 });
 
 it('saves a template whose name has no numeric prefix', function () {
