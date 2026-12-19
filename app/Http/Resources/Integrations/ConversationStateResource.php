@@ -60,13 +60,13 @@ class ConversationStateResource extends JsonResource
             'previous' => self::previous($previous->take(self::PREVIOUS_LIMIT)->values()),
             'has_more_previous' => $previous->count() > self::PREVIOUS_LIMIT,
             'ai_messages' => Arr::except(AiMessageBudget::for($this->conversation), ['limit_reached']),
-            'bela' => [
+            'ai' => [
                 'name' => (string) config('services.n8n.ai_name'),
-                'google_reviews_url' => config('services.bela.google_reviews_url'),
-                'business_hours' => config('services.bela.business_hours'),
+                'google_reviews_url' => config('services.ai.google_reviews_url'),
+                'business_hours' => config('services.ai.business_hours'),
             ],
             'knowledge' => self::knowledge($this->conversation),
-            'now' => CarbonImmutable::now((string) config('services.bela.timezone'))->toIso8601String(),
+            'now' => CarbonImmutable::now((string) config('services.ai.timezone'))->toIso8601String(),
         ];
     }
 

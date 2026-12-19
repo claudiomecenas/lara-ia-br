@@ -4,7 +4,7 @@ use App\Mail\AiReplyFailedMail;
 use App\Models\Contact;
 use App\Models\Conversation;
 use App\Models\Stage;
-use App\Support\BelaReplyAlertRecipients;
+use App\Support\AiReplyAlertRecipients;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Mail;
@@ -13,8 +13,8 @@ beforeEach(function () {
     Mail::fake();
     CarbonImmutable::setTestNow('2026-11-23 12:00:00');
     config([
-        'services.bela.reply_alert_minutes' => 5,
-        'services.bela.reply_alert_emails' => 'dono@exemplo.invalido, agenda@exemplo.invalido',
+        'services.ai.reply_alert_minutes' => 5,
+        'services.ai.reply_alert_emails' => 'dono@exemplo.invalido, agenda@exemplo.invalido',
     ]);
     $this->sdr = Stage::factory()->handledByAi()->create();
     $this->waiting = fn (string $name, int $minutes, array $attributes = []) => Conversation::factory()
@@ -31,7 +31,7 @@ it('marks the late conversations and sends one email listing them all', function
     $bia = ($this->waiting)('Bia Exemplo', 6);
     $recent = ($this->waiting)('Cris Exemplo', 2);
 
-    $this->artisan('bela:watch-replies')->expectsOutput('Marcadas: 2')->assertSuccessful();
+    $this->artisan('ai:watch-replies')->expectsOutput('Marcadas: 2')->assertSuccessful();
 
     expect($ana->fresh()->hasAiReplyFailure())->toBeTrue()
         ->and($bia->fresh()->hasAiReplyFailure())->toBeTrue()
@@ -54,7 +54,7 @@ it('marks the late conversations and sends one email listing them all', function
 it('uses the singular in the subject for one lead', function () {
     ($this->waiting)('Ana Exemplo', 12);
 
-    $this->artisan('bela:watch-replies')->assertSuccessful();
+    $this->artisan('ai:watch-replies')->assertSuccessful();
 
     Mail::assertQueued(AiReplyFailedMail::class, fn (AiReplyFailedMail $mail) => $mail->envelope()->subject === 'A Bela não respondeu a 1 lead');
 });
@@ -62,17 +62,17 @@ it('uses the singular in the subject for one lead', function () {
 it('does not send again on the next run', function () {
     ($this->waiting)('Ana Exemplo', 12);
 
-    $this->artisan('bela:watch-replies')->assertSuccessful();
-    $this->artisan('bela:watch-replies')->expectsOutput('Marcadas: 0')->assertSuccessful();
+    $this->artisan('ai:watch-replies')->assertSuccessful();
+    $this->artisan('ai:watch-replies')->expectsOutput('Marcadas: 0')->assertSuccessful();
 
     Mail::assertQueuedCount(1);
 });
 
 it('marks without email when nobody is configured to receive it', function () {
-    config(['services.bela.reply_alert_emails' => '']);
+    config(['services.ai.reply_alert_emails' => '']);
     $ana = ($this->waiting)('Ana Exemplo', 12);
 
-    $this->artisan('bela:watch-replies')->assertSuccessful();
+    $this->artisan('ai:watch-replies')->assertSuccessful();
 
     expect($ana->fresh()->hasAiReplyFailure())->toBeTrue();
     Mail::assertNothingQueued();
@@ -81,7 +81,7 @@ it('marks without email when nobody is configured to receive it', function () {
 it('says when the warning comes after a reply request of the team', function () {
     ($this->waiting)('Ana Exemplo', 30, ['ai_reply_requested_at' => now()->subMinutes(6)]);
 
-    $this->artisan('bela:watch-replies')->assertSuccessful();
+    $this->artisan('ai:watch-replies')->assertSuccessful();
 
     Mail::assertQueued(AiReplyFailedMail::class, fn (AiReplyFailedMail $mail) => $mail->items[0]['after_request'] === true
         && str_contains($mail->render(), '(depois de um pedido de resposta)'));
@@ -90,7 +90,7 @@ it('says when the warning comes after a reply request of the team', function () 
 it('does not blame an old request of an earlier wait', function () {
     ($this->waiting)('Ana Exemplo', 12, ['ai_reply_requested_at' => now()->subHours(5)]);
 
-    $this->artisan('bela:watch-replies')->assertSuccessful();
+    $this->artisan('ai:watch-replies')->assertSuccessful();
 
     Mail::assertQueued(AiReplyFailedMail::class, fn (AiReplyFailedMail $mail) => $mail->items[0]['after_request'] === false
         && ! str_contains($mail->render(), 'depois de um pedido'));
@@ -98,7 +98,7 @@ it('does not blame an old request of an earlier wait', function () {
 
 it('is scheduled every minute', function () {
     $event = collect(app(Schedule::class)->events())
-        ->first(fn ($event) => str_contains((string) $event->command, 'bela:watch-replies'));
+        ->first(fn ($event) => str_contains((string) $event->command, 'ai:watch-replies'));
 
     expect($event)->not->toBeNull()
         ->and($event->expression)->toBe('* * * * *')
@@ -106,10 +106,10 @@ it('is scheduled every minute', function () {
 });
 
 it('reads the recipients ignoring spaces, empty entries and invalid addresses', function () {
-    config(['services.bela.reply_alert_emails' => ' a@exemplo.invalido , ,nao-e-email, b@exemplo.invalido ']);
+    config(['services.ai.reply_alert_emails' => ' a@exemplo.invalido , ,nao-e-email, b@exemplo.invalido ']);
 
-    expect(BelaReplyAlertRecipients::all())->toBe(['a@exemplo.invalido', 'b@exemplo.invalido']);
+    expect(AiReplyAlertRecipients::all())->toBe(['a@exemplo.invalido', 'b@exemplo.invalido']);
 
-    config(['services.bela.reply_alert_emails' => null]);
-    expect(BelaReplyAlertRecipients::all())->toBe([]);
+    config(['services.ai.reply_alert_emails' => null]);
+    expect(AiReplyAlertRecipients::all())->toBe([]);
 });

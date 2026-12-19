@@ -13,12 +13,10 @@ use Illuminate\Support\Facades\Http;
  * Local-only tool: reads N8N_* straight from the environment (Env::get, the same lookup as env()) on purpose,
  * so the keys never reach config/ or production.
  */
-#[Signature('bela:publish-workflow')]
-#[Description('Publica docs/bela/workflow.json no workflow Lara-Atende-Bela do n8n (só local; não ativa)')]
-class PublishBelaWorkflow extends Command
+#[Signature('ai:publish-workflow')]
+#[Description('Publica docs/ia/workflow.json no workflow do n8n chamado N8N_WORKFLOW_NAME (só local; não ativa)')]
+class PublishAiWorkflow extends Command
 {
-    private const string WORKFLOW_NAME = 'Lara-Atende-Bela';
-
     private const string CONFIGURATION_NODE = 'Configuração';
 
     public function handle(): int
@@ -30,7 +28,7 @@ class PublishBelaWorkflow extends Command
         }
 
         $settings = [];
-        foreach (['N8N_API_URL', 'N8N_API_KEY', 'N8N_WORKFLOW_ID'] as $name) {
+        foreach (['N8N_API_URL', 'N8N_API_KEY', 'N8N_WORKFLOW_ID', 'N8N_WORKFLOW_NAME'] as $name) {
             $value = Env::get($name);
             if (! is_string($value) || trim($value) === '') {
                 $this->error("Defina {$name} no .env para publicar o workflow");
@@ -41,6 +39,8 @@ class PublishBelaWorkflow extends Command
         }
 
         $id = $settings['N8N_WORKFLOW_ID'];
+        // The only workflow this command may touch: the name comes from the environment, never from the code.
+        $workflowName = $settings['N8N_WORKFLOW_NAME'];
         $url = rtrim($settings['N8N_API_URL'], '/').'/workflows/'.rawurlencode($id);
         $request = fn (): PendingRequest => Http::withHeaders(['X-N8N-API-KEY' => $settings['N8N_API_KEY']])
             ->acceptJson()
@@ -54,15 +54,15 @@ class PublishBelaWorkflow extends Command
         }
 
         $remoteName = $remote->json('name');
-        if ($remoteName !== self::WORKFLOW_NAME) {
+        if ($remoteName !== $workflowName) {
             $shown = is_scalar($remoteName) ? (string) $remoteName : '';
-            $this->error("O workflow {$id} chama-se '{$shown}', não '".self::WORKFLOW_NAME."'; nada foi alterado");
+            $this->error("O workflow {$id} chama-se '{$shown}', não '{$workflowName}'; nada foi alterado");
 
             return self::FAILURE;
         }
 
         /** @var array{name: string, nodes: list<array<string, mixed>>, connections: array<string, mixed>, settings: array<string, mixed>} $local */
-        $local = json_decode((string) file_get_contents(base_path('docs/bela/workflow.json')), true, flags: JSON_THROW_ON_ERROR);
+        $local = json_decode((string) file_get_contents(base_path('docs/ia/workflow.json')), true, flags: JSON_THROW_ON_ERROR);
 
         $credentials = collect((array) $remote->json('nodes', []))
             ->filter(fn (mixed $node): bool => is_array($node) && isset($node['name']) && ! empty($node['credentials']))
@@ -107,7 +107,7 @@ class PublishBelaWorkflow extends Command
         }, $local['nodes']);
 
         $response = $request()->put($url, [
-            'name' => self::WORKFLOW_NAME,
+            'name' => $workflowName,
             'nodes' => $nodes,
             'connections' => $local['connections'],
             'settings' => $local['settings'],
@@ -119,7 +119,7 @@ class PublishBelaWorkflow extends Command
             return self::FAILURE;
         }
 
-        $this->info('Workflow '.self::WORKFLOW_NAME.' publicado ('.count($nodes).' nós); ative-o no n8n depois de ligar as credenciais e preencher o nó "Configuração"');
+        $this->info('Workflow '.$workflowName.' publicado ('.count($nodes).' nós); ative-o no n8n depois de ligar as credenciais e preencher o nó "Configuração"');
 
         if ($unmatched !== []) {
             $this->warn('Confira na tela do n8n a credencial de: '.implode(', ', $unmatched));

@@ -106,6 +106,7 @@ it('omits the history when the conversation is with a human', function () {
         ->assertJsonPath('results.0.conversation.stage', 'ATENDIMENTO')
         ->assertJsonPath('results.0.message.body', 'Alguém aí?');
     expect($response->json('results.0'))->not->toHaveKeys(['history', 'previous', 'has_more_previous', 'knowledge']);
+    $response->assertJsonMissingPath('results.0.ai')->assertJsonMissingPath('results.0.bela');
 });
 
 it('answers a message to the ai with the knowledge in force', function () {
@@ -115,6 +116,17 @@ it('answers a message to the ai with the knowledge in force', function () {
     ($this->inbound)(metaValue([textMessage('Quero ir no primavera')]))
         ->assertOk()
         ->assertJsonPath('results.0.knowledge', [['title' => 'Primavera Sound', 'keywords' => 'primavera', 'content' => 'Festival em Interlagos.']]);
+});
+
+it('answers a message to the ai with the ai block and without the old key', function () {
+    config(['services.n8n.ai_name' => 'Assistente', 'services.ai.business_hours' => 'de segunda a sexta, das 9h às 18h']);
+
+    $response = ($this->inbound)(metaValue([textMessage('Olá')]))->assertOk();
+
+    expect(array_keys($response->json('results.0.ai')))->toBe(['name', 'google_reviews_url', 'business_hours']);
+    $response->assertJsonPath('results.0.ai.name', 'Assistente')
+        ->assertJsonPath('results.0.ai.business_hours', 'de segunda a sexta, das 9h às 18h')
+        ->assertJsonMissingPath('results.0.bela');
 });
 
 it('answers duplicate for a repeated wamid, also inside the same payload', function () {

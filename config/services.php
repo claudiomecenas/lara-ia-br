@@ -77,18 +77,18 @@ return [
         ],
     ],
 
-    'bela' => [
+    'ai' => [
         // Link das avaliações no Google que a Bela envia ao lead.
-        'google_reviews_url' => env('BELA_GOOGLE_REVIEWS_URL'),
+        'google_reviews_url' => env('AI_GOOGLE_REVIEWS_URL'),
         // Texto do horário de atendimento que a Bela informa ao lead.
-        'business_hours' => env('BELA_BUSINESS_HOURS') ?: 'em horário comercial',
+        'business_hours' => env('AI_BUSINESS_HOURS') ?: 'em horário comercial',
         // Horas de silêncio do lead até a conversa ser encerrada por "Sem resposta".
-        'silence_hours' => (int) env('BELA_SILENCE_HOURS', 24),
+        'silence_hours' => (int) env('AI_SILENCE_HOURS', 24),
         'timezone' => 'America/Sao_Paulo',
-        // Minutos de espera do lead sem resposta da Bela até o aviso (bela:watch-replies, a cada minuto).
-        'reply_alert_minutes' => (int) env('BELA_REPLY_ALERT_MINUTES', 5),
+        // Minutos de espera do lead sem resposta da Bela até o aviso (ai:watch-replies, a cada minuto).
+        'reply_alert_minutes' => (int) env('AI_REPLY_ALERT_MINUTES', 5),
         // Quem recebe o e-mail "A Bela não respondeu", separados por vírgula. Vazio: só o sino.
-        'reply_alert_emails' => env('BELA_REPLY_ALERT_EMAILS'),
+        'reply_alert_emails' => env('AI_REPLY_ALERT_EMAILS'),
     ],
 
     'ai_fallback' => [

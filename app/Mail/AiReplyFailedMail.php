@@ -31,7 +31,7 @@ class AiReplyFailedMail extends Mailable implements ShouldQueue
     {
         return new Content(view: 'mail.ai-reply-failed', with: [
             'aiName' => (string) config('services.n8n.ai_name'),
-            'minutes' => max(1, (int) config('services.bela.reply_alert_minutes')),
+            'minutes' => max(1, (int) config('services.ai.reply_alert_minutes')),
         ]);
     }
 }

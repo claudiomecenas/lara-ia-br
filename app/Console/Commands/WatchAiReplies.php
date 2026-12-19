@@ -6,7 +6,7 @@ use App\Actions\Atendimento\MarkAiReplyFailed;
 use App\Filament\Pages\Chat;
 use App\Mail\AiReplyFailedMail;
 use App\Models\Conversation;
-use App\Support\BelaReplyAlertRecipients;
+use App\Support\AiReplyAlertRecipients;
 use App\Support\LocalTime;
 use App\Support\PhoneNormalizer;
 use Illuminate\Console\Attributes\Description;
@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
 
-#[Signature('bela:watch-replies')]
+#[Signature('ai:watch-replies')]
 #[Description('Marca e avisa por e-mail as conversas em que a Bela deixou o lead sem resposta')]
 class WatchAiReplies extends Command
 {
@@ -54,7 +54,7 @@ class WatchAiReplies extends Command
 
         Log::warning('Bela: leads sem resposta', ['conversations' => array_column($items, 'url')]);
 
-        $recipients = BelaReplyAlertRecipients::all();
+        $recipients = AiReplyAlertRecipients::all();
 
         if ($recipients !== []) {
             try {

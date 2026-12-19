@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Queue;
 beforeEach(function () {
     Queue::fake();
     CarbonImmutable::setTestNow('2026-11-23 12:00:00');
-    config(['services.bela.reply_alert_minutes' => 5]);
+    config(['services.ai.reply_alert_minutes' => 5]);
     $this->sdr = Stage::factory()->handledByAi()->create(['name' => 'SDR', 'position' => 0]);
     $this->atendimento = Stage::factory()->create(['name' => 'ATENDIMENTO', 'position' => 1]);
     $this->waiting = fn (int $minutes, array $attributes = []) => Conversation::factory()
@@ -53,7 +53,7 @@ describe('the scope of conversations the Bela left waiting', function () {
     });
 
     it('follows the configured limit', function () {
-        config(['services.bela.reply_alert_minutes' => 30]);
+        config(['services.ai.reply_alert_minutes' => 30]);
         ($this->waiting)(20);
         $late = ($this->waiting)(31);
 

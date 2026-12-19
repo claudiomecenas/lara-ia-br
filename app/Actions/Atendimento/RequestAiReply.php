@@ -25,7 +25,7 @@ class RequestAiReply
 
     /**
      * "Fazer a Bela responder": asks the n8n for a new reply to the last message of the lead, after the commit.
-     * The failure mark leaves the bell while the Bela tries; bela:watch-replies marks it again if she stays silent.
+     * The failure mark leaves the bell while the Bela tries; ai:watch-replies marks it again if she stays silent.
      */
     public function handle(Conversation $conversation, User $actor): void
     {

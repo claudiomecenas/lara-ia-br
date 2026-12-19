@@ -8,7 +8,7 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Schedule::command('bela:close-silent')->hourly();
-Schedule::command('bela:abandon-simulations')->hourly();
-Schedule::command('bela:watch-replies')->everyMinute()->withoutOverlapping();
+Schedule::command('ai:close-silent')->hourly();
+Schedule::command('ai:abandon-simulations')->hourly();
+Schedule::command('ai:watch-replies')->everyMinute()->withoutOverlapping();
 Schedule::command('contacts:harvest-emails --open')->dailyAt('03:00')->timezone(config('app.display_timezone'))->withoutOverlapping();

@@ -1,7 +1,7 @@
 <?php
 
 use App\Enums\SimulationOutcome;
-use App\Filament\Pages\BelaSimulator;
+use App\Filament\Pages\AiSimulator;
 use App\Livewire\Simulator\SimulationThread;
 use App\Livewire\Simulator\StartSimulationForm;
 use App\Models\Simulation;
@@ -18,7 +18,7 @@ it('opens the simulator for an attendant', function () {
 });
 
 it('sits in the Bela navigation group', function () {
-    expect(BelaSimulator::getNavigationGroup())->toBe('Bela');
+    expect(AiSimulator::getNavigationGroup())->toBe('Bela');
 });
 
 it('shows the start form when there is no open simulation', function () {
@@ -26,7 +26,7 @@ it('shows the start form when there is no open simulation', function () {
     Simulation::factory()->for($me)->create(['outcome' => SimulationOutcome::Abandoned, 'finished_at' => now()]);
     Simulation::factory()->create();
 
-    Livewire::test(BelaSimulator::class)
+    Livewire::test(AiSimulator::class)
         ->assertSet('simulationId', null)
         ->assertSeeLivewire(StartSimulationForm::class)
         ->assertDontSeeLivewire(SimulationThread::class);
@@ -36,7 +36,7 @@ it('reopens the open simulation of the user', function () {
     $me = loginAsAttendant();
     $open = Simulation::factory()->for($me)->create();
 
-    Livewire::test(BelaSimulator::class)
+    Livewire::test(AiSimulator::class)
         ->assertSet('simulationId', $open->id)
         ->assertSeeLivewire(SimulationThread::class);
 });
@@ -46,7 +46,7 @@ it('reads the simulation from the url', function () {
     $simulation = Simulation::factory()->create(['outcome' => SimulationOutcome::Abandoned, 'finished_at' => now()]);
 
     Livewire::withQueryParams(['simulacao' => $simulation->id])
-        ->test(BelaSimulator::class)
+        ->test(AiSimulator::class)
         ->assertSet('simulationId', $simulation->id);
 });
 
@@ -54,7 +54,7 @@ it('switches to the thread when a simulation starts and back on a new one', func
     loginAsAttendant();
     $simulation = Simulation::factory()->create();
 
-    Livewire::test(BelaSimulator::class)
+    Livewire::test(AiSimulator::class)
         ->dispatch('simulation-started', simulationId: $simulation->id)
         ->assertSet('simulationId', $simulation->id)
         ->dispatch('simulation-new')

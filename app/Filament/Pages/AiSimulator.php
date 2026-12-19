@@ -13,7 +13,7 @@ use UnitEnum;
 /**
  * Where the team chats with the Bela as if it were a lead, to test her before she answers real leads.
  */
-class BelaSimulator extends Page
+class AiSimulator extends Page
 {
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBeaker;
 
@@ -25,7 +25,7 @@ class BelaSimulator extends Page
 
     protected static ?string $slug = 'simulador';
 
-    protected string $view = 'filament.pages.bela-simulator';
+    protected string $view = 'filament.pages.ai-simulator';
 
     #[Url(as: 'simulacao')]
     public ?int $simulationId = null;

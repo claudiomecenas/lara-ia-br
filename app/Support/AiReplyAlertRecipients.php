@@ -3,17 +3,17 @@
 namespace App\Support;
 
 /**
- * Who receives "A Bela não respondeu": the comma-separated list in BELA_REPLY_ALERT_EMAILS.
+ * Who receives "A Bela não respondeu": the comma-separated list in AI_REPLY_ALERT_EMAILS.
  * Empty entries and invalid addresses are dropped; nothing configured means no email, only the bell.
  */
-class BelaReplyAlertRecipients
+class AiReplyAlertRecipients
 {
     /**
      * @return list<string>
      */
     public static function all(): array
     {
-        $configured = config('services.bela.reply_alert_emails');
+        $configured = config('services.ai.reply_alert_emails');
 
         if (! is_string($configured)) {
             return [];

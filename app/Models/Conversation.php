@@ -47,7 +47,7 @@ use Illuminate\Support\Str;
  * @property CarbonImmutable|null $awaiting_reply_since since when the client waits for a reply of the team; null when nobody waits
  * @property CarbonImmutable|null $pinned_at since when the card is pinned on top of its board column, for the whole team
  * @property int|null $pinned_by_user_id who pinned it: the only one who unpins
- * @property CarbonImmutable|null $ai_reply_failed_at when bela:watch-replies found the lead waiting too long for the Bela; null = no failure to warn about
+ * @property CarbonImmutable|null $ai_reply_failed_at when ai:watch-replies found the lead waiting too long for the Bela; null = no failure to warn about
  * @property CarbonImmutable|null $ai_reply_requested_at last time the team asked the Bela to answer
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -540,7 +540,7 @@ class Conversation extends Model
     }
 
     /**
-     * Open conversations with the Bela whose lead has waited longer than `services.bela.reply_alert_minutes`
+     * Open conversations with the Bela whose lead has waited longer than `services.ai.reply_alert_minutes`
      * (but less than a day, so old ones parked in the stage are not swept in), not warned about yet; after a
      * request of the team the Bela gets the same time again.
      *
@@ -549,7 +549,7 @@ class Conversation extends Model
     #[Scope]
     protected function awaitingAiReplyTooLong(Builder $query): void
     {
-        $limit = now()->subMinutes(max(1, (int) config('services.bela.reply_alert_minutes')));
+        $limit = now()->subMinutes(max(1, (int) config('services.ai.reply_alert_minutes')));
 
         $query->whereNull('closed_at')
             ->whereHas('stage', fn (Builder $stage) => $stage->where('handled_by_ai', true))

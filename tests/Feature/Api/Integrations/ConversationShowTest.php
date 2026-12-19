@@ -125,7 +125,9 @@ it('serves the state without the contact snapshot, with the previous conversatio
     foreach ([$returning, $new] as $conversation) {
         $response = ($this->show)($conversation)->assertOk()->assertJsonMissingPath($snapshotKey);
 
-        expect(array_keys($response->json()))->toBe(['conversation', 'history', 'previous', 'has_more_previous', 'ai_messages', 'bela', 'knowledge', 'now']);
+        expect(array_keys($response->json()))->toBe(['conversation', 'history', 'previous', 'has_more_previous', 'ai_messages', 'ai', 'knowledge', 'now'])
+            ->and(array_keys($response->json('ai')))->toBe(['name', 'google_reviews_url', 'business_hours']);
+        $response->assertJsonMissingPath('bela');
     }
 
     ($this->show)($returning)->assertJsonCount(1, 'previous')->assertJsonPath('previous.0.summary', 'Resumo um')->assertJsonPath('has_more_previous', false);
@@ -301,4 +303,19 @@ it('tells what the lead quoted, also inside the previous conversation', function
         ->and($response->json('history.1.reply_to'))->toBe($expected)
         ->and($response->json('previous.0.messages.2.reply_to'))->toBe(['id' => $quote->id, 'type' => 'ai', 'author' => 'ai', 'excerpt' => 'Orçamento: R$ 300'])
         ->and($response->json('previous.0.messages.0.reply_to'))->toBeNull();
+});
+
+it('fills the ai block from the configured name, reviews link and business hours', function () {
+    config([
+        'services.n8n.ai_name' => 'Assistente',
+        'services.ai.google_reviews_url' => 'https://exemplo.invalido/avaliacoes',
+        'services.ai.business_hours' => 'de segunda a sexta, das 9h às 18h',
+    ]);
+    $conversation = Conversation::factory()->for($this->contact)->for($this->sdr)->create();
+
+    ($this->show)($conversation)->assertOk()->assertJsonPath('ai', [
+        'name' => 'Assistente',
+        'google_reviews_url' => 'https://exemplo.invalido/avaliacoes',
+        'business_hours' => 'de segunda a sexta, das 9h às 18h',
+    ]);
 });

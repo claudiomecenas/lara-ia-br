@@ -84,7 +84,7 @@ class ConversationFactory extends Factory
     }
 
     /**
-     * bela:watch-replies found the lead waiting too long for the Bela.
+     * ai:watch-replies found the lead waiting too long for the Bela.
      */
     public function aiReplyFailed(?CarbonImmutable $at = null): static
     {
