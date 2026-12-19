@@ -6,7 +6,9 @@ use Illuminate\Database\Migrations\Migration;
 return new class extends Migration
 {
     /**
-     * Adds the "Desrespeito" closing reason the AI uses. Idempotent.
+     * Permissions, system roles, stages (with the one that receives the AI handoff) and closing
+     * reasons. No user. Always the last migration: every table and column already exists.
+     * Idempotent: completes what is missing and never overwrites existing data.
      */
     public function up(): void
     {
@@ -14,7 +16,7 @@ return new class extends Migration
             return; // the suite proves InitialContent directly and needs empty tables
         }
 
-        app(InitialContent::class)->installClosingReasons();
+        app(InitialContent::class)->install();
     }
 
     public function down(): void

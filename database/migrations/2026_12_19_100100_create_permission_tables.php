@@ -44,6 +44,10 @@ return new class extends Migration
             $table->string('name');
             $table->string('guard_name');
             $table->timestamps();
+            // Roles are data: the label shown to people, the hierarchy level and the system mark.
+            $table->string('label', 60)->default('');
+            $table->unsignedSmallInteger('level')->default(10);
+            $table->boolean('is_system')->default(false);
             if ($teams || config('permission.testing')) {
                 $table->unique([$columnNames['team_foreign_key'], 'name', 'guard_name']);
             } else {

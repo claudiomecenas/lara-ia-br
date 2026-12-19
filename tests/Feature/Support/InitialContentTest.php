@@ -166,17 +166,49 @@ it('installs the disrespect closing reason once', function () {
         ->and(ClosingReason::query()->count())->toBe($count);
 });
 
-it('marks ATENDIMENTO to receive the ai handoff, and leaves an existing choice alone', function () {
+it('marks ATENDIMENTO to receive the ai handoff on install', function () {
     installInitialContent();
 
-    app(InitialContent::class)->installAiHandoffStage();
+    $stages = Stage::query()->ordered()->get();
 
-    expect(Stage::query()->where('receives_ai_handoff', true)->pluck('name')->all())->toBe(['ATENDIMENTO']);
+    expect($stages->pluck('receives_ai_handoff')->all())->toBe([false, true, false, false, false])
+        ->and($stages->where('receives_ai_handoff', true)->pluck('name')->all())->toBe(['ATENDIMENTO']);
+});
+
+it('leaves the stage the team chose to receive the ai handoff alone', function () {
+    installInitialContent();
 
     Stage::query()->where('name', 'ATENDIMENTO')->first()?->update(['receives_ai_handoff' => false]);
     Stage::query()->where('name', 'FOLLOW UP')->first()?->update(['receives_ai_handoff' => true]);
 
+    installInitialContent();
     app(InitialContent::class)->installAiHandoffStage();
 
     expect(Stage::query()->where('receives_ai_handoff', true)->pluck('name')->all())->toBe(['FOLLOW UP']);
+});
+
+it('marks the handoff stage on a database whose stages exist without the mark', function () {
+    Stage::query()->create(['name' => 'SDR', 'color' => '#F59E0B', 'position' => 0, 'is_active' => true, 'handled_by_ai' => true]);
+    Stage::query()->create(['name' => 'ATENDIMENTO', 'color' => '#3B82F6', 'position' => 1, 'is_active' => true, 'handled_by_ai' => false]);
+
+    installInitialContent();
+
+    expect(Stage::query()->where('receives_ai_handoff', true)->pluck('name')->all())->toBe(['ATENDIMENTO']);
+});
+
+it('installs the whole system content in one call', function () {
+    installInitialContent();
+
+    expect(User::query()->count())->toBe(0)
+        ->and(Stage::query()->count())->toBe(5)
+        ->and(Stage::query()->where('handled_by_ai', true)->pluck('name')->all())->toBe(['SDR'])
+        ->and(Stage::query()->where('receives_ai_handoff', true)->pluck('name')->all())->toBe(['ATENDIMENTO'])
+        ->and(ClosingReason::query()->count())->toBe(7)
+        ->and(PermissionModel::query()->pluck('name')->sort()->values()->all())
+        ->toBe(collect(Permission::cases())->map(fn (Permission $p): string => $p->value)->sort()->values()->all())
+        ->and(Role::query()->where('is_system', true)->count())->toBe(count(UserRole::cases()));
+
+    foreach (UserRole::cases() as $case) {
+        expect(Role::findByName($case->value, 'web')->permissions()->count())->toBe(count($case->permissions()));
+    }
 });

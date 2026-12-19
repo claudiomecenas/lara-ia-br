@@ -15,6 +15,10 @@ return new class extends Migration
             $table->unsignedInteger('position')->default(0)->index();
             $table->boolean('is_active')->default(true);
             $table->timestamps();
+            // Etapa atendida pela IA: a conversa nasce nela e a equipe só assume ou recebe a entrega.
+            $table->boolean('handled_by_ai')->default(false);
+            // Etapa que recebe as conversas que saem da IA (entrega ou alguém assumindo).
+            $table->boolean('receives_ai_handoff')->default(false);
         });
     }
 

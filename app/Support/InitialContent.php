@@ -12,9 +12,9 @@ use Spatie\Permission\PermissionRegistrar;
 
 /**
  * Content the system needs to be usable right after `migrate`: permissions, system roles,
- * stages and closing reasons. It creates no user. Idempotent and never overwrites what exists,
+ * stages (one handled by the AI, one receiving its handoff) and closing reasons. It creates no user. Idempotent and never overwrites what exists,
  * except for repositioning/recoloring default stages that still carry their old defaults.
- * Called by a migration outside the test suite; tests call it directly.
+ * Called by the last migration outside the test suite; tests call it directly.
  */
 final class InitialContent
 {
@@ -27,7 +27,7 @@ final class InitialContent
         ['name' => 'POS-VENDA', 'color' => '#10B981', 'handled_by_ai' => false],
     ];
 
-    /** The default stage that receives the AI handoff (only on install; afterwards the stage's flag decides). */
+    /** The default stage that receives the AI handoff (only while no stage is marked; afterwards the stage's flag decides). */
     private const string AI_HANDOFF_STAGE = 'ATENDIMENTO';
 
     /** @var array<string, int> positions the stages had before FOLLOW UP existed */
@@ -43,6 +43,7 @@ final class InitialContent
     {
         $this->installPermissionsAndRoles();
         $this->installStages();
+        $this->installAiHandoffStage();
         $this->installClosingReasons();
 
         $this->forgetCachedPermissions();
@@ -76,8 +77,8 @@ final class InitialContent
 
     /**
      * Creates the permission to register WhatsApp numbers and templates and gives it to the system
-     * role that starts with it (Administrador). Kept out of install(): it arrived with a later
-     * migration, which calls this on installations that already have their roles.
+     * role that starts with it (Administrador). install() already covers it on a new database;
+     * this completes an installation whose roles exist without the permission.
      */
     public function installWhatsappPermission(): void
     {
@@ -109,8 +110,8 @@ final class InitialContent
     }
 
     /**
-     * Creates a permission that arrived after the roles and gives it to the system roles that
-     * start with it. Idempotent; roles that had it taken away on purpose get it back only here.
+     * Creates one permission and gives it to the system roles that start with it, for roles that
+     * exist without it. Idempotent; roles that had it taken away on purpose get it back only here.
      */
     private function installPermission(Permission $permission): void
     {
@@ -166,7 +167,7 @@ final class InitialContent
 
     /**
      * Marks ATENDIMENTO as the stage that receives the conversations the AI hands off, unless a stage
-     * is already marked. Kept out of install(): the column comes from a later migration, which calls this.
+     * is already marked: the team's choice is never overwritten.
      */
     public function installAiHandoffStage(): void
     {

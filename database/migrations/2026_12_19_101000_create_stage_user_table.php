@@ -11,6 +11,7 @@ return new class extends Migration
         Schema::create('stage_user', function (Blueprint $table) {
             $table->foreignId('stage_id')->constrained()->cascadeOnDelete();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+
             $table->primary(['stage_id', 'user_id']);
         });
     }

@@ -12,11 +12,11 @@ return new class extends Migration
             $table->id();
             $table->foreignId('conversation_id')->unique()->constrained()->cascadeOnDelete();
             $table->foreignId('user_id')->index()->constrained();
-            // new: lead novo; client: cliente do LaraTransfer escolhido pelo telefone real.
+            // O modo em que a simulação começou.
             $table->string('mode');
             $table->string('phone')->nullable();
             $table->string('client_name')->nullable();
-            // handoff, closed ou abandoned; null enquanto a simulação está aberta.
+            // handoff, closed ou abandoned; nulo enquanto a simulação está aberta.
             $table->string('outcome')->nullable()->index();
             $table->string('closing_reason')->nullable();
             $table->unsignedSmallInteger('ai_messages')->default(0);

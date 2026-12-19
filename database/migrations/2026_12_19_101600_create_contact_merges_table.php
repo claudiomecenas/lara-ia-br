@@ -11,6 +11,7 @@ return new class extends Migration
         Schema::create('contact_merges', function (Blueprint $table) {
             $table->id();
             $table->foreignId('contact_id')->constrained()->cascadeOnDelete();
+            // A fotografia do contato absorvido na união.
             $table->json('absorbed');
             $table->string('primary_phone', 20);
             $table->foreignId('user_id')->nullable()->constrained('users')->nullOnDelete();
