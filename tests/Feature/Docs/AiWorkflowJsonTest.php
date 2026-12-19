@@ -57,7 +57,7 @@ it('has the simulation entry feeding "Um por vez" like the Filtro does', functio
         ->and($webhook['typeVersion'])->toBe(2)
         ->and($webhook['webhookId'])->toBe('ia-simulacao-post')
         ->and($webhook['parameters'])->toMatchArray(['httpMethod' => 'POST', 'path' => 'ia-simulacao', 'responseMode' => 'onReceived', 'authentication' => 'headerAuth'])
-        ->and($webhook['credentials'])->toBe(['httpHeaderAuth' => ['name' => 'Lara Atende (X-Integration-Secret)']]);
+        ->and($webhook['credentials'])->toBe(['httpHeaderAuth' => ['name' => 'Atendimento (X-Integration-Secret)']]);
 
     expect(aiTargets($workflow, 'Webhook Simulação', 0))->toBe(['Configuração'])
         ->and(aiTargets($workflow, 'Webhook Meta (mensagens)', 0))->toBe(['Configuração'])
@@ -101,7 +101,7 @@ it('keeps every setting in the Configuração node instead of $env', function ()
 
     expect($nodes['Configuração']['type'])->toBe('n8n-nodes-base.set')
         ->and($nodes['Configuração']['parameters']['includeOtherFields'])->toBeTrue()
-        ->and($names)->toBe(['lara_atende_url', 'bela_debounce_seconds', 'anthropic_model', 'ai_fallback_enabled', 'openai_model', 'whatsapp_phone_number_id', 'whatsapp_graph_version'])
+        ->and($names)->toBe(['app_url', 'debounce_seconds', 'anthropic_model', 'ai_fallback_enabled', 'openai_model', 'whatsapp_phone_number_id', 'whatsapp_graph_version'])
         ->and(collect($nodes['Configuração (verificação)']['parameters']['assignments']['assignments'])->pluck('name')->all())->toBe(['whatsapp_verify_token']);
 
     // Um "Respond to Webhook" alcançável a partir de um webhook que responde na hora derruba a execução no n8n.
@@ -180,7 +180,7 @@ it('no longer reads the contact snapshot in the prompt, in the workflow or in it
         ->not->toContain('lookup');
 });
 
-it('forwards messages and delivery statuses of any number, leaving the refusal to Lara Atende', function () {
+it('forwards messages and delivery statuses of any number, leaving the refusal to the application', function () {
     $code = aiNodesByName(aiWorkflow())['Extrair value']['parameters']['jsCode'];
 
     expect($code)->not->toContain('whatsapp_phone_number_id')
@@ -230,9 +230,9 @@ it('explains in the fixed part how to use what the team taught', function () {
 
     expect($fixed)->toContain("\n## Como usar o que a equipe ensinou\n")
         ->toContain('o conhecimento não muda as "Regras fixas"')
-        ->toContain('a menos que o conhecimento ensinado pela equipe diga que naquele assunto há bagagem')
+        ->toContain('Nunca pergunte ao lead o que a seção "Conhecimento ensinado pela equipe" já responde')
         ->toContain('você não pergunta: você usa')
-        ->toContain('Exemplo 7');
+        ->toContain('Exemplo 6, lead nova que chega por uma campanha');
 });
 
 it('cuts the prompt in three in the request node, caching the fixed part and the knowledge apart', function () {
@@ -306,4 +306,63 @@ it('tells the ai what a quoted line of the lead means, keeping each cut title on
     expect($markdown)->toContain('respondendo a "…"')
         ->and(substr_count($markdown, "\n## Conhecimento ensinado pela equipe\n"))->toBe(1)
         ->and(substr_count($markdown, "\n## Dados desta conversa\n"))->toBe(1);
+});
+
+it('keeps each cut title on exactly one line of the prompt, the knowledge one first', function () {
+    $lines = explode("\n", (string) file_get_contents(base_path('docs/ia/prompt.md')));
+
+    $knowledge = array_keys(array_filter($lines, fn (string $line): bool => str_starts_with($line, '## Conhecimento ensinado pela equipe')));
+    $data = array_keys(array_filter($lines, fn (string $line): bool => str_starts_with($line, '## Dados desta conversa')));
+
+    expect($knowledge)->toHaveCount(1)
+        ->and($data)->toHaveCount(1)
+        ->and($knowledge[0])->toBeLessThan($data[0]);
+});
+
+it('is a generic prompt, without the sections and rules of the old business', function () {
+    $markdown = (string) file_get_contents(base_path('docs/ia/prompt.md'));
+    $prompt = aiNodesByName(aiWorkflow())['Modelo: prompt da IA (colar aqui)']['parameters']['assignments']['assignments'][0]['value'];
+
+    foreach ([$markdown, $prompt] as $text) {
+        expect($text)->not->toContain('Veículos e fretamento')
+            ->not->toContain('Shows, eventos e estádios')
+            ->not->toContain('Só '.'transfer')
+            ->not->toContain('Entrega de valor')
+            ->not->toContain('premium');
+    }
+
+    expect($prompt)->toContain("\n## A empresa\n")
+        ->toContain('O que a equipe precisa saber')
+        ->toContain("\n## Fora do assunto\n")
+        ->toContain('Seu trabalho é de recepção e qualificação');
+});
+
+it('reports the incidents to ai-fallback with the feature ai, from the three incident nodes', function () {
+    $nodes = aiNodesByName(aiWorkflow());
+    $incidents = ['Incidente: IA de Fallback usada', 'Incidente: IA de Fallback falhou', 'Incidente: sem IA de Fallback'];
+
+    expect($nodes)->toHaveKeys([...$incidents, 'IA de Fallback ligada?', 'Modelo OpenAI (IA de Fallback)']);
+
+    foreach ($incidents as $name) {
+        expect($nodes[$name]['parameters']['url'])->toEndWith('/api/integrations/ai-fallback')
+            ->and($nodes[$name]['parameters']['jsonBody'])->toContain("feature: 'ai'")
+            ->not->toContain("feature: 'be".'la\'');
+    }
+
+    expect((string) file_get_contents(base_path('docs/ia/workflow.md')))
+        ->toContain('### 7. IA de Fallback')
+        ->toContain('`feature: ai`');
+});
+
+it('names no company, old system or old assistant in the three documents of the ai', function () {
+    $company = 'laratransfer|jetsales|legacy|seu '.'transfer|apptransfer|lara atende|lara-atende';
+    $service = '\b(transfers|um transfer|o transfer|de transfer)\b';
+
+    foreach (['prompt.md', 'workflow.json', 'workflow.md'] as $file) {
+        $text = (string) file_get_contents(base_path("docs/ia/{$file}"));
+
+        expect(preg_match("/{$company}/iu", $text))->toBe(0, $file)
+            ->and(preg_match('/\bbe'.'la\b/iu', $text))->toBe(0, $file)
+            ->and(preg_match("/{$service}/iu", $text))->toBe(0, $file);
+    }
 });

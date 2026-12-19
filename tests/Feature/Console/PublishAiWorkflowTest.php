@@ -45,9 +45,9 @@ function remoteWorkflow(array $overrides = []): array
         'name' => 'Fluxo-De-Teste',
         'active' => true,
         'nodes' => [
-            ['name' => 'Consultar conversa', 'credentials' => ['httpHeaderAuth' => ['id' => '7', 'name' => 'Lara Atende (X-Integration-Secret)']]],
+            ['name' => 'Consultar conversa', 'credentials' => ['httpHeaderAuth' => ['id' => '7', 'name' => 'Atendimento (X-Integration-Secret)']]],
             ['name' => 'Nó que saiu do repositório', 'credentials' => ['httpHeaderAuth' => ['id' => '9', 'name' => 'Outra']]],
-            ['name' => 'Configuração', 'parameters' => ['mode' => 'manual', 'assignments' => ['assignments' => [['id' => 'x', 'name' => 'lara_atende_url', 'value' => 'https://atende.exemplo.invalido', 'type' => 'string']]], 'includeOtherFields' => true, 'options' => []]],
+            ['name' => 'Configuração', 'parameters' => ['mode' => 'manual', 'assignments' => ['assignments' => [['id' => 'x', 'name' => 'app_url', 'value' => 'https://atende.exemplo.invalido', 'type' => 'string']]], 'includeOtherFields' => true, 'options' => []]],
         ],
         'connections' => [],
         'settings' => [],
@@ -141,7 +141,7 @@ it('puts the repository workflow keeping the credentials chosen in n8n', functio
             && count($body['nodes']) === $count
             && $body['connections'] == $local['connections']
             && $body['settings'] == $local['settings']
-            && $nodes['Consultar conversa']['credentials'] === ['httpHeaderAuth' => ['id' => '7', 'name' => 'Lara Atende (X-Integration-Secret)']]
+            && $nodes['Consultar conversa']['credentials'] === ['httpHeaderAuth' => ['id' => '7', 'name' => 'Atendimento (X-Integration-Secret)']]
             && $nodes['Enviar WhatsApp']['credentials'] === ['httpHeaderAuth' => ['name' => 'Meta WhatsApp (Bearer)']]
             && $nodes['Configuração']['parameters']['assignments']['assignments'][0]['value'] === 'https://atende.exemplo.invalido'
             && $nodes['Configuração']['type'] === 'n8n-nodes-base.set'
@@ -172,8 +172,8 @@ it('links a node new in n8n to the credential of the same name already used by a
         $nodes = collect($request->data()['nodes'])->keyBy('name');
 
         // n8n resolves a credential given only by name on its own and once picked another one of the same type.
-        return $nodes['Reconsultar conversa']['credentials'] === ['httpHeaderAuth' => ['id' => '7', 'name' => 'Lara Atende (X-Integration-Secret)']]
-            && $nodes['Handoff por falha da IA']['credentials'] === ['httpHeaderAuth' => ['id' => '7', 'name' => 'Lara Atende (X-Integration-Secret)']];
+        return $nodes['Reconsultar conversa']['credentials'] === ['httpHeaderAuth' => ['id' => '7', 'name' => 'Atendimento (X-Integration-Secret)']]
+            && $nodes['Handoff por falha da IA']['credentials'] === ['httpHeaderAuth' => ['id' => '7', 'name' => 'Atendimento (X-Integration-Secret)']];
     });
 });
 
