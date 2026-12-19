@@ -15,16 +15,6 @@
 
 {{-- Emails change at once; the fields below wait for "Salvar". --}}
 <div class="min-h-0 flex-1 space-y-5 overflow-y-auto p-4" data-profile-body>
-    @if ($contact->hasLaraTransferPhonePending())
-        <div data-laratransfer-pending class="rounded-lg border border-warning-300 bg-warning-50 p-2.5 text-xs text-warning-800 dark:border-warning-500/40 dark:bg-warning-500/10 dark:text-warning-200">
-            <p class="font-semibold">Telefone pendente no LaraTransfer</p>
-            <p>{{ $contact->laratransfer_phone_issue?->label() ?? 'Correção a caminho do LaraTransfer.' }}</p>
-            @if ($canMerge)
-                <button type="button" wire:click="retryLaraTransfer" wire:loading.attr="disabled" wire:target="retryLaraTransfer" class="{{ $link }} text-warning-800 underline dark:text-warning-200">Tentar de novo</button>
-            @endif
-        </div>
-    @endif
-
     @foreach ($phoneDuplicates as $duplicate)
         <div wire:key="profile-duplicate-{{ $duplicate['reason'] }}-{{ $duplicate['contact_id'] }}" data-duplicate-alert="{{ $duplicate['reason'] }}" class="rounded-lg border border-danger-300 bg-danger-50 p-2.5 text-xs text-danger-700 dark:border-danger-500/40 dark:bg-danger-500/10 dark:text-danger-300">
             <p class="font-semibold">Possível duplicado</p>

@@ -105,17 +105,6 @@ class ContactForm
             ]);
     }
 
-    public static function isClient(?Contact $record): bool
-    {
-        return $record?->laratransfer_client_id !== null;
-    }
-
-    /** The phone of a LaraTransfer client changes only with the merge permission. */
-    public static function phoneLocked(?Contact $record): bool
-    {
-        return self::isClient($record) && ! self::canMerge();
-    }
-
     public static function canMerge(): bool
     {
         return auth()->user()?->can('merge', Contact::class) ?? false;
@@ -146,15 +135,10 @@ class ContactForm
                 ->maxLength(UpdateContactProfile::NAME_MAX),
             TextInput::make('phone')
                 ->label('Telefone')
-                ->helperText(fn (?Contact $record): string => self::phoneLocked($record)
-                    ? 'Cliente do LaraTransfer: a gerência troca o telefone.'
-                    : 'Com DDD, ex.: 11 99999-0000. Salvo no formato internacional (+5511999990000).')
-                ->disabled(fn (?Contact $record): bool => self::phoneLocked($record))
-                ->dehydrated(fn (?Contact $record): bool => ! self::phoneLocked($record))
+                ->helperText('Com DDD, ex.: 11 99999-0000. Salvo no formato internacional (+5511999990000).')
                 ->required()
                 ->maxLength(30)
-                // A client's phone changes through ChangeContactPhone, whose refusals say to merge the contacts.
-                ->rule(fn (?Contact $record): CanonicalPhone => new CanonicalPhone($record?->id, unique: ! self::isClient($record))),
+                ->rule(fn (?Contact $record): CanonicalPhone => new CanonicalPhone($record?->id)),
             TextInput::make('email')
                 ->label('E-mail')
                 ->email()

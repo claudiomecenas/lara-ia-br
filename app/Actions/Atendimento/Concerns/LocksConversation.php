@@ -8,7 +8,7 @@ trait LocksConversation
 {
     /**
      * Re-read the conversation with a row lock. Call inside a database transaction.
-     * Simulated conversations are included: the Bela simulator runs the same Actions.
+     * Simulated conversations are included: the AI simulator runs the same Actions.
      */
     protected function lockConversation(Conversation $conversation): Conversation
     {

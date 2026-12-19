@@ -1,6 +1,6 @@
 @php
     /** @var \App\Models\Message $message */
-    // Only when the page loaded the quoted message: pages that do not (the Simulator, the Legacy) never lazy load it.
+    // Only when the page loaded the quoted message: pages that do not (the Simulator) never lazy load it.
     $quoted = $message->relationLoaded('replyTo') ? $message->replyTo : null;
 @endphp
 

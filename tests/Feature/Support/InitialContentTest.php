@@ -45,7 +45,7 @@ it('creates permissions and system roles with their permissions', function () {
     installInitialContent();
 
     expect(PermissionModel::query()->orderBy('name')->pluck('name')->all())
-        ->toBe(['ensinar_ia', 'excluir_registros', 'exportar_contatos', 'gerenciar_papeis', 'gerenciar_usuarios', 'gerenciar_whatsapp', 'unir_contatos', 'ver_legado', 'ver_papeis']);
+        ->toBe(['ensinar_ia', 'excluir_registros', 'exportar_contatos', 'gerenciar_papeis', 'gerenciar_usuarios', 'gerenciar_whatsapp', 'unir_contatos', 'ver_papeis']);
 
     foreach (UserRole::cases() as $case) {
         $role = Role::findByName($case->value, 'web');
@@ -58,24 +58,20 @@ it('creates permissions and system roles with their permissions', function () {
     }
 });
 
-it('creates the five users with their roles and the default password', function () {
+it('creates no user', function () {
     installInitialContent();
 
-    $roles = fn (string $email): array => User::query()->where('email', $email)->firstOrFail()->getRoleNames()->all();
-
-    expect(User::query()->count())->toBe(5)
-        ->and($roles('claudio@penseon.com.br'))->toBe(['super_admin'])
-        ->and($roles('mecenas@seutransfer.com.br'))->toBe(['administrador'])
-        ->and($roles('felipe@seutransfer.com.br'))->toBe(['gerente'])
-        ->and($roles('aliah@seutransfer.com.br'))->toBe(['atendente'])
-        ->and($roles('ingrid@seutransfer.com.br'))->toBe(['atendente'])
-        ->and(User::query()->where('email', 'claudio@penseon.com.br')->firstOrFail()->name)->toBe('Cláudio Mecenas')
-        ->and(User::query()->get()->every(fn (User $user): bool => Hash::check('password', $user->password)))->toBeTrue();
+    expect(User::query()->count())->toBe(0)
+        ->and(Stage::query()->count())->toBe(5)
+        ->and(ClosingReason::query()->count())->toBe(7)
+        ->and(PermissionModel::query()->count())->toBe(count(Permission::cases()))
+        ->and(Role::query()->orderBy('name')->pluck('name')->all())
+        ->toBe(collect(UserRole::cases())->map(fn (UserRole $role): string => $role->value)->sort()->values()->all());
 });
 
 it('is idempotent', function () {
     installInitialContent();
-    $updatedAt = User::query()->orderBy('id')->pluck('updated_at', 'email')->all();
+    $updatedAt = Stage::query()->orderBy('id')->pluck('updated_at', 'name')->all();
 
     $this->travelTo(now()->addMinutes(5));
     installInitialContent();
@@ -83,9 +79,9 @@ it('is idempotent', function () {
     expect(Stage::query()->count())->toBe(5)
         ->and(ClosingReason::query()->count())->toBe(7)
         ->and(Role::query()->count())->toBe(4)
-        ->and(PermissionModel::query()->count())->toBe(9)
-        ->and(User::query()->count())->toBe(5)
-        ->and(User::query()->orderBy('id')->pluck('updated_at', 'email')->all())->toEqual($updatedAt);
+        ->and(PermissionModel::query()->count())->toBe(8)
+        ->and(User::query()->count())->toBe(0)
+        ->and(Stage::query()->orderBy('id')->pluck('updated_at', 'name')->all())->toEqual($updatedAt);
 });
 
 it('completes a database that already has the old stages and roles', function () {
@@ -95,8 +91,8 @@ it('completes a database that already has the old stages and roles', function ()
     foreach (['atendente', 'gerente', 'administrador'] as $name) {
         Role::query()->create(['name' => $name, 'guard_name' => 'web', 'label' => '', 'level' => 10, 'is_system' => false]);
     }
-    $mecenas = User::factory()->create(['email' => 'mecenas@seutransfer.com.br', 'password' => 'outra-senha']);
-    $mecenas->assignRole('gerente');
+    $existing = User::factory()->create(['email' => 'gerente@example.com', 'password' => 'outra-senha']);
+    $existing->assignRole('gerente');
 
     installInitialContent();
 
@@ -112,10 +108,10 @@ it('completes a database that already has the old stages and roles', function ()
         ->and($gerente->hasPermissionTo('gerenciar_usuarios'))->toBeTrue()
         ->and(Role::findByName('super_admin', 'web')->level)->toBe(40);
 
-    $mecenas->refresh();
-    expect($mecenas->getRoleNames()->all())->toBe(['gerente'])
-        ->and(Hash::check('outra-senha', $mecenas->password))->toBeTrue()
-        ->and(User::query()->where('email', 'claudio@penseon.com.br')->exists())->toBeTrue();
+    $existing->refresh();
+    expect($existing->getRoleNames()->all())->toBe(['gerente'])
+        ->and(Hash::check('outra-senha', $existing->password))->toBeTrue()
+        ->and(User::query()->count())->toBe(1);
 });
 
 it('leaves a stage the owner recolored or moved alone', function () {
@@ -151,12 +147,13 @@ it('refreshes the permission cache', function () {
     expect($user->can('gerenciar_usuarios'))->toBeTrue();
 });
 
-it('assigns the initial role only to a user who has none', function () {
-    $felipe = User::factory()->create(['email' => 'felipe@seutransfer.com.br']);
+it('gives no role to a user who has none', function () {
+    $user = User::factory()->create();
 
     installInitialContent();
 
-    expect($felipe->refresh()->getRoleNames()->all())->toBe(['gerente']);
+    expect($user->refresh()->getRoleNames()->all())->toBe([])
+        ->and(User::query()->count())->toBe(1);
 });
 
 it('installs the disrespect closing reason once', function () {
@@ -169,17 +166,49 @@ it('installs the disrespect closing reason once', function () {
         ->and(ClosingReason::query()->count())->toBe($count);
 });
 
-it('marks ATENDIMENTO to receive the ai handoff, and leaves an existing choice alone', function () {
+it('marks ATENDIMENTO to receive the ai handoff on install', function () {
     installInitialContent();
 
-    app(InitialContent::class)->installAiHandoffStage();
+    $stages = Stage::query()->ordered()->get();
 
-    expect(Stage::query()->where('receives_ai_handoff', true)->pluck('name')->all())->toBe(['ATENDIMENTO']);
+    expect($stages->pluck('receives_ai_handoff')->all())->toBe([false, true, false, false, false])
+        ->and($stages->where('receives_ai_handoff', true)->pluck('name')->all())->toBe(['ATENDIMENTO']);
+});
+
+it('leaves the stage the team chose to receive the ai handoff alone', function () {
+    installInitialContent();
 
     Stage::query()->where('name', 'ATENDIMENTO')->first()?->update(['receives_ai_handoff' => false]);
     Stage::query()->where('name', 'FOLLOW UP')->first()?->update(['receives_ai_handoff' => true]);
 
+    installInitialContent();
     app(InitialContent::class)->installAiHandoffStage();
 
     expect(Stage::query()->where('receives_ai_handoff', true)->pluck('name')->all())->toBe(['FOLLOW UP']);
+});
+
+it('marks the handoff stage on a database whose stages exist without the mark', function () {
+    Stage::query()->create(['name' => 'SDR', 'color' => '#F59E0B', 'position' => 0, 'is_active' => true, 'handled_by_ai' => true]);
+    Stage::query()->create(['name' => 'ATENDIMENTO', 'color' => '#3B82F6', 'position' => 1, 'is_active' => true, 'handled_by_ai' => false]);
+
+    installInitialContent();
+
+    expect(Stage::query()->where('receives_ai_handoff', true)->pluck('name')->all())->toBe(['ATENDIMENTO']);
+});
+
+it('installs the whole system content in one call', function () {
+    installInitialContent();
+
+    expect(User::query()->count())->toBe(0)
+        ->and(Stage::query()->count())->toBe(5)
+        ->and(Stage::query()->where('handled_by_ai', true)->pluck('name')->all())->toBe(['SDR'])
+        ->and(Stage::query()->where('receives_ai_handoff', true)->pluck('name')->all())->toBe(['ATENDIMENTO'])
+        ->and(ClosingReason::query()->count())->toBe(7)
+        ->and(PermissionModel::query()->pluck('name')->sort()->values()->all())
+        ->toBe(collect(Permission::cases())->map(fn (Permission $p): string => $p->value)->sort()->values()->all())
+        ->and(Role::query()->where('is_system', true)->count())->toBe(count(UserRole::cases()));
+
+    foreach (UserRole::cases() as $case) {
+        expect(Role::findByName($case->value, 'web')->permissions()->count())->toBe(count($case->permissions()));
+    }
 });

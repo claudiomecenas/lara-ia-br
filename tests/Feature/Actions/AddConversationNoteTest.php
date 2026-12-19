@@ -38,7 +38,7 @@ it('changes nothing else in the conversation', function () {
     $conversation = Conversation::factory()->assignedTo($user)->create([
         'awaiting_reply_since' => now()->subHour(),
         'last_message_at' => now()->subMinutes(30),
-        'last_message_preview' => 'Quero um transfer',
+        'last_message_preview' => 'Quero um orçamento',
         'unread_count' => 2,
     ]);
     $before = $conversation->fresh()->only(['awaiting_reply_since', 'last_message_at', 'last_message_preview', 'unread_count', 'assigned_user_id']);
@@ -69,7 +69,7 @@ it('works whatever the state of an open conversation', function (Closure $make) 
     expect($message->exists)->toBeTrue()
         ->and($message->conversation_id)->toBe($conversation->id);
 })->with([
-    'with the Bela' => fn () => Conversation::factory()->for(Stage::factory()->handledByAi())->create(),
+    'with the AI' => fn () => Conversation::factory()->for(Stage::factory()->handledByAi())->create(),
     'pending' => fn () => Conversation::factory()->create(),
     'with another attendant' => fn () => Conversation::factory()->assignedTo(User::factory()->create())->create(),
     'window closed' => fn () => Conversation::factory()->create(['last_inbound_at' => now()->subDays(3)]),
@@ -81,7 +81,6 @@ it('refuses', function (Closure $make, string $body, string $message) {
         ->toThrow(ConversationActionNotAllowed::class, $message);
 })->with([
     'closed' => [fn () => Conversation::factory()->closed()->create(), 'Nota', 'Conversa fechada não recebe nota'],
-    'legacy' => [fn () => Conversation::factory()->legacy()->create(), 'Nota', 'Conversa fechada não recebe nota'],
     'blank' => [fn () => Conversation::factory()->create(), "  \n ", 'Escreva a nota antes de enviar'],
     'too long' => [fn () => Conversation::factory()->create(), str_repeat('a', 2001), 'A nota passa de 2.000 caracteres'],
 ]);

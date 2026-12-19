@@ -66,7 +66,7 @@ it('leaves taking over to the bar under the messages while the AI holds the conv
     $html = Livewire::test(ConversationThread::class, ['conversationId' => $conversation->id])->html();
     $afterHeaders = substr($html, (int) strpos($html, 'data-thread-header="desktop"'));
 
-    expect($afterHeaders)->toContain('Com a '.config('services.n8n.ai_name'))
+    expect($afterHeaders)->toContain('Com a IA')
         ->and(substr_count($afterHeaders, 'Iniciar atendimento'))->toBeGreaterThanOrEqual(2);
 });
 

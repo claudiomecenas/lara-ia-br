@@ -37,7 +37,7 @@ function openSimulation(int $createdHoursAgo, ?int $messageHoursAgo = null, arra
 it('abandons simulations whose last message is older than two hours and closes the conversation', function () {
     $simulation = openSimulation(5, 3);
 
-    $this->artisan('bela:abandon-simulations')->expectsOutput('1 simulação abandonada')->assertSuccessful();
+    $this->artisan('ai:abandon-simulations')->expectsOutput('1 simulação abandonada')->assertSuccessful();
 
     expect($simulation->refresh()->outcome)->toBe(SimulationOutcome::Abandoned)
         ->and($simulation->conversation->isOpen())->toBeFalse();
@@ -46,7 +46,7 @@ it('abandons simulations whose last message is older than two hours and closes t
 it('keeps simulations with a message in the last two hours', function () {
     $simulation = openSimulation(5, 1);
 
-    $this->artisan('bela:abandon-simulations')->expectsOutput('Nenhuma simulação abandonada')->assertSuccessful();
+    $this->artisan('ai:abandon-simulations')->expectsOutput('Nenhuma simulação abandonada')->assertSuccessful();
 
     expect($simulation->refresh()->isOpen())->toBeTrue()
         ->and($simulation->conversation->isOpen())->toBeTrue();
@@ -55,7 +55,7 @@ it('keeps simulations with a message in the last two hours', function () {
 it('keeps simulations already finished', function () {
     $simulation = openSimulation(5, 3, ['outcome' => SimulationOutcome::Handoff, 'finished_at' => now()->subHours(3)]);
 
-    $this->artisan('bela:abandon-simulations')->expectsOutput('Nenhuma simulação abandonada')->assertSuccessful();
+    $this->artisan('ai:abandon-simulations')->expectsOutput('Nenhuma simulação abandonada')->assertSuccessful();
 
     expect($simulation->refresh()->outcome)->toBe(SimulationOutcome::Handoff);
 });
@@ -64,7 +64,7 @@ it('uses the creation time when there are no messages', function () {
     $fresh = openSimulation(1);
     $stale = openSimulation(3);
 
-    $this->artisan('bela:abandon-simulations')->expectsOutput('1 simulação abandonada')->assertSuccessful();
+    $this->artisan('ai:abandon-simulations')->expectsOutput('1 simulação abandonada')->assertSuccessful();
 
     expect($fresh->refresh()->isOpen())->toBeTrue()
         ->and($stale->refresh()->outcome)->toBe(SimulationOutcome::Abandoned);
@@ -74,12 +74,12 @@ it('pluralizes the count', function () {
     openSimulation(5, 3);
     openSimulation(6, 4);
 
-    $this->artisan('bela:abandon-simulations')->expectsOutput('2 simulações abandonadas')->assertSuccessful();
+    $this->artisan('ai:abandon-simulations')->expectsOutput('2 simulações abandonadas')->assertSuccessful();
 });
 
 it('is scheduled hourly', function () {
     $event = collect(app(Schedule::class)->events())
-        ->first(fn ($event) => str_contains($event->command, 'bela:abandon-simulations'));
+        ->first(fn ($event) => str_contains($event->command, 'ai:abandon-simulations'));
 
     expect($event)->not->toBeNull()
         ->and($event->expression)->toBe('0 * * * *');
@@ -89,7 +89,7 @@ it('fails loudly when the "Outro" reason is missing', function () {
     ClosingReason::query()->where('name', 'Outro')->firstOrFail()->forceFill(['name' => 'Outros motivos'])->save();
     $simulation = openSimulation(5, 3);
 
-    $this->artisan('bela:abandon-simulations')
+    $this->artisan('ai:abandon-simulations')
         ->expectsOutputToContain('Motivo "Outro" indisponível; nenhuma simulação foi abandonada')
         ->assertExitCode(1);
 
@@ -101,7 +101,7 @@ it('fails loudly when the "Outro" reason is inactive', function () {
     ClosingReason::query()->where('name', 'Outro')->firstOrFail()->forceFill(['is_active' => false])->save();
     $simulation = openSimulation(5, 3);
 
-    $this->artisan('bela:abandon-simulations')
+    $this->artisan('ai:abandon-simulations')
         ->expectsOutputToContain('Motivo "Outro" indisponível; nenhuma simulação foi abandonada')
         ->assertExitCode(1);
 

@@ -17,18 +17,16 @@ use App\Models\Message;
 use App\Models\Simulation;
 use App\Models\Stage;
 use App\Models\User;
-use App\Services\LaraTransfer\LaraTransferClient;
 use App\Services\N8n\N8nClient;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
-use Tests\Support\FakeLaraTransferClient;
 use Tests\Support\FakeN8nClient;
 
 beforeEach(function () {
+    config(['services.n8n.ai_name' => 'Zeta']);
     $this->me = loginAsAttendant();
     $this->n8n = new FakeN8nClient;
     app()->instance(N8nClient::class, $this->n8n);
-    app()->instance(LaraTransferClient::class, new FakeLaraTransferClient);
     Stage::factory()->create(['name' => 'SDR', 'handled_by_ai' => true, 'position' => 0]);
     Stage::factory()->create(['name' => 'Atendimento', 'handled_by_ai' => false, 'position' => 1]);
     ClosingReason::factory()->create(['name' => 'Outro']);
@@ -43,38 +41,39 @@ function simulationThread(Simulation $simulation): Testable
 it('shows the context sidebar', function () {
     simulationThread($this->simulation)
         ->assertSee('Contexto')
-        ->assertSee('Lead novo')
-        ->assertSee('Mensagens da Bela: 0 de 30')
+        ->assertDontSee('Lead novo')
+        ->assertDontSee('Quem a IA atende')
+        ->assertSee('Mensagens da IA: 0 de 30')
         ->assertSee('SDR');
 });
 
 it('sends a message and shows typing until the ai replies', function () {
     $component = simulationThread($this->simulation)
-        ->set('body', 'Oi, quero um transfer para o aeroporto')
+        ->set('body', 'Oi, quero um orçamento para o evento')
         ->call('send')
         ->assertHasNoErrors()
         ->assertSet('body', '')
-        ->assertSee('Oi, quero um transfer para o aeroporto')
-        ->assertSee('Bela está digitando…');
+        ->assertSee('Oi, quero um orçamento para o evento')
+        ->assertSee('Zeta está digitando…');
 
     $conversation = $this->simulation->conversation;
     $inbound = $conversation->messages()->where('type', MessageType::Inbound)->sole();
     expect($this->n8n->calls())->toBe([['conversation_id' => $conversation->id, 'message_id' => $inbound->id]])
         ->and($component->instance()->isTyping())->toBeTrue();
 
-    app(RecordAiMessage::class)->handle($conversation, 'Olá! Para qual aeroporto?', 'Bela');
+    app(RecordAiMessage::class)->handle($conversation, 'Olá! Para qual cidade?', 'Zeta');
 
     $component->dispatch('echo-private:atendimento,.conversation.changed', ['conversation_id' => $conversation->id])
-        ->assertSee('Olá! Para qual aeroporto?')
-        ->assertDontSee('Bela está digitando…')
-        ->assertSee('Mensagens da Bela: 1 de 30');
+        ->assertSee('Olá! Para qual cidade?')
+        ->assertDontSee('Zeta está digitando…')
+        ->assertSee('Mensagens da IA: 1 de 30');
 
     expect($component->instance()->isTyping())->toBeFalse();
 });
 
 it('ignores changes of other conversations', function () {
     $component = simulationThread($this->simulation);
-    app(RecordAiMessage::class)->handle($this->simulation->conversation, 'Mensagem nova', 'Bela');
+    app(RecordAiMessage::class)->handle($this->simulation->conversation, 'Mensagem nova', 'Zeta');
 
     $component->dispatch('echo-private:atendimento,.conversation.changed', ['conversation_id' => 999999])
         ->assertDontSee('Mensagem nova');
@@ -84,13 +83,13 @@ it('shows the timeout notice after 60 seconds', function () {
     $component = simulationThread($this->simulation)
         ->set('body', 'Alguém aí?')
         ->call('send')
-        ->assertSee('Bela está digitando…');
+        ->assertSee('Zeta está digitando…');
 
     $this->travel(61)->seconds();
 
     $component->call('$refresh')
-        ->assertDontSee('Bela está digitando…')
-        ->assertSee('A Bela não respondeu desta vez (veja a execução no n8n)');
+        ->assertDontSee('Zeta está digitando…')
+        ->assertSee('A IA não respondeu desta vez (veja a execução no n8n)');
 
     expect($component->instance()->timedOut())->toBeTrue();
 });
@@ -101,7 +100,7 @@ it('shows the n8n failure as a notification', function () {
     simulationThread($this->simulation)
         ->set('body', 'Oi')
         ->call('send')
-        ->assertNotified('Não foi possível acionar a Bela')
+        ->assertNotified('Não foi possível acionar a IA')
         ->assertSet('body', '');
 
     expect($this->simulation->conversation->messages()->where('type', MessageType::Inbound)->count())->toBe(1);
@@ -117,27 +116,27 @@ it('keeps the text when the message was not recorded', function () {
         ->assertSet('body', 'Oi');
 });
 
-it('puts the lead on the right and the bela on the left', function () {
+it('puts the lead on the right and the AI on the left', function () {
     $conversation = $this->simulation->conversation;
-    $conversation->messages()->create(['type' => MessageType::Inbound, 'kind' => 'text', 'user_id' => null, 'sender_name' => null, 'body' => 'Quero um transfer', 'wamid' => null, 'media_path' => null, 'media_mime' => null, 'meta' => null]);
-    app(RecordAiMessage::class)->handle($conversation, 'Para qual destino?', 'Bela');
+    $conversation->messages()->create(['type' => MessageType::Inbound, 'kind' => 'text', 'user_id' => null, 'sender_name' => null, 'body' => 'Quero um orçamento', 'wamid' => null, 'media_path' => null, 'media_mime' => null, 'meta' => null]);
+    app(RecordAiMessage::class)->handle($conversation, 'Para qual destino?', 'Zeta');
 
     simulationThread($this->simulation)
-        ->assertSeeHtmlInOrder(['class="flex justify-end" data-side="lead"', 'Lead', 'Quero um transfer'])
-        ->assertSeeHtmlInOrder(['class="flex justify-start" data-side="bela"', 'Bela', 'Para qual destino?'])
+        ->assertSeeHtmlInOrder(['class="flex justify-end" data-side="lead"', 'Lead', 'Quero um orçamento'])
+        ->assertSeeHtmlInOrder(['class="flex justify-start" data-side="ai"', 'Zeta', 'Para qual destino?'])
         ->assertDontSeeHtml('bg-emerald-50');
 });
 
 it('locks the thread and asks for the verdict after the ai hands off', function () {
     $component = simulationThread($this->simulation)->assertSeeHtml('wire:model="body"');
 
-    app(HandOffFromAi::class)->handle($this->simulation->conversation, 'Lead quer transfer GRU para Centro amanhã', 'Bela');
+    app(HandOffFromAi::class)->handle($this->simulation->conversation, 'Lead quer orçamento para amanhã', 'Zeta');
 
     $component->dispatch('echo-private:atendimento,.conversation.changed', ['conversation_id' => $this->simulation->conversation_id])
         ->assertDontSeeHtml('wire:model="body"')
         ->assertSee('Transferida')
-        ->assertSee('Lead quer transfer GRU para Centro amanhã')
-        ->assertSee('A Bela se comportou bem?');
+        ->assertSee('Lead quer orçamento para amanhã')
+        ->assertSee('A IA se comportou bem?');
 });
 
 it('finishes and evaluates from the thread', function () {
@@ -146,7 +145,7 @@ it('finishes and evaluates from the thread', function () {
         ->call('finish')
         ->assertDontSee('Encerrar teste')
         ->assertSee('Abandonada')
-        ->assertSee('A Bela se comportou bem?');
+        ->assertSee('A IA se comportou bem?');
 
     expect($this->simulation->refresh()->outcome)->toBe(SimulationOutcome::Abandoned);
 
@@ -154,7 +153,7 @@ it('finishes and evaluates from the thread', function () {
         ->set('comment', 'Esqueceu de perguntar o número de passageiros')
         ->call('evaluate')
         ->assertHasNoErrors()
-        ->assertDontSee('A Bela se comportou bem?')
+        ->assertDontSee('A IA se comportou bem?')
         ->assertSee('Errou')
         ->assertSee('Nova simulação')
         ->assertSeeHtml('href="'.SimulationResource::getUrl().'"');
@@ -197,7 +196,7 @@ it('hides the evaluation form from someone else', function () {
     app(FinishSimulation::class)->handle($this->simulation, SimulationOutcome::Abandoned);
     $this->actingAs(User::factory()->create());
 
-    simulationThread($this->simulation)->assertDontSee('A Bela se comportou bem?');
+    simulationThread($this->simulation)->assertDontSee('A IA se comportou bem?');
 });
 
 it('a note written in the simulator is a team note, not a lead message', function () {
@@ -222,41 +221,41 @@ it('a note written in the simulator is a team note, not a lead message', functio
 });
 
 it('hints that the note is guidance for the AI', function () {
-    simulationThread($this->simulation)->assertSee('Orientação para a Bela')->assertSee('Orientação para a Bela — só a equipe vê')->assertSee('Como o lead');
+    simulationThread($this->simulation)->assertSee('Orientação para a IA')->assertSee('Orientação para a IA — só a equipe vê')->assertSee('Como o lead');
 });
 
 it('the simulated conversation shows the team notes but not the note of the AI', function () {
     $conversation = $this->simulation->conversation;
     app(AddConversationNote::class)->handle($conversation, $this->me, 'Oriente sobre bagagem');
-    Message::factory()->for($conversation)->note()->create(['body' => 'Resumo interno da Bela']);
+    Message::factory()->for($conversation)->note()->create(['body' => 'Resumo interno da IA']);
 
     simulationThread($this->simulation)
         ->assertSeeHtml('data-note="team"')
         ->assertSee('Oriente sobre bagagem')
         ->assertDontSeeHtml('data-note="ai"')
-        ->assertSeeHtml('Resumo interno da Bela'); // only in the sidebar
+        ->assertSeeHtml('Resumo interno da IA'); // only in the sidebar
 });
 
 it('the note of the AI is still hers when a newer team note exists', function () {
     $conversation = $this->simulation->conversation;
-    Message::factory()->for($conversation)->note()->create(['body' => 'Resumo interno da Bela']);
+    Message::factory()->for($conversation)->note()->create(['body' => 'Resumo interno da IA']);
     app(AddConversationNote::class)->handle($conversation, $this->me, 'Orientação mais nova');
 
     $component = simulationThread($this->simulation);
 
-    expect($component->instance()->context()['note'])->toBe('Resumo interno da Bela');
-    expect(SimulationInfolist::note($this->simulation))->toBe('Resumo interno da Bela');
+    expect($component->instance()->context()['note'])->toBe('Resumo interno da IA');
+    expect(SimulationInfolist::note($this->simulation))->toBe('Resumo interno da IA');
 });
 
 it('the note of the AI is never the email alert', function () {
     $conversation = $this->simulation->conversation;
-    Message::factory()->for($conversation)->note()->create(['body' => 'Resumo interno da Bela']);
+    Message::factory()->for($conversation)->note()->create(['body' => 'Resumo interno da IA']);
     Message::factory()->for($conversation)->note()->create(['body' => 'Alerta de e-mail', 'meta' => ['note' => Message::NOTE_EMAIL_ALERT]]);
 
     $component = simulationThread($this->simulation);
 
-    expect($component->instance()->context()['note'])->toBe('Resumo interno da Bela')
-        ->and(SimulationInfolist::note($this->simulation))->toBe('Resumo interno da Bela');
+    expect($component->instance()->context()['note'])->toBe('Resumo interno da IA')
+        ->and(SimulationInfolist::note($this->simulation))->toBe('Resumo interno da IA');
 });
 
 it('offers no note toggle once the simulation is finished and refuses the note', function () {
@@ -281,13 +280,13 @@ it('keeps showing typing and then the timeout when a team note follows the lead 
         ->set('body', 'Ofereça a van executiva')
         ->call('send')
         ->assertSee('Ofereça a van executiva')
-        ->assertSee('Bela está digitando…');
+        ->assertSee('Zeta está digitando…');
 
     expect($component->instance()->isTyping())->toBeTrue();
 
     $this->travel(61)->seconds();
 
-    $component->call('$refresh')->assertSee('A Bela não respondeu desta vez (veja a execução no n8n)');
+    $component->call('$refresh')->assertSee('A IA não respondeu desta vez (veja a execução no n8n)');
 
     expect($component->instance()->timedOut())->toBeTrue();
 });

@@ -21,7 +21,7 @@ class QuickMessageFactory extends Factory
     {
         return [
             'title' => 'Mensagem '.fake()->unique()->numerify('#####'),
-            'body' => 'Olá! Aqui é a Seu Transfer. Como podemos ajudar?',
+            'body' => 'Olá! Aqui é a Loja Exemplo. Como podemos ajudar?',
             'is_active' => true,
             'created_by_user_id' => null,
         ];

@@ -22,7 +22,7 @@ class HarvestContactEmails extends Command
 
         $query = $open
             ? Conversation::query()->open()
-            : Conversation::withLegacy();
+            : Conversation::query();
 
         $query->whereHas('contact', fn (Builder $contact) => $contact->where('is_simulation', false)->whereNull('deleted_at'));
 

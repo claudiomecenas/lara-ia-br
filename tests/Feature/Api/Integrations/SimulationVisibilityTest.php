@@ -6,12 +6,9 @@ use App\Models\Conversation;
 use App\Models\Simulation;
 use App\Models\Stage;
 use App\Models\WhatsappNumber;
-use App\Services\LaraTransfer\ClientLookup;
-use App\Services\LaraTransfer\LaraTransferClient;
-use Tests\Support\FakeLaraTransferClient;
 
 beforeEach(function () {
-    config(['services.n8n.secret' => 'segredo-n8n', 'services.n8n.ai_name' => 'Bela']);
+    config(['services.n8n.secret' => 'segredo-n8n', 'services.n8n.ai_name' => 'Zeta']);
     $this->sdr = Stage::factory()->handledByAi()->create(['name' => 'SDR', 'position' => 0]);
     Stage::factory()->create(['name' => 'ATENDIMENTO', 'position' => 1]);
 });
@@ -90,43 +87,17 @@ it('keeps a real conversation unaware of yesterday simulations', function () {
         ->assertJsonPath('conversation.returning', false);
 });
 
-it('re-captures with the real phone when the lookup was unavailable', function () {
-    $fake = (new FakeLaraTransferClient)->withClient('+5511999990000', new ClientLookup('Mariana Exemplo', '2024-05-16', 4, []));
-    $this->app->instance(LaraTransferClient::class, $fake);
-    $simulation = Simulation::factory()->create([
-        'conversation_id' => Conversation::factory()->simulation()->for($this->sdr)->for(Contact::factory()->simulation())->state([
-            'contact_context' => ['kind' => 'new', 'lookup' => 'unavailable', 'previous_conversations' => 0, 'client' => null, 'fetched_at' => '2026-10-20T10:00:00-03:00'],
-        ]),
-        'mode' => SimulationMode::Client,
-        'phone' => '+5511999990000',
-    ]);
-
-    $this->withHeaders(integrationHeaders())->getJson("/api/integrations/conversations/{$simulation->conversation_id}")
-        ->assertOk()
-        ->assertJsonPath('contact_context.lookup', 'ok')
-        ->assertJsonPath('contact_context.kind', 'client')
-        ->assertJsonPath('contact_context.client.name', 'Mariana Exemplo');
-
-    expect($fake->calls())->toBe(1);
-});
-
-it('counts the real contact JetSales legacy for a simulation without serving it in previous', function () {
-    $contact = Contact::factory()->create(['phone' => '+5511999990000']);
-    Conversation::factory()->legacy()->for($contact)->for($this->sdr)->openedAt(now()->subYear()->toImmutable())->create();
-    $this->app->instance(LaraTransferClient::class, new FakeLaraTransferClient);
+it('serves a client simulation without the contact snapshot', function () {
     $simulation = Simulation::factory()->create([
         'conversation_id' => Conversation::factory()->simulation()->for($this->sdr)->for(Contact::factory()->simulation()),
         'mode' => SimulationMode::Client,
         'phone' => '+5511999990000',
     ]);
-    $simulated = Conversation::withSimulations()->findOrFail($simulation->conversation_id);
-
-    expect(Conversation::realPreviousOf($simulated)->count())->toBe(1);
 
     $this->withHeaders(integrationHeaders())->getJson("/api/integrations/conversations/{$simulation->conversation_id}")
         ->assertOk()
-        ->assertJsonPath('conversation.returning', true)
-        ->assertJsonCount(0, 'previous')
+        ->assertJsonMissingPath('contact_'.'context')
+        ->assertJsonPath('previous', [])
         ->assertJsonPath('has_more_previous', false);
 });
 

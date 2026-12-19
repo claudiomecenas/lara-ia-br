@@ -5,15 +5,13 @@ namespace App\Support;
 use App\Actions\Atendimento\RecordConversationEvent;
 use App\Actions\Contacts\ContactActionNotAllowed;
 use App\Enums\ContactPhoneKind;
-use App\Jobs\PushContactPhoneToLaraTransfer;
 use App\Models\Contact;
 use App\Models\ContactPhone;
 use App\Models\Conversation;
 use App\Models\User;
 
 /**
- * The phone steps shared by the contact Actions and the LaraTransfer sync. No authorization, no
- * screen notice: call them inside the caller's transaction, with the contact already locked.
+ * The phone steps shared by the contact Actions. No authorization, no screen notice: call them inside the caller's transaction, with the contact already locked.
  */
 class ContactPhones
 {
@@ -87,19 +85,5 @@ class ContactPhones
         }
 
         return $phone;
-    }
-
-    /**
-     * For a LaraTransfer client, opens the pending correction and sends it after the commit.
-     */
-    public static function queuePush(Contact $contact): void
-    {
-        if ($contact->laratransfer_client_id === null) {
-            return;
-        }
-
-        $contact->forceFill(['laratransfer_phone_pending_at' => now(), 'laratransfer_phone_issue' => null])->save();
-
-        PushContactPhoneToLaraTransfer::dispatch($contact->id)->afterCommit();
     }
 }

@@ -7,14 +7,12 @@ use App\Actions\Contacts\ChangeContactPhone;
 use App\Actions\Contacts\ContactActionNotAllowed;
 use App\Actions\Contacts\RemoveContactEmail;
 use App\Actions\Contacts\RemoveContactPhone;
-use App\Actions\Contacts\RetryLaraTransferPhonePush;
 use App\Actions\Contacts\TrashContact;
 use App\Actions\Contacts\UpdateContactProfile;
 use App\Enums\ContactPhoneKind;
 use App\Exceptions\Atendimento\ConversationActionNotAllowed;
 use App\Filament\Resources\Contacts\ContactProfileData;
 use App\Filament\Resources\Contacts\ContactResource;
-use App\Filament\Resources\Contacts\Schemas\ContactForm;
 use App\Models\Contact;
 use App\Models\ContactEmail;
 use App\Models\ContactPhone;
@@ -73,8 +71,9 @@ class EditContact extends EditRecord
     }
 
     /**
-     * Name, phone and (when changed here) email as always, then the profile through its Action, all in one
-     * transaction. A client's phone goes through ChangeContactPhone in that same transaction.
+     * Name and (when changed here) email as always, then the profile through its Action, all in one
+     * transaction. A changed phone goes through ChangeContactPhone in that same transaction, so the old
+     * number is kept and the 24 h window starts over on the new one.
      *
      * @param  array<string, mixed>  $data
      */
@@ -87,27 +86,19 @@ class EditContact extends EditRecord
         }
 
         $fields = ['name'];
-        $newClientPhone = null;
-
-        if (! ContactForm::isClient($record)) {
-            $fields[] = 'phone';
-        } elseif (ContactForm::canMerge()) {
-            // A client's phone leaves the plain save: ChangeContactPhone keeps the old one and corrects
-            // LaraTransfer. Without the permission the field is locked and a forged value is ignored.
-            $typed = PhoneNormalizer::key(is_string($data['phone'] ?? null) ? $data['phone'] : null);
-            $newClientPhone = $typed !== null && $typed !== $record->phone ? $typed : null;
-        }
+        $typedPhone = PhoneNormalizer::key(is_string($data['phone'] ?? null) ? $data['phone'] : null);
+        $newPhone = $typedPhone !== null && $typedPhone !== $record->phone ? $typedPhone : null;
 
         if (self::cleanEmail($data['email'] ?? null) !== self::cleanEmail($this->loadedEmail)) {
             $fields[] = 'email';
         }
 
         try {
-            DB::transaction(function () use ($record, $user, $data, $fields, $newClientPhone): void {
+            DB::transaction(function () use ($record, $user, $data, $fields, $newPhone): void {
                 $record->update(Arr::only($data, $fields));
 
-                if ($newClientPhone !== null) {
-                    app(ChangeContactPhone::class)->handle($record, $newClientPhone, ContactPhoneKind::Previous, $user);
+                if ($newPhone !== null) {
+                    app(ChangeContactPhone::class)->handle($record, $newPhone, ContactPhoneKind::Previous, $user);
                 }
 
                 // Refuses a trashed or simulated contact, undoing the line above with the transaction.
@@ -121,7 +112,7 @@ class EditContact extends EditRecord
         $record->refresh();
         $this->loadedEmail = $record->email;
 
-        if ($newClientPhone !== null) {
+        if ($newPhone !== null) {
             $this->refreshFormData(['phone']);
         }
 
@@ -201,24 +192,8 @@ class EditContact extends EditRecord
         }
     }
 
-    /** "Tentar de novo": sends the pending phone correction to LaraTransfer once more. */
-    public function retryLaraTransfer(): void
-    {
-        $record = $this->getRecord();
-        $user = auth()->user();
-
-        if (! $user instanceof User || ! $record instanceof Contact) {
-            return;
-        }
-
-        if ($this->attemptPhoneChange(fn () => app(RetryLaraTransferPhonePush::class)->handle($record, $user))) {
-            Notification::make()->success()->title('Correção enviada de novo ao LaraTransfer')->send();
-        }
-    }
-
     /**
-     * Runs a phone Action, telling its refusal; the record is read again so the section shows the
-     * pending strip the Action may have opened.
+     * Runs a phone Action, telling its refusal; the record is read again so the section shows what changed.
      *
      * @param  Closure(): mixed  $operation
      */

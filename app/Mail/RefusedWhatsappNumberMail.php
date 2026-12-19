@@ -16,11 +16,13 @@ class RefusedWhatsappNumberMail extends Mailable implements ShouldQueue
 
     public function envelope(): Envelope
     {
-        return new Envelope(subject: '[Lara Atende] Mensagens recusadas: número do WhatsApp não cadastrado');
+        return new Envelope(subject: '['.config('app.name').'] Mensagens recusadas: número do WhatsApp não cadastrado');
     }
 
     public function content(): Content
     {
-        return new Content(view: 'mail.refused-whatsapp-number');
+        return new Content(view: 'mail.refused-whatsapp-number', with: [
+            'appName' => (string) config('app.name'),
+        ]);
     }
 }

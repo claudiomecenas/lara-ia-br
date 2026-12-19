@@ -10,7 +10,7 @@ use App\Models\Stage;
 use Illuminate\Support\Facades\Event;
 
 beforeEach(function () {
-    config(['services.n8n.secret' => 'segredo-n8n', 'services.n8n.ai_name' => 'Bela']);
+    config(['services.n8n.secret' => 'segredo-n8n', 'services.n8n.ai_name' => 'Zeta']);
     $this->sdr = Stage::factory()->handledByAi()->create(['name' => 'SDR', 'position' => 0]);
     $this->atendimento = Stage::factory()->create(['name' => 'ATENDIMENTO', 'position' => 1]);
     $this->post = fn (int $id, array $data) => $this->postJson("/api/integrations/conversations/{$id}/handoff", $data, integrationHeaders());
@@ -29,9 +29,9 @@ it('moves the conversation to the human stage with the summary as a note', funct
 
     $conversation->refresh();
     expect($conversation->isPending())->toBeTrue()
-        ->and($conversation->messages()->where('type', MessageType::Note)->value('sender_name'))->toBe('Bela')
+        ->and($conversation->messages()->where('type', MessageType::Note)->value('sender_name'))->toBe('Zeta')
         ->and($conversation->messages()->where('type', MessageType::Note)->value('body'))->toContain('Cliente quer orçamento')
-        ->and($conversation->messages()->where('type', MessageType::Event)->value('body'))->toBe('Bela transferiu a conversa para ATENDIMENTO');
+        ->and($conversation->messages()->where('type', MessageType::Event)->value('body'))->toBe('Zeta transferiu a conversa para ATENDIMENTO');
 });
 
 it('answers 404 for an unknown conversation', function () {

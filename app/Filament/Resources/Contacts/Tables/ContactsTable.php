@@ -4,7 +4,6 @@ namespace App\Filament\Resources\Contacts\Tables;
 
 use App\Actions\Atendimento\StartConversationWithContact;
 use App\Enums\ContactSource;
-use App\Enums\LaraTransferClientType;
 use App\Exceptions\Atendimento\ConversationActionNotAllowed;
 use App\Filament\Pages\Chat;
 use App\Models\Contact;
@@ -103,42 +102,6 @@ class ContactsTable
                 SelectFilter::make('source')
                     ->label('Origem')
                     ->options(collect(ContactSource::cases())->mapWithKeys(fn (ContactSource $source): array => [$source->value => $source->label()])->all()),
-                TernaryFilter::make('client')
-                    ->label('Cliente')
-                    ->trueLabel('Clientes')
-                    ->falseLabel('Não clientes')
-                    ->queries(
-                        true: fn (Builder $query): Builder => $query->scopes('client'),
-                        false: fn (Builder $query): Builder => $query->scopes('notClient'),
-                        blank: fn (Builder $query): Builder => $query,
-                    ),
-                SelectFilter::make('client_type')
-                    ->label('Tipo de cliente')
-                    ->multiple()
-                    ->options(
-                        collect(LaraTransferClientType::cases())
-                            ->mapWithKeys(fn (LaraTransferClientType $type): array => [$type->value => $type->label()])
-                            ->all() + ['none' => 'Sem tipo'],
-                    )
-                    ->query(function (Builder $query, array $data): Builder {
-                        /** @var list<string> $values */
-                        $values = $data['values'] ?? [];
-
-                        if ($values === []) {
-                            return $query;
-                        }
-
-                        $types = array_values(array_diff($values, ['none']));
-
-                        return $query->scopes('client')->where(function (Builder $query) use ($types, $values): void {
-                            if ($types !== []) {
-                                $query->whereIn('laratransfer_client_type', $types);
-                            }
-                            if (in_array('none', $values, true)) {
-                                $query->orWhereNull('laratransfer_client_type');
-                            }
-                        });
-                    }),
                 Filter::make('created_at')
                     ->label('Criado em')
                     ->schema([
@@ -157,18 +120,6 @@ class ContactsTable
                         false: fn (Builder $query): Builder => $query->whereDoesntHave('activeEmails'),
                         blank: fn (Builder $query): Builder => $query,
                     ),
-                Filter::make('laratransfer_phone_pending')
-                    ->label('Telefone pendente no LaraTransfer')
-                    ->toggle()
-                    ->query(fn (Builder $query): Builder => $query->whereNotNull('laratransfer_phone_pending_at')),
-                Filter::make('possible_duplicate')
-                    ->label('Possível duplicado')
-                    ->toggle()
-                    ->query(fn (Builder $query): Builder => $query->where(function (Builder $query): void {
-                        // The client the sync could not move, and the contact that holds its new number.
-                        $query->whereNotNull('laratransfer_phone_conflict_contact_id')
-                            ->orWhereIn('contacts.id', Contact::query()->real()->select('laratransfer_phone_conflict_contact_id')->whereNotNull('laratransfer_phone_conflict_contact_id'));
-                    })),
                 TrashedFilter::make()->label('Lixeira'),
             ])
             ->recordActions([
@@ -204,7 +155,7 @@ class ContactsTable
     }
 
     /**
-     * The synthetic contacts of the Bela simulator never show up here.
+     * The synthetic contacts of the AI simulator never show up here.
      *
      * @param  Builder<Contact>  $query
      * @return Builder<Contact>

@@ -40,7 +40,7 @@ class WhatsappTemplate extends Model
 
     public const string UNKNOWN_NAME = 'cliente';
 
-    public const string UNKNOWN_SENDER = 'Seu Transfer';
+    public const string UNKNOWN_SENDER = 'Atendimento';
 
     /** @var array<string, mixed> */
     protected $attributes = [

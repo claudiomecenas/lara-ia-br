@@ -10,7 +10,6 @@ use App\Actions\Contacts\MakeContactEmailPrimary;
 use App\Actions\Contacts\MergeContacts;
 use App\Actions\Contacts\RemoveContactEmail;
 use App\Actions\Contacts\RemoveContactPhone;
-use App\Actions\Contacts\RetryLaraTransferPhonePush;
 use App\Actions\Contacts\ReviewContactEmailAlert;
 use App\Actions\Contacts\UpdateContactProfile;
 use App\Enums\ContactEmailAlert;
@@ -252,9 +251,9 @@ class ContactProfilePanel extends Component
 
     /**
      * The possible duplicates: an email of another contact still waiting (one entry per address, with the
-     * first other owner), the primary registered on another contact and the LaraTransfer conflict.
+     * first other owner) and the primary registered on another contact.
      *
-     * @return list<array{reason: 'email'|'phone'|'laratransfer', text: string, contact_id: int, email_id: ?int}>
+     * @return list<array{reason: 'email'|'phone', text: string, contact_id: int, email_id: ?int}>
      */
     #[Computed]
     public function duplicates(): array
@@ -400,7 +399,7 @@ class ContactProfilePanel extends Component
     /**
      * The two sides of the window, this contact first.
      *
-     * @return list<array{id: int, name: string, phone: string, phone_label: string, client: bool, status: string, history: string, emails: list<string>}>
+     * @return list<array{id: int, name: string, phone: string, phone_label: string, history: string, emails: list<string>}>
      */
     public function mergeSides(): array
     {
@@ -471,12 +470,6 @@ class ContactProfilePanel extends Component
         $row = ContactPhone::query()->where('contact_id', $this->contactId)->findOrFail($id);
 
         $this->attempt(fn () => app(RemoveContactPhone::class)->handle($row, $this->currentUser()));
-    }
-
-    /** "Tentar de novo": sends the pending phone correction to LaraTransfer once more. */
-    public function retryLaraTransfer(): void
-    {
-        $this->attempt(fn () => app(RetryLaraTransferPhonePush::class)->handle($this->contact, $this->currentUser()));
     }
 
     public function render(): View
@@ -550,11 +543,11 @@ class ContactProfilePanel extends Component
     /**
      * One side of the merge window.
      *
-     * @return array{id: int, name: string, phone: string, phone_label: string, client: bool, status: string, history: string, emails: list<string>}
+     * @return array{id: int, name: string, phone: string, phone_label: string, history: string, emails: list<string>}
      */
     private function side(Contact $contact): array
     {
-        $conversations = Conversation::withLegacy()->where('contact_id', $contact->id);
+        $conversations = Conversation::query()->where('contact_id', $contact->id);
         $count = (clone $conversations)->count();
         $since = (clone $conversations)->min('opened_at');
 
@@ -569,16 +562,11 @@ class ContactProfilePanel extends Component
             }
         }
 
-        $transfers = (int) $contact->laratransfer_transfers;
-        $client = $contact->laratransfer_client_id !== null;
-
         return [
             'id' => $contact->id,
             'name' => $contact->name,
             'phone' => $contact->phone,
             'phone_label' => PhoneNormalizer::format($contact->phone) ?? $contact->phone,
-            'client' => $client,
-            'status' => $client ? 'Cliente · '.$transfers.($transfers === 1 ? ' transfer' : ' transfers') : 'Lead novo',
             'history' => $history,
             'emails' => array_values(ContactEmail::active()->where('contact_id', $contact->id)->orderBy('id')->pluck('email')->all()),
         ];

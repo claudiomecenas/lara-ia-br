@@ -10,6 +10,7 @@ use App\Models\Conversation;
 use App\Models\Stage;
 use App\Models\User;
 use Filament\Actions\Testing\TestAction;
+use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Support\Exceptions\Halt;
 use Livewire\Livewire;
@@ -213,10 +214,15 @@ it('does not list simulated conversations', function () {
 it('does not offer trashed contacts when opening a conversation', function () {
     $trashed = Contact::factory()->create(['name' => 'Na Lixeira Exemplo']);
     $trashed->delete();
-    Contact::factory()->create(['name' => 'Ativo Exemplo']);
+    $active = Contact::factory()->create(['name' => 'Ativo Exemplo']);
 
+    // Read from the field, not from the HTML: the preloaded options are not always drawn with the page.
     Livewire::test(CreateConversation::class)
-        ->assertSee('Ativo Exemplo')
+        ->assertFormFieldExists('contact_id', function (Select $field) use ($active, $trashed): bool {
+            $options = $field->getOptions();
+
+            return ($options[$active->id] ?? null) === 'Ativo Exemplo' && ! array_key_exists($trashed->id, $options);
+        })
         ->assertDontSee('Na Lixeira Exemplo');
 });
 

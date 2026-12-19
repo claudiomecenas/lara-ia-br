@@ -28,7 +28,7 @@ it('shows an audio still being transcribed without a player', function () {
 
 it('shows the player and the transcript of a stored audio', function () {
     $message = Message::factory()->for($this->conversation)->audio()->stored('whatsapp/1/voz.ogg', 'audio/ogg')->create([
-        'body' => 'Quero um transfer para Guarulhos.',
+        'body' => 'Quero um orçamento para amanhã.',
         'meta' => ['media_id' => 'media-1', 'mime' => 'audio/ogg', 'transcription' => Message::TRANSCRIPTION_DONE],
     ]);
 
@@ -38,7 +38,7 @@ it('shows the player and the transcript of a stored audio', function () {
         ->assertSeeHtml('aria-label="Ouvir"')
         ->assertSeeHtml('x-on:click="toggle()"')
         ->assertDontSeeHtml('<audio controls')
-        ->assertSee('Quero um transfer para Guarulhos.');
+        ->assertSee('Quero um orçamento para amanhã.');
 });
 
 it('shows a failed transcription in italics with the player', function () {

@@ -4,9 +4,7 @@ use App\Enums\ContactEmailAlert;
 use App\Enums\ContactEmailSource;
 use App\Enums\ContactPersonType;
 use App\Enums\ContactPhoneKind;
-use App\Enums\LaraTransferPhoneIssue;
 use App\Enums\MarketingConsent;
-use App\Jobs\PushContactPhoneToLaraTransfer;
 use App\Livewire\Chat\ContactProfilePanel;
 use App\Models\Contact;
 use App\Models\ContactEmail;
@@ -214,8 +212,8 @@ it('limits the name and city inputs to the column sizes', function () {
  * Other numbers, possible duplicates and the merge window.
  */
 
-/** The three duplicate warnings at once: email of another contact, primary in another contact's numbers, LaraTransfer conflict. */
-function seedThreeDuplicates(Contact $contact): array
+/** The two duplicate warnings at once: email of another contact and primary in another contact's numbers. */
+function seedDuplicates(Contact $contact): array
 {
     $bruno = Contact::factory()->create(['name' => 'Bruno Exemplo', 'phone' => '+5511988880001']);
     ContactEmail::factory()->for($bruno)->create(['email' => 'casa@exemplo.test']);
@@ -224,43 +222,29 @@ function seedThreeDuplicates(Contact $contact): array
     $carla = Contact::factory()->create(['name' => 'Carla Exemplo', 'phone' => '+5511988880002']);
     ContactPhone::factory()->for($carla)->create(['phone' => $contact->phone, 'kind' => ContactPhoneKind::Previous]);
 
-    $davi = Contact::factory()->create(['name' => 'Davi Exemplo', 'phone' => '+5511988880003']);
-    $contact->forceFill(['laratransfer_phone_conflict_contact_id' => $davi->id])->save();
-
-    return [$bruno, $carla, $davi];
+    return [$bruno, $carla];
 }
 
-it('shows the three duplicate warnings to an attendant with the guidance and no merge button', function () {
-    seedThreeDuplicates($this->contact);
+it('shows the duplicate warnings to an attendant with the guidance and no merge button', function () {
+    seedDuplicates($this->contact);
 
     ($this->panel)()
         ->assertSeeHtml('data-duplicate-alert="email"')
         ->assertSeeHtml('data-duplicate-alert="phone"')
-        ->assertSeeHtml('data-duplicate-alert="laratransfer"')
         ->assertSee('Também está no cadastro de Bruno Exemplo.')
         ->assertSee('Este número está registrado como número antigo de Carla Exemplo.')
-        ->assertSee('O LaraTransfer trocou o telefone deste cliente para o número de Davi Exemplo.')
         ->assertSee('Avise a gerência para unir os contatos.')
         ->assertDontSee('É a mesma pessoa: unir contatos')
         ->assertDontSeeHtml('data-merge-open');
 });
 
 it('lists the duplicates with the other contact of each', function () {
-    [$bruno, $carla, $davi] = seedThreeDuplicates($this->contact);
+    [$bruno, $carla] = seedDuplicates($this->contact);
 
     $duplicates = collect(($this->panel)()->instance()->duplicates());
 
     expect($duplicates->pluck('contact_id', 'reason')->all())
-        ->toBe(['email' => $bruno->id, 'phone' => $carla->id, 'laratransfer' => $davi->id]);
-});
-
-it('shows the LaraTransfer conflict from the other contact too', function () {
-    $holder = clientContact(['name' => 'Ana Cliente', 'phone' => '+5511988880004']);
-    $holder->forceFill(['laratransfer_phone_conflict_contact_id' => $this->contact->id])->save();
-
-    ($this->panel)()
-        ->assertSeeHtml('data-duplicate-alert="laratransfer"')
-        ->assertSee('O LaraTransfer registra este número como o do cliente Ana Cliente.');
+        ->toBe(['email' => $bruno->id, 'phone' => $carla->id]);
 });
 
 it('says "outro número" for a number registered as another number', function () {
@@ -272,7 +256,7 @@ it('says "outro número" for a number registered as another number', function ()
 
 it('gives a manager the merge buttons instead of the guidance', function () {
     loginAsManager();
-    seedThreeDuplicates($this->contact);
+    seedDuplicates($this->contact);
 
     ($this->panel)()
         ->assertSee('É a mesma pessoa: unir contatos')
@@ -297,7 +281,7 @@ it('denies a merge called straight by an attendant', function () {
 
 it('opens the window straight with the single owner of an email, and with the choice for two', function () {
     loginAsManager();
-    [$bruno] = seedThreeDuplicates($this->contact);
+    [$bruno] = seedDuplicates($this->contact);
     $row = ContactEmail::query()->where('contact_id', $this->contact->id)->sole();
 
     $panel = ($this->panel)()
@@ -354,66 +338,62 @@ it('gives no candidates without the permission', function () {
     expect($panel->instance()->mergeCandidates())->toBe([]);
 });
 
-it('shows both sides in the window, with the LaraTransfer sentence only when one is a client', function () {
+it('shows both sides in the window, with no client line', function () {
     loginAsManager();
-    Conversation::factory()->for($this->contact)->closed()->create();
-    Conversation::factory()->for($this->contact)->legacy()->create();
+    Conversation::factory()->for($this->contact)->closed()->count(2)->create();
     $other = Contact::factory()->create(['name' => 'Bruno Exemplo', 'phone' => '+5567991110000']);
     ContactEmail::factory()->for($other)->create(['email' => 'bruno@exemplo.test']);
 
     ($this->panel)()->call('openMerge', $other->id)
         ->assertSeeHtml('data-merge-modal')
         ->assertSee('Unir contatos')
-        ->assertSee(['Ana Exemplo', '+55 (21) 99999-0001', 'Lead novo', '2 conversas'])
+        ->assertSee(['Ana Exemplo', '+55 (21) 99999-0001', '2 conversas'])
         ->assertSee(['Bruno Exemplo', '+55 (67) 99111-0000', 'Nenhuma conversa', 'bruno@exemplo.test'])
         ->assertSee('Número principal')
         ->assertSee('O outro número é')
         ->assertSee('Outro número (usa os dois)')
         ->assertSee('Fica um contato só, com as conversas e os e-mails dos dois.')
         ->assertSee('Não dá para desfazer.')
-        ->assertDontSee('O telefone será corrigido no LaraTransfer.');
-
-    $client = clientContact(['name' => 'Cliente Exemplo', 'phone' => '+5567991110001']);
-    $client->forceFill(['laratransfer_transfers' => 4])->save();
-
-    ($this->panel)()->call('openMerge', $client->id)
-        ->assertSee('Cliente · 4 transfers')
-        ->assertSee('O telefone será corrigido no LaraTransfer.');
+        ->assertDontSee(['Lead novo', 'Cliente ·', 'será corrigido']);
 });
 
 it('merges and then shows the contact that stayed', function () {
     Queue::fake();
     loginAsManager();
-    $conversation = Conversation::factory()->for($this->contact)->create();
-    $client = clientContact(['name' => 'Cliente Exemplo', 'phone' => '+5567991110001']);
+    $newer = Contact::factory()->create(['name' => 'Bruna Exemplo', 'phone' => '+5567991110001']);
+    $conversation = Conversation::factory()->for($newer)->create();
 
-    ($this->panel)()
-        ->call('openMerge', $client->id)
+    // The contact on screen is the newer one: the older one stays and the panel follows it.
+    ($this->panel)($newer)
+        ->call('openMerge', $this->contact->id)
         ->set('mergeKind', 'other')
         ->call('confirmMerge')
         ->assertHasNoErrors()
         ->assertNotified('Contatos unidos.')
         ->assertDispatched('contact-profile-saved')
-        ->assertSet('contactId', $client->id)
+        ->assertSet('contactId', $this->contact->id)
         ->assertSet('mergeWithId', null)
-        ->assertSet('form.name', 'Cliente Exemplo')
+        ->assertSet('form.name', 'Ana Exemplo')
         ->assertDontSeeHtml('data-merge-modal');
 
-    expect(Contact::withTrashed()->find($this->contact->id))->toBeNull()
-        ->and($conversation->fresh()->contact_id)->toBe($client->id)
-        ->and($client->fresh()->phone)->toBe('+5521999990001')
-        ->and(ContactPhone::where('contact_id', $client->id)->sole()->kind)->toBe(ContactPhoneKind::Other);
+    expect(Contact::withTrashed()->find($newer->id))->toBeNull()
+        ->and($conversation->fresh()->contact_id)->toBe($this->contact->id)
+        ->and($this->contact->fresh()->phone)->toBe('+5567991110001')
+        ->and(ContactPhone::where('contact_id', $this->contact->id)->sole()->phone)->toBe('+5521999990001')
+        ->and(ContactPhone::where('contact_id', $this->contact->id)->sole()->kind)->toBe(ContactPhoneKind::Other);
 });
 
 it('turns a refusal of the merge into a notification', function () {
     loginAsManager();
-    $mine = clientContact(['name' => 'Ana Cliente', 'phone' => '+5511988880007']);
-    $other = clientContact(['name' => 'Bruno Cliente', 'phone' => '+5511988880008', 'laratransfer_client_id' => 8]);
+    $mine = Contact::factory()->create(['name' => 'Ana Exemplo', 'phone' => '+5511988880007']);
+    $other = Contact::factory()->create(['name' => 'Bruno Exemplo', 'phone' => '+5511988880008']);
+    Conversation::factory()->for($mine)->create();
+    Conversation::factory()->for($other)->create();
 
     ($this->panel)($mine)
         ->call('openMerge', $other->id)
         ->call('confirmMerge')
-        ->assertNotified('Os dois contatos são clientes no LaraTransfer. Una os cadastros lá primeiro.')
+        ->assertNotified('Os dois contatos têm conversa aberta. Feche uma delas antes de unir.')
         ->assertNotDispatched('contact-profile-saved')
         ->assertSet('contactId', $mine->id);
 
@@ -471,28 +451,18 @@ it('refuses adding a number without the permission', function () {
     expect(ContactPhone::count())->toBe(0);
 });
 
-it('shows the LaraTransfer pending strip with its reason and retries with the permission', function () {
-    Queue::fake();
-    $client = clientContact(['laratransfer_phone_pending_at' => now(), 'laratransfer_phone_issue' => LaraTransferPhoneIssue::PhoneTaken]);
-
-    ($this->panel)($client)
-        ->assertSeeHtml('data-laratransfer-pending')
-        ->assertSee('O número já é de outro cliente no LaraTransfer')
-        ->assertDontSee('Tentar de novo');
-
+it('shows the other numbers and no pending strip nor retry', function () {
     loginAsManager();
+    ContactPhone::factory()->for($this->contact)->create(['phone' => '+5511977770009', 'kind' => ContactPhoneKind::Previous]);
 
-    ($this->panel)($client)
-        ->assertSee('Tentar de novo')
-        ->call('retryLaraTransfer')
-        ->assertDispatched('contact-profile-saved');
+    $panel = ($this->panel)()
+        ->assertSee('Outros números')
+        ->assertSee('+55 (11) 97777-0009')
+        ->assertDontSee('Tentar de novo')
+        ->assertDontSee('Telefone pendente')
+        ->assertDontSeeHtml('-pending');
 
-    Queue::assertPushed(PushContactPhoneToLaraTransfer::class);
-    expect($client->fresh()->laratransfer_phone_issue)->toBeNull();
-});
-
-it('has no pending strip for a contact without a pending correction', function () {
-    ($this->panel)()->assertDontSeeHtml('data-laratransfer-pending');
+    expect(method_exists($panel->instance(), 'retryLara'.'Transfer'))->toBeFalse();
 });
 
 it('keeps double quotes out of the x-data blocks of the panel partials', function () {

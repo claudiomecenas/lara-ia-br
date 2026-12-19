@@ -15,11 +15,12 @@ beforeEach(function () {
 
 afterEach(fn () => CarbonImmutable::setTestNow());
 
-it('reports the ai message budget, the bela block and the local time with the history', function () {
+it('reports the ai message budget, the ai block and the local time with the history', function () {
     config([
         'services.n8n.ai_message_limit' => 5,
-        'services.bela.google_reviews_url' => 'https://exemplo.invalido/avaliacoes',
-        'services.bela.business_hours' => 'de segunda a sábado, das 8h às 20h',
+        'services.n8n.ai_name' => 'Zeta',
+        'services.ai.google_reviews_url' => 'https://exemplo.invalido/avaliacoes',
+        'services.ai.business_hours' => 'de segunda a sábado, das 8h às 20h',
     ]);
     CarbonImmutable::setTestNow('2026-10-19 17:32:00');
     $conversation = Conversation::factory()->for($this->sdr)->create();
@@ -28,7 +29,7 @@ it('reports the ai message budget, the bela block and the local time with the hi
     $json = $this->getJson("/api/integrations/conversations/{$conversation->id}", integrationHeaders())->assertOk()->json();
 
     expect($json['ai_messages'])->toBe(['sent' => 2, 'limit' => 5, 'remaining' => 3])
-        ->and($json['bela'])->toBe(['name' => 'Bela', 'google_reviews_url' => 'https://exemplo.invalido/avaliacoes', 'business_hours' => 'de segunda a sábado, das 8h às 20h'])
+        ->and($json['ai'])->toBe(['name' => 'Zeta', 'google_reviews_url' => 'https://exemplo.invalido/avaliacoes', 'business_hours' => 'de segunda a sábado, das 8h às 20h'])
         ->and($json['now'])->toBe('2026-10-19T14:32:00-03:00');
 });
 

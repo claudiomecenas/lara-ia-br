@@ -281,7 +281,7 @@ class DeliverWhatsappMessage implements ShouldQueue
 
     /**
      * The message, only while it still has to leave: pending, without the id Meta gives on
-     * acceptance, in a conversation that is neither simulated nor legacy.
+     * acceptance, in a conversation that is not simulated.
      */
     private function pendingMessage(): ?Message
     {
@@ -293,7 +293,7 @@ class DeliverWhatsappMessage implements ShouldQueue
             return null;
         }
 
-        if ($message->conversation->is_simulation || $message->conversation->is_legacy) {
+        if ($message->conversation->is_simulation) {
             return null;
         }
 

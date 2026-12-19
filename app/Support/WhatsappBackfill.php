@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 final class WhatsappBackfill
 {
     /**
-     * `last_inbound_at` of the open conversations (not simulated, not legacy) from their last
+     * `last_inbound_at` of the open conversations (not simulated) from their last
      * message of the client. Returns how many conversations changed.
      */
     public static function lastInboundAt(): int
@@ -28,7 +28,6 @@ final class WhatsappBackfill
             where last.conversation_id = conversations.id
               and conversations.closed_at is null
               and conversations.is_simulation = false
-              and conversations.is_legacy = false
               and conversations.last_inbound_at is null
             SQL);
     }

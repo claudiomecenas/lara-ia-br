@@ -40,9 +40,9 @@ class AiFallbackRequest extends FormRequest
             'status.max' => 'O status deve ser um código HTTP válido.',
             'paused.required' => 'Informe se o provedor foi pausado.',
             'paused.boolean' => 'O campo paused deve ser verdadeiro ou falso.',
-            'fallback_failed.required' => 'Informe se a reserva também falhou.',
+            'fallback_failed.required' => 'Informe se a IA de Fallback também falhou.',
             'fallback_failed.boolean' => 'O campo fallback_failed deve ser verdadeiro ou falso.',
-            'fallback_reason.max' => 'O motivo da reserva pode ter no máximo 1000 caracteres.',
+            'fallback_reason.max' => 'O motivo da IA de Fallback pode ter no máximo 1000 caracteres.',
         ];
     }
 

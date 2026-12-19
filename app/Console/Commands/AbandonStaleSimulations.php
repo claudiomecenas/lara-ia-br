@@ -12,8 +12,8 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
 
-#[Signature('bela:abandon-simulations')]
-#[Description('Encerra como abandonadas as simulações da Bela sem atividade há mais de 2 horas')]
+#[Signature('ai:abandon-simulations')]
+#[Description('Encerra como abandonadas as simulações da IA sem atividade há mais de 2 horas')]
 class AbandonStaleSimulations extends Command
 {
     public function handle(FinishSimulation $finish): int

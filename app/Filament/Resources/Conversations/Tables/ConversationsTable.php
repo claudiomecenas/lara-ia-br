@@ -82,7 +82,7 @@ class ConversationsTable
                         false: fn (Builder $query): Builder => $query->whereNull('closed_at'),
                     ),
                 TernaryFilter::make('closed_by_ai')
-                    ->label('Fechada pela '.config('services.n8n.ai_name')),
+                    ->label('Fechada pela IA'),
             ])
             ->recordActions([
                 Action::make('close')

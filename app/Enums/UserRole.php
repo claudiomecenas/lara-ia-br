@@ -40,8 +40,8 @@ enum UserRole: string
     {
         return match ($this) {
             self::Attendant => [],
-            self::Manager => [Permission::DeleteRecords, Permission::ManageUsers, Permission::ViewRoles, Permission::ViewLegacy, Permission::TeachAi, Permission::ExportContacts, Permission::MergeContacts],
-            self::Administrator => [Permission::DeleteRecords, Permission::ManageUsers, Permission::ViewRoles, Permission::ManageRoles, Permission::ViewLegacy, Permission::ManageWhatsapp, Permission::TeachAi, Permission::ExportContacts, Permission::MergeContacts],
+            self::Manager => [Permission::DeleteRecords, Permission::ManageUsers, Permission::ViewRoles, Permission::TeachAi, Permission::ExportContacts, Permission::MergeContacts],
+            self::Administrator => [Permission::DeleteRecords, Permission::ManageUsers, Permission::ViewRoles, Permission::ManageRoles, Permission::ManageWhatsapp, Permission::TeachAi, Permission::ExportContacts, Permission::MergeContacts],
             self::SuperAdmin => Permission::cases(),
         };
     }

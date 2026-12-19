@@ -14,7 +14,7 @@ it('fills uf and source of existing contacts', function () {
     $conversation = Conversation::factory()->create(['contact_id' => $whatsapp->id]);
     Message::factory()->withWamid('wamid.exemplo')->create(['conversation_id' => $conversation->id]);
 
-    DB::table('contacts')->update(['uf' => null, 'source' => 'jetsales']);
+    DB::table('contacts')->update(['uf' => null, 'source' => 'manual']);
 
     ContactBackfill::run();
 

@@ -60,12 +60,13 @@ it('the team view has a column for the unassigned, the AI and one per person', f
     ($this->card)($this->atendimento, 'Lead Carlos', $this->carlos);
     ($this->card)($this->logistica, 'Lead Bia', $this->bia);
     ($this->card)($this->atendimento, 'Lead Davi Fechado', $davi, ['closed_at' => now()]);
-    ($this->card)($this->sdr, 'Lead Bela');
+    ($this->card)($this->sdr, 'Lead Novo');
+    config(['services.n8n.ai_name' => 'Zeta']);
 
     $columns = ($this->team)()->instance()->teamColumns;
 
     expect($columns->pluck('key')->all())->toBe(['unassigned', 'ai', (string) $this->bia->id, (string) $this->carlos->id, (string) $fabio->id])
-        ->and($columns->pluck('name')->all())->toBe(['Sem responsável', config('services.n8n.ai_name'), 'Bia Souza', 'Carlos Lima', 'Fabio Linked'])
+        ->and($columns->pluck('name')->all())->toBe(['Sem responsável', 'Zeta', 'Bia Souza', 'Carlos Lima', 'Fabio Linked'])
         ->and($columns->pluck('kind')->all())->toBe(['unassigned', 'ai', 'user', 'user', 'user']);
 
     ($this->team)()
@@ -80,7 +81,7 @@ it('keeps the unassigned column and drops the AI one when the AI has nothing', f
 });
 
 it('puts a conversation of the AI stage in the AI column even with an attendant', function () {
-    $withAi = ($this->card)($this->sdr, 'Lead Na Bela', $this->carlos);
+    $withAi = ($this->card)($this->sdr, 'Lead Na IA', $this->carlos);
 
     $columns = ($this->team)()->instance()->teamColumns->keyBy('key');
 
@@ -138,7 +139,7 @@ it('keeps the pinned cards on top of each column of the team view', function () 
         ->assertSeeInOrder(['Elisa Exemplo', 'Davi Exemplo', 'Carla Exemplo']);
 });
 
-it('dropping on a person transfers', function () {
+it('dropping on a person hands the conversation over', function () {
     $conversation = ($this->card)($this->atendimento, 'Lead Carlos', $this->carlos);
     $pending = ($this->card)($this->logistica, 'Lead Pendente');
 
@@ -181,7 +182,7 @@ it('dropping on the same column does nothing', function () {
 });
 
 it('the AI column neither gives nor takes', function () {
-    $withAi = ($this->card)($this->sdr, 'Lead Bela');
+    $withAi = ($this->card)($this->sdr, 'Lead Zeta');
     $human = ($this->card)($this->atendimento, 'Lead Carlos', $this->carlos);
 
     ($this->team)()
@@ -233,7 +234,7 @@ it('a stale board becomes a notification', function () {
         ->and($closed->fresh()->assigned_user_id)->toBe($this->carlos->id);
 });
 
-it('the phone menu transfers the same way', function () {
+it('the phone menu hands the conversation over the same way', function () {
     $conversation = ($this->card)($this->atendimento, 'Lead Carlos', $this->carlos);
     $this->atendimento->users()->attach($this->bia);
 
@@ -251,11 +252,10 @@ it('the phone menu transfers the same way', function () {
     expect($conversation->fresh()->assigned_user_id)->toBeNull();
 });
 
-it('leaves simulations and legacy out of every column', function () {
+it('leaves simulations out of every column', function () {
     Conversation::factory()->simulation()->for($this->atendimento)->for(Contact::factory()->state(['name' => 'Lead Simulado']))->assignedTo($this->carlos)->create();
-    Conversation::factory()->legacy()->for($this->atendimento)->for(Contact::factory()->state(['name' => 'Lead Legado']))->assignedTo($this->bia)->create();
 
-    $component = ($this->team)()->assertDontSee('Lead Simulado')->assertDontSee('Lead Legado');
+    $component = ($this->team)()->assertDontSee('Lead Simulado');
 
     expect($component->instance()->teamColumns->pluck('key')->all())->toBe(['unassigned']);
 });

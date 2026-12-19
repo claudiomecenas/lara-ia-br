@@ -35,7 +35,7 @@ it('renders active stages in order and hides inactive ones', function () {
 
 it('renders open conversation cards inside their stage and hides closed ones', function () {
     loginAsAttendant();
-    $user = User::factory()->create(['name' => 'Felipe Transfer']);
+    $user = User::factory()->create(['name' => 'Felipe Tavares']);
     $stage = Stage::factory()->create(['name' => 'SDR']);
     Conversation::factory()->for($stage)->assignedTo($user)->create([
         'last_message_preview' => 'Preciso de algumas informações',
@@ -47,7 +47,7 @@ it('renders open conversation cards inside their stage and hides closed ones', f
     Livewire::test(Atendimento::class)
         ->assertSee('Rafaela Ferreira')
         ->assertSee('Preciso de algumas informações')
-        ->assertSee('Felipe Transfer')
+        ->assertSee('Felipe Tavares')
         ->assertSee('Sem atendente')
         ->assertSee('Sem mensagens')
         ->assertDontSee('Fechada Silva');

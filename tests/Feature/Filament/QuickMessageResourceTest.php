@@ -349,7 +349,7 @@ it('keeps the images untouched when only the title changes', function () {
 it('shows Só imagem in the table for an image-only message', function () {
     Storage::fake('s3');
     loginAsAttendant();
-    $message = QuickMessage::factory()->withImages()->create(['title' => 'Mapa do aeroporto', 'body' => null]);
+    $message = QuickMessage::factory()->withImages()->create(['title' => 'Mapa da loja', 'body' => null]);
 
     Livewire::test(ListQuickMessages::class)
         ->assertCanSeeTableRecords([$message])

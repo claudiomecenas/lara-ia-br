@@ -3,19 +3,15 @@
 use App\Actions\Contacts\ContactActionNotAllowed;
 use App\Actions\Contacts\RemoveContactPhone;
 use App\Events\ConversationChanged;
-use App\Jobs\PushContactPhoneToLaraTransfer;
 use App\Models\Contact;
 use App\Models\ContactPhone;
 use App\Models\Conversation;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\Queue;
 
-beforeEach(fn () => Queue::fake());
-
-it('removes the number and sends nothing to LaraTransfer', function () {
+it('removes the number and keeps the others', function () {
     $actor = loginAsManager();
-    $contact = clientContact();
+    $contact = Contact::factory()->create();
     $phone = ContactPhone::factory()->create(['contact_id' => $contact->id]);
     $kept = ContactPhone::factory()->create(['contact_id' => $contact->id]);
     Conversation::factory()->create(['contact_id' => $contact->id]);
@@ -24,20 +20,8 @@ it('removes the number and sends nothing to LaraTransfer', function () {
     app(RemoveContactPhone::class)->handle($phone, $actor);
 
     expect(ContactPhone::find($phone->id))->toBeNull()
-        ->and(ContactPhone::find($kept->id))->not->toBeNull()
-        ->and($contact->refresh()->laratransfer_phone_pending_at)->toBeNull();
-    Queue::assertNotPushed(PushContactPhoneToLaraTransfer::class);
+        ->and(ContactPhone::find($kept->id))->not->toBeNull();
     Event::assertDispatched(ConversationChanged::class);
-});
-
-it('refuses while a LaraTransfer correction is pending', function () {
-    $actor = loginAsManager();
-    $contact = clientContact(['laratransfer_phone_pending_at' => now()]);
-    $phone = ContactPhone::factory()->create(['contact_id' => $contact->id]);
-
-    expect(fn () => app(RemoveContactPhone::class)->handle($phone, $actor))
-        ->toThrow(ContactActionNotAllowed::class, 'Há uma correção pendente no LaraTransfer. Resolva antes de remover o número.');
-    expect(ContactPhone::find($phone->id))->not->toBeNull();
 });
 
 it('refuses simulation and trashed contacts', function () {

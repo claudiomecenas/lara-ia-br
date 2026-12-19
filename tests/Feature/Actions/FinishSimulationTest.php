@@ -33,8 +33,8 @@ it('finishes a simulation as abandoned and closes the conversation', function ()
     $simulation = ($this->simulation)();
     $conversation = $simulation->conversation;
     $conversation->forceFill(['unread_count' => 2])->save();
-    $conversation->messages()->create(['type' => MessageType::Ai, 'kind' => 'text', 'user_id' => null, 'sender_name' => 'Bela', 'body' => 'Oi!', 'wamid' => null, 'media_path' => null, 'media_mime' => null, 'meta' => null]);
-    $conversation->messages()->create(['type' => MessageType::Ai, 'kind' => 'text', 'user_id' => null, 'sender_name' => 'Bela', 'body' => 'Para onde?', 'wamid' => null, 'media_path' => null, 'media_mime' => null, 'meta' => null]);
+    $conversation->messages()->create(['type' => MessageType::Ai, 'kind' => 'text', 'user_id' => null, 'sender_name' => 'Zeta', 'body' => 'Oi!', 'wamid' => null, 'media_path' => null, 'media_mime' => null, 'meta' => null]);
+    $conversation->messages()->create(['type' => MessageType::Ai, 'kind' => 'text', 'user_id' => null, 'sender_name' => 'Zeta', 'body' => 'Para onde?', 'wamid' => null, 'media_path' => null, 'media_mime' => null, 'meta' => null]);
     $ana = User::factory()->create(['name' => 'Ana']);
 
     $result = $this->action->handle($simulation, SimulationOutcome::Abandoned, by: $ana);
@@ -81,7 +81,7 @@ it('finishes with handoff when the ai hands off a simulation', function () {
     $simulation = ($this->simulation)();
     Stage::factory()->create(['handled_by_ai' => false, 'position' => 2]);
 
-    app(HandOffFromAi::class)->handle($simulation->conversation, 'Lead: Ana (novo)', 'Bela');
+    app(HandOffFromAi::class)->handle($simulation->conversation, 'Lead: Ana (novo)', 'Zeta');
 
     expect($simulation->refresh()->outcome)->toBe(SimulationOutcome::Handoff)
         ->and($simulation->closing_reason)->toBeNull()
@@ -93,7 +93,7 @@ it('finishes with closed and the reason when the ai closes a simulation', functi
     Event::fake([ConversationClosedByAi::class]);
     $simulation = ($this->simulation)();
 
-    app(CloseConversationByAi::class)->handle($simulation->conversation, 'price', 'Lead: Ana (novo)', 'Bela');
+    app(CloseConversationByAi::class)->handle($simulation->conversation, 'price', 'Lead: Ana (novo)', 'Zeta');
 
     $conversation = Conversation::withSimulations()->findOrFail($simulation->conversation_id);
     expect($simulation->refresh()->outcome)->toBe(SimulationOutcome::Closed)
@@ -128,8 +128,8 @@ it('keeps alerting the team for real conversations', function () {
     $handed = Conversation::factory()->for($this->sdr)->create();
     $closed = Conversation::factory()->for($this->sdr)->create();
 
-    app(HandOffFromAi::class)->handle($handed, 'Lead: Ana (novo)', 'Bela');
-    app(CloseConversationByAi::class)->handle($closed, 'price', 'Lead: Bia (novo)', 'Bela');
+    app(HandOffFromAi::class)->handle($handed, 'Lead: Ana (novo)', 'Zeta');
+    app(CloseConversationByAi::class)->handle($closed, 'price', 'Lead: Bia (novo)', 'Zeta');
 
     Event::assertDispatched(ConversationHandedOff::class, fn ($e) => $e->conversationId === $handed->id);
     Event::assertDispatched(ConversationClosedByAi::class, fn ($e) => $e->conversationId === $closed->id);

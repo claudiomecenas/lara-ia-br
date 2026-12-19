@@ -55,27 +55,11 @@ class ConversationFactory extends Factory
     }
 
     /**
-     * A conversation of the Bela simulator, hidden by the global scope.
+     * A conversation of the AI simulator, hidden by the global scope.
      */
     public function simulation(): static
     {
         return $this->state(fn (array $attributes): array => ['is_simulation' => true]);
-    }
-
-    /**
-     * A ticket imported from the JetSales: an archive, hidden by the global scope.
-     */
-    public function legacy(): static
-    {
-        return $this->state(fn (array $attributes): array => [
-            'is_legacy' => true,
-            'closed_at' => now(),
-            'closing_reason_id' => null,
-            'closed_by_user_id' => null,
-            'summary' => null,
-            'jetsales_ticket_id' => fake()->unique()->numberBetween(1_000_000, 9_999_999),
-            'jetsales_status' => 'closed',
-        ]);
     }
 
     /**
@@ -100,7 +84,7 @@ class ConversationFactory extends Factory
     }
 
     /**
-     * bela:watch-replies found the lead waiting too long for the Bela.
+     * ai:watch-replies found the lead waiting too long for the AI.
      */
     public function aiReplyFailed(?CarbonImmutable $at = null): static
     {

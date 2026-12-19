@@ -15,14 +15,13 @@ use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\User;
 use App\Support\ContactEmails;
-use App\Support\ContactPhones;
 use App\Support\PhoneNormalizer;
 use App\Support\Realtime;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * Two contacts become one: the LaraTransfer client stays (or else the oldest) and takes the
+ * Two contacts become one: the one with the smaller id stays and takes the
  * history, the numbers and the email addresses of the other, which is deleted for good with a
  * snapshot in `contact_merges`. The primary phone is one of the two primaries; the other one is
  * kept as `$otherKind`. Returns the contact that stayed.
@@ -48,11 +47,8 @@ class MergeContacts
             [$first, $second] = $this->lock($a->id, $b->id, $actor);
             $primary = $this->refuse($first, $second, $primary);
 
-            [$kept, $absorbed] = $first->laratransfer_client_id !== null || $second->laratransfer_client_id === null
-                ? [$first, $second]
-                : [$second, $first];
-
-            return $this->merge($kept, $absorbed, $primary, $otherKind, $actor);
+            // `lock` returns the pair by id: the smaller one always stays.
+            return $this->merge($first, $second, $primary, $otherKind, $actor);
         });
 
         [$kept, $movedIds] = $result;
@@ -85,10 +81,6 @@ class MergeContacts
 
     private function refuse(Contact $first, Contact $second, ?string $primary): string
     {
-        if ($first->laratransfer_client_id !== null && $second->laratransfer_client_id !== null) {
-            throw new ContactActionNotAllowed('Os dois contatos são clientes no LaraTransfer. Una os cadastros lá primeiro.');
-        }
-
         $withOpen = Conversation::query()->open()->whereIn('contact_id', [$first->id, $second->id])->distinct()->count('contact_id');
 
         if ($withOpen > 1) {
@@ -115,7 +107,7 @@ class MergeContacts
         $openOnOther = Conversation::query()->open()->where('contact_id', $other->id)->exists();
         $recentOnOther = $this->wroteInTheLastDay($other);
 
-        // Legacy and simulation scopes included: nothing of the absorbed contact goes in the cascade.
+        // Simulations included: nothing of the absorbed contact goes in the cascade.
         $movedIds = array_values(Conversation::query()->withoutGlobalScopes()->where('contact_id', $absorbed->id)
             ->orderBy('id')->pluck('id')->map(fn (mixed $id): int => (int) $id)->all());
         Conversation::query()->withoutGlobalScopes()->whereKey($movedIds)->update(['contact_id' => $kept->id]);
@@ -129,22 +121,15 @@ class MergeContacts
         $cutoffs = array_filter([$kept->inbound_cutoff_at, $absorbed->inbound_cutoff_at, $recentOnOther ? now()->toImmutable() : null]);
         $cutoff = $cutoffs === [] ? null : max($cutoffs);
 
-        // contacts.phone and jetsales_id are unique: the absorbed contact leaves before its values move.
+        // contacts.phone is unique: the absorbed contact leaves before its values move.
         $absorbed->forceDelete();
 
         $kept->phone = $primary; // the mutator recalculates the UF, unless uf_is_manual
-        $kept->forceFill([
-            'wa_id' => $waId,
-            'inbound_cutoff_at' => $cutoff,
-            'laratransfer_phone_conflict_contact_id' => null,
-        ])->save();
+        $kept->forceFill(['wa_id' => $waId, 'inbound_cutoff_at' => $cutoff])->save();
 
         if ($kept->email === null) {
             ContactEmails::promote($kept);
         }
-
-        Contact::withTrashed()->where('laratransfer_phone_conflict_contact_id', $kept->id)
-            ->update(['laratransfer_phone_conflict_contact_id' => null]);
 
         $this->reviewPairAlerts($kept, $shared, $actor);
 
@@ -157,7 +142,6 @@ class MergeContacts
 
         $this->recordOnOpenConversation($kept, $actor, $primary, $otherPhone, $openOnOther);
 
-        ContactPhones::queuePush($kept);
         $this->notifyScreens($kept);
 
         return [$kept, $movedIds];
@@ -173,8 +157,6 @@ class MergeContacts
             'name' => $absorbed->name,
             'phone' => $absorbed->phone,
             'source' => $absorbed->source->value,
-            'jetsales_id' => $absorbed->jetsales_id,
-            'laratransfer_client_id' => $absorbed->laratransfer_client_id,
             'emails' => ContactEmail::query()->where('contact_id', $absorbed->id)->orderBy('id')->get()
                 ->map(fn (ContactEmail $email): array => [
                     'email' => $email->email,
@@ -234,11 +216,6 @@ class MergeContacts
         $kept->city ??= $absorbed->city;
         $kept->person_type ??= $absorbed->person_type;
         $kept->birthday ??= $absorbed->birthday;
-        $kept->jetsales_id ??= $absorbed->jetsales_id;
-
-        if ($kept->jetsales_data !== null || $absorbed->jetsales_data !== null) {
-            $kept->jetsales_data = [...$kept->jetsales_data ?? [], ...$absorbed->jetsales_data ?? []];
-        }
 
         if ($absorbed->marketing_consent === MarketingConsent::Refused && $kept->marketing_consent !== MarketingConsent::Refused) {
             $kept->marketing_consent = MarketingConsent::Refused;

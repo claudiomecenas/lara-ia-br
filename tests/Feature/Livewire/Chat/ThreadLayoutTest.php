@@ -49,7 +49,7 @@ it('keeps long unbroken text inside the bubble', function () {
 it('draws the three note looks in light tones', function () {
     Message::factory()->for($this->conversation)->note()->create(['sender_name' => 'Aliah', 'meta' => ['note' => Message::NOTE_TEAM]]);
     Message::factory()->for($this->conversation)->note()->create(['sender_name' => 'Aliah', 'meta' => ['note' => Message::NOTE_TRANSFER]]);
-    Message::factory()->for($this->conversation)->note()->create(['sender_name' => 'Bela']);
+    Message::factory()->for($this->conversation)->note()->create(['sender_name' => 'Zeta']);
 
     $area = ($this->messagesArea)();
 
@@ -102,7 +102,7 @@ it('shows the AI failure as a short badge with the long text on hover', function
 
     Livewire::test(ConversationThread::class, ['conversationId' => $conversation->id])
         ->assertSee('Sem resposta desde 10h20')
-        ->assertSeeHtml('title="A '.config('services.n8n.ai_name').' não respondeu desde 10h20"');
+        ->assertSeeHtml('title="A IA não respondeu desde 10h20"');
 
     CarbonImmutable::setTestNow();
 });

@@ -34,10 +34,10 @@ it('lets only who may teach the AI reach the register', function (UserRole $role
 ]);
 
 it('sits in the Cadastros menu after Mensagens rápidas, named after the AI', function () {
-    config(['services.n8n.ai_name' => 'Bela']);
+    config(['services.n8n.ai_name' => 'Zeta']);
 
-    expect(AiKnowledgeResource::getNavigationLabel())->toBe('Conhecimento da Bela')
-        ->and(AiKnowledgeResource::getPluralModelLabel())->toBe('Conhecimento da Bela')
+    expect(AiKnowledgeResource::getNavigationLabel())->toBe('Conhecimento da IA')
+        ->and(AiKnowledgeResource::getPluralModelLabel())->toBe('Conhecimento da IA')
         ->and(AiKnowledgeResource::getNavigationGroup())->toBe('Cadastros')
         ->and(AiKnowledgeResource::getNavigationSort())->toBe(39)
         ->and(AiKnowledgeResource::getTitleCaseModelLabel())->toBe('conhecimento')
@@ -45,24 +45,24 @@ it('sits in the Cadastros menu after Mensagens rápidas, named after the AI', fu
 });
 
 it('shows the menu item only to who may teach the AI', function (UserRole $role, bool $shown) {
-    config(['services.n8n.ai_name' => 'Bela']);
+    config(['services.n8n.ai_name' => 'Zeta']);
     loginAs($role);
 
     $page = get(route('filament.admin.pages.dashboard'))->assertOk()->assertSee('Mensagens rápidas');
 
-    $shown ? $page->assertSee('Conhecimento da Bela') : $page->assertDontSee('Conhecimento da Bela');
+    $shown ? $page->assertSee('Conhecimento da IA') : $page->assertDontSee('Conhecimento da IA');
 })->with([
     [UserRole::Attendant, false],
     [UserRole::Manager, true],
 ]);
 
 it('creates knowledge under test and records who wrote it', function () {
-    config(['services.n8n.ai_name' => 'Bela']);
+    config(['services.n8n.ai_name' => 'Zeta']);
     $user = loginAsManager();
 
     Livewire::test(CreateAiKnowledge::class)
-        ->assertSee('Em teste, só o Simulador usa este texto. Ativo, vale para todos os atendimentos da Bela a partir da próxima mensagem.')
-        ->assertSee('O que a Bela deve saber')
+        ->assertSee('Em teste, só o Simulador usa este texto. Ativo, vale para todos os atendimentos da IA a partir da próxima mensagem.')
+        ->assertSee('O que a IA deve saber')
         ->fillForm([
             'title' => '  Primavera Sound ',
             'keywords' => ' primavera, PS ',

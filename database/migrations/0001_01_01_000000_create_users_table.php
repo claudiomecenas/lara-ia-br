@@ -19,6 +19,18 @@ return new class extends Migration
             $table->string('password');
             $table->rememberToken();
             $table->timestamps();
+            // Alert preferences, chosen by each user on the profile page.
+            $table->string('notify_scope')->default('mine');
+            $table->boolean('sound_enabled')->default(true);
+            $table->boolean('browser_notifications_enabled')->default(true);
+            // Card order chosen per board stage: {"<stage id>": "recent" | "manual"}; absent = waiting for reply.
+            $table->json('stage_sorts')->nullable();
+            // Board preferences: {"view": "team", "team_sort": "recent"}; absent key = default.
+            $table->json('board_settings')->nullable();
+            // The person's column in the team board; null until someone reorders the columns.
+            $table->unsignedInteger('board_position')->nullable();
+            // The last emojis the person used in the chat, newest first.
+            $table->json('recent_emojis')->nullable();
         });
 
         Schema::create('password_reset_tokens', function (Blueprint $table) {

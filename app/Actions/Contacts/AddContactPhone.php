@@ -11,8 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * Registers another or an old number of the contact, without a merge; a LaraTransfer client gets
- * the observation line there.
+ * Registers another or an old number of the contact, without a merge.
  */
 class AddContactPhone
 {
@@ -36,7 +35,6 @@ class AddContactPhone
                 'created_by_user_id' => $actor->id,
             ]);
 
-            ContactPhones::queuePush($locked);
             $this->notifyScreens($locked);
 
             return $row;

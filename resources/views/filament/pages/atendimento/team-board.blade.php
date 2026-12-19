@@ -2,7 +2,7 @@
     /** @var \Illuminate\Support\Collection<int, array{key: string, name: string, kind: string, conversations: \Illuminate\Database\Eloquent\Collection<int, \App\Models\Conversation>}> $columns */
 @endphp
 {{-- The board by team: one column per person, one for "Sem responsável" and the AI's. Dropping a card on a
-     person's column transfers it, on "Sem responsável" returns it; the AI's column neither gives nor takes. Every
+     person's column hands it over to that person, on "Sem responsável" returns it; the AI's column neither gives nor takes. Every
      column is dragged by its name into one order for everybody. Below lg it is one column per screen with the strip on top and no dragging:
      cards are transferred through their menu. --}}
 <nav x-ref="strip" aria-label="Time" class="flex shrink-0 gap-2 overflow-x-auto border-b border-gray-200 bg-white px-3 py-2 [scrollbar-width:none] lg:hidden dark:border-white/10 dark:bg-gray-900">

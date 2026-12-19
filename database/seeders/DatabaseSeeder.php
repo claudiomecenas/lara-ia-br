@@ -5,8 +5,9 @@ namespace Database\Seeders;
 use Illuminate\Database\Seeder;
 
 /**
- * Stages, closing reasons, permissions, roles and the team's users come from the migrations
- * (App\Support\InitialContent). Seeding only adds sample data, and only in the local environment.
+ * Stages, closing reasons, permissions and system roles come from the migrations
+ * (App\Support\InitialContent), which create no user. Seeding adds the example users and the
+ * sample data, and only in the local environment: anywhere else it does nothing.
  */
 class DatabaseSeeder extends Seeder
 {

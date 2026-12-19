@@ -1,5 +1,7 @@
 <?php
 
+use Illuminate\Support\Str;
+
 return [
 
     /*
@@ -56,8 +58,9 @@ return [
             'url' => env('AWS_URL'),
             'endpoint' => env('AWS_ENDPOINT'),
             'use_path_style_endpoint' => env('AWS_USE_PATH_STYLE_ENDPOINT', false),
-            // Regra do dono: tudo do Lara Atende fica na pasta lara-atende/ do bucket.
-            'root' => 'lara-atende',
+            // Regra do dono: tudo do sistema fica numa pasta só do bucket, com o nome do produto (app.name).
+            // Um nome só de símbolos daria uma raiz vazia (a raiz do bucket): aí vale `app`.
+            'root' => Str::slug((string) config('app.name')) ?: 'app',
             'throw' => false,
             'report' => false,
         ],

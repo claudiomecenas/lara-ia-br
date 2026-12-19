@@ -17,8 +17,8 @@ use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 /**
- * Starts a simulation with the Bela: as a new lead, or as a client chosen by name (LaraTransfer
- * and Lara Atende contacts) or by a typed phone.
+ * Starts a simulation with the AI: as a new lead, or as a client chosen by name among the
+ * contacts or by a typed phone.
  */
 class StartSimulationForm extends Component
 {
@@ -27,8 +27,6 @@ class StartSimulationForm extends Component
     public ?string $phone = null;
 
     public ?string $manualPhone = null;
-
-    public bool $lookupUnavailable = false;
 
     /**
      * Names of the last search results, by phone, so the simulation keeps the client's name.
@@ -45,13 +43,9 @@ class StartSimulationForm extends Component
      */
     public function search(string $query): array
     {
-        $search = app(ContactSearch::class);
-        $results = $search->search($query);
-        $this->lookupUnavailable = $search->unavailable();
-
         $options = [];
 
-        foreach ($results as $result) {
+        foreach (app(ContactSearch::class)->search($query) as $result) {
             $options[$result['phone']] = $result['label'];
             $this->names[$result['phone']] = $result['name'];
         }

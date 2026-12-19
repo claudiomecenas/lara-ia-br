@@ -3,7 +3,6 @@
 namespace Database\Factories;
 
 use App\Enums\ContactSource;
-use App\Enums\LaraTransferClientType;
 use App\Enums\MarketingConsent;
 use App\Models\Contact;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -36,7 +35,7 @@ class ContactFactory extends Factory
     }
 
     /**
-     * A synthetic contact of the Bela simulator, with a phone from the reserved range.
+     * A synthetic contact of the AI simulator, with a phone from the reserved range.
      */
     public function simulation(): static
     {
@@ -44,25 +43,6 @@ class ContactFactory extends Factory
             'phone' => sprintf('+55119%08d', ++self::$simulationPhoneSequence),
             'is_simulation' => true,
             'source' => ContactSource::Simulation,
-        ]);
-    }
-
-    public function jetsales(): static
-    {
-        return $this->state(fn (array $attributes): array => [
-            'source' => ContactSource::JetSales,
-            'jetsales_id' => fake()->unique()->numberBetween(1000, 9999999),
-        ]);
-    }
-
-    public function laraTransferClient(int $transfers = 1, LaraTransferClientType $type = LaraTransferClientType::PF): static
-    {
-        return $this->state(fn (array $attributes): array => [
-            'source' => ContactSource::LaraTransfer,
-            'laratransfer_client_id' => fake()->unique()->numberBetween(1000, 9999999),
-            'laratransfer_transfers' => $transfers,
-            'laratransfer_client_type' => $type,
-            'laratransfer_synced_at' => now(),
         ]);
     }
 

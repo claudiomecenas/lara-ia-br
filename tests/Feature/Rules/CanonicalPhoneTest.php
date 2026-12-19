@@ -12,6 +12,6 @@ it('refuses a phone of the simulator range, except for the simulator contact tha
         ['phone' => [new CanonicalPhone($ignore)]],
     )->errors()->all();
 
-    expect($errors(null))->toBe(['Este telefone é reservado ao simulador da Bela.'])
+    expect($errors(null))->toBe(['Este telefone é reservado ao simulador da IA.'])
         ->and($errors($simulated->id))->toBe([]);
 });

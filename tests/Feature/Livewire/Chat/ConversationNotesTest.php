@@ -42,11 +42,11 @@ it('sending in note mode records a note and nothing leaves by WhatsApp', functio
 
 it('sending out of note mode is a message to the client', function () {
     ($this->thread)()
-        ->set('body', 'Seu motorista já está a caminho')
+        ->set('body', 'Seu pedido já saiu para entrega')
         ->call('send')
         ->assertSet('body', '');
 
-    expect($this->conversation->messages()->where('type', MessageType::Outbound)->value('body'))->toBe('Seu motorista já está a caminho')
+    expect($this->conversation->messages()->where('type', MessageType::Outbound)->value('body'))->toBe('Seu pedido já saiu para entrega')
         ->and($this->conversation->messages()->where('type', MessageType::Note)->count())->toBe(0);
     Queue::assertPushed(DeliverWhatsappMessage::class);
 });
@@ -73,7 +73,7 @@ it('a conversation with the AI shows the notes-only field', function () {
 
     ($this->thread)($ai)
         ->assertSeeHtml('data-note-mode="on"')
-        ->assertSee('Orientação para a '.config('services.n8n.ai_name'))
+        ->assertSee('Orientação para a IA')
         ->assertSee('— só a equipe vê')
         ->assertSeeHtml('data-note-tab="note"')
         ->assertDontSeeHtml('data-note-tab="reply"')
@@ -142,20 +142,20 @@ it('keeps the text a note when someone takes over the conversation while a note 
 });
 
 it('refuses once a reply that the window closing carried into the notes-only field', function () {
-    $component = ($this->thread)()->set('body', 'Seu motorista chega às 10h');
+    $component = ($this->thread)()->set('body', 'Sua entrega chega às 10h');
 
     $this->travel(25)->hours();
 
     $component->call('refreshThread')
         ->assertNotified('Sua resposta não foi enviada ao cliente')
         ->assertSeeHtml('data-note-mode="on"')
-        ->assertSet('body', 'Seu motorista chega às 10h');
+        ->assertSet('body', 'Sua entrega chega às 10h');
 
     expect($this->conversation->messages()->count())->toBe(0);
 
     $component->call('send')
         ->assertNotified('Este texto foi escrito como resposta ao cliente. Envie de novo para gravar como nota interna.')
-        ->assertSet('body', 'Seu motorista chega às 10h');
+        ->assertSet('body', 'Sua entrega chega às 10h');
 
     expect($this->conversation->messages()->count())->toBe(0);
 
@@ -167,7 +167,7 @@ it('refuses once a reply that the window closing carried into the notes-only fie
 });
 
 it('refuses once a reply carried into the notes-only field when the conversation goes back to the AI', function () {
-    $component = ($this->thread)()->set('body', 'Seu motorista chega às 10h');
+    $component = ($this->thread)()->set('body', 'Sua entrega chega às 10h');
 
     $this->conversation->update(['stage_id' => Stage::factory()->handledByAi()->create()->id, 'assigned_user_id' => null]);
 
@@ -190,7 +190,7 @@ it('refuses once a reply carried into the notes-only field when the conversation
 });
 
 it('gives a carried reply back as a reply when the full field returns', function () {
-    $component = ($this->thread)()->set('body', 'Seu motorista chega às 10h');
+    $component = ($this->thread)()->set('body', 'Sua entrega chega às 10h');
 
     $this->travel(25)->hours();
     $component->call('refreshThread')->assertSet('replyCarriedOver', true);
@@ -201,12 +201,12 @@ it('gives a carried reply back as a reply when the full field returns', function
     $component->call('refreshThread')
         ->assertSet('noteMode', false)
         ->assertSet('replyCarriedOver', false)
-        ->assertSet('body', 'Seu motorista chega às 10h')
+        ->assertSet('body', 'Sua entrega chega às 10h')
         ->assertSeeHtml('data-note-mode="off"')
         ->call('send')
         ->assertSet('body', '');
 
-    expect($this->conversation->messages()->where('type', MessageType::Outbound)->value('body'))->toBe('Seu motorista chega às 10h')
+    expect($this->conversation->messages()->where('type', MessageType::Outbound)->value('body'))->toBe('Sua entrega chega às 10h')
         ->and($this->conversation->messages()->where('type', MessageType::Note)->count())->toBe(0);
     Queue::assertPushed(DeliverWhatsappMessage::class);
 });
@@ -239,12 +239,8 @@ it('marks the active tab for screen readers', function () {
         ->and($html)->toMatch('/data-note-tab="reply"[^>]*aria-selected="true"|aria-selected="true"[^>]*data-note-tab="reply"/');
 });
 
-it('closed and legacy conversations have no note field', function () {
+it('closed conversations have no note field', function () {
     ($this->thread)(Conversation::factory()->closed()->create())
-        ->assertDontSeeHtml('data-note-mode')
-        ->assertDontSeeHtml('data-note-tab');
-
-    Livewire::test(ConversationThread::class, ['conversationId' => Conversation::factory()->legacy()->create()->id])
         ->assertDontSeeHtml('data-note-mode')
         ->assertDontSeeHtml('data-note-tab');
 });

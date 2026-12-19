@@ -34,14 +34,14 @@
                     type="button"
                     wire:click="toggleClosedFilter"
                     data-closed-filter-count="{{ $closedByAiPending }}"
-                    aria-pressed="{{ $closedFilter === 'bela' ? 'true' : 'false' }}"
+                    aria-pressed="{{ $closedFilter === \App\Livewire\Chat\ConversationList::CLOSED_BY_AI ? 'true' : 'false' }}"
                     @class([
                         'inline-flex min-h-11 items-center gap-2 rounded-full px-3 py-1 text-xs font-medium ring-1 transition lg:min-h-0',
-                        'bg-warning-50 text-warning-700 ring-warning-400 dark:bg-warning-950/40 dark:text-warning-300 dark:ring-warning-500' => $closedFilter === 'bela',
-                        'bg-white text-gray-600 ring-gray-950/10 hover:bg-gray-50 dark:bg-white/5 dark:text-gray-300 dark:ring-white/20' => $closedFilter !== 'bela',
+                        'bg-warning-50 text-warning-700 ring-warning-400 dark:bg-warning-950/40 dark:text-warning-300 dark:ring-warning-500' => $closedFilter === \App\Livewire\Chat\ConversationList::CLOSED_BY_AI,
+                        'bg-white text-gray-600 ring-gray-950/10 hover:bg-gray-50 dark:bg-white/5 dark:text-gray-300 dark:ring-white/20' => $closedFilter !== \App\Livewire\Chat\ConversationList::CLOSED_BY_AI,
                     ])
                 >
-                    Fechadas pela {{ config('services.n8n.ai_name') }}
+                    Fechadas pela IA
                     <x-filament::badge size="xs" :color="$closedByAiPending > 0 ? 'warning' : 'gray'">{{ $closedByAiPending }}</x-filament::badge>
                 </button>
             </div>

@@ -30,7 +30,7 @@ class EditProfile extends BaseEditProfile
                         $this->getCurrentPasswordFormComponent(),
                     ]),
                 Section::make('Avisos')
-                    ->description('Como o painel avisa quando um lead escreve ou a Bela transfere uma conversa.')
+                    ->description('Como o painel avisa quando um lead escreve ou a IA transfere uma conversa.')
                     ->schema([
                         Radio::make('notify_scope')
                             ->label('Avisar sobre')

@@ -3,18 +3,15 @@
 use App\Actions\Contacts\ChangeContactPhone;
 use App\Actions\Contacts\ContactActionNotAllowed;
 use App\Enums\ContactPhoneKind;
-use App\Enums\LaraTransferPhoneIssue;
 use App\Enums\MessageType;
 use App\Events\ConversationChanged;
-use App\Jobs\PushContactPhoneToLaraTransfer;
 use App\Models\Contact;
 use App\Models\ContactPhone;
 use App\Models\Conversation;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\Queue;
-
-beforeEach(fn () => Queue::fake());
+use Illuminate\Support\Facades\Gate;
+use Tests\Support\DenyContactUpdatePolicy;
 
 it('changes the primary phone and keeps the old one as a previous number', function () {
     $actor = loginAsManager();
@@ -98,28 +95,6 @@ it('moves the old primary to this contact when another contact had it registered
         ->and($row->kind)->toBe(ContactPhoneKind::Previous);
 });
 
-it('opens the LaraTransfer correction for a client and sends it', function () {
-    $actor = loginAsManager();
-    $contact = clientContact(['phone' => '+5511988880000', 'laratransfer_phone_issue' => LaraTransferPhoneIssue::PhoneTaken]);
-
-    app(ChangeContactPhone::class)->handle($contact, '+5567991110000', ContactPhoneKind::Previous, $actor);
-
-    $contact->refresh();
-    expect($contact->laratransfer_phone_pending_at)->not->toBeNull()
-        ->and($contact->laratransfer_phone_issue)->toBeNull();
-    Queue::assertPushed(PushContactPhoneToLaraTransfer::class, fn ($job) => $job->contactId === $contact->id);
-});
-
-it('sends nothing to LaraTransfer for a contact that is not a client', function () {
-    $actor = loginAsManager();
-    $contact = Contact::factory()->create(['phone' => '+5511988880000']);
-
-    app(ChangeContactPhone::class)->handle($contact, '+5567991110000', ContactPhoneKind::Previous, $actor);
-
-    expect($contact->refresh()->laratransfer_phone_pending_at)->toBeNull();
-    Queue::assertNotPushed(PushContactPhoneToLaraTransfer::class);
-});
-
 it('refuses an invalid phone', function () {
     $actor = loginAsManager();
     $contact = Contact::factory()->create();
@@ -187,8 +162,18 @@ it('refuses simulation and trashed contacts', function () {
         ->toThrow(ContactActionNotAllowed::class, 'Contato na lixeira: restaure antes de editar.');
 });
 
-it('needs the merge permission', function () {
+it('is open to whoever can edit the contact', function () {
     $actor = loginAsAttendant();
+    $contact = Contact::factory()->create(['phone' => '+5511988880000']);
+
+    app(ChangeContactPhone::class)->handle($contact, '+5567991110000', ContactPhoneKind::Previous, $actor);
+
+    expect($contact->refresh()->phone)->toBe('+5567991110000');
+});
+
+it('refuses whoever cannot edit the contact', function () {
+    $actor = loginAsAttendant();
+    Gate::policy(Contact::class, DenyContactUpdatePolicy::class);
     $contact = Contact::factory()->create(['phone' => '+5511988880000']);
 
     expect(fn () => app(ChangeContactPhone::class)->handle($contact, '+5567991110000', ContactPhoneKind::Previous, $actor))

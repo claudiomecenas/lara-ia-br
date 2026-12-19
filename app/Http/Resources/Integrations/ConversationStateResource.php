@@ -49,9 +49,7 @@ class ConversationStateResource extends JsonResource
             return $data;
         }
 
-        // The AI knows a JetSales legacy contact is returning, but never reads the legacy text.
         $previous = self::previousQuery($this->conversation)
-            ->where('is_legacy', false)
             ->with('closingReason')
             ->limit(self::PREVIOUS_LIMIT + 1)
             ->get();
@@ -61,15 +59,14 @@ class ConversationStateResource extends JsonResource
             'history' => self::history($this->conversation, true),
             'previous' => self::previous($previous->take(self::PREVIOUS_LIMIT)->values()),
             'has_more_previous' => $previous->count() > self::PREVIOUS_LIMIT,
-            'contact_context' => $this->conversation->contact_context,
             'ai_messages' => Arr::except(AiMessageBudget::for($this->conversation), ['limit_reached']),
-            'bela' => [
+            'ai' => [
                 'name' => (string) config('services.n8n.ai_name'),
-                'google_reviews_url' => config('services.bela.google_reviews_url'),
-                'business_hours' => config('services.bela.business_hours'),
+                'google_reviews_url' => config('services.ai.google_reviews_url'),
+                'business_hours' => config('services.ai.business_hours'),
             ],
             'knowledge' => self::knowledge($this->conversation),
-            'now' => CarbonImmutable::now((string) config('services.bela.timezone'))->toIso8601String(),
+            'now' => CarbonImmutable::now((string) config('services.ai.timezone'))->toIso8601String(),
         ];
     }
 
@@ -104,8 +101,7 @@ class ConversationStateResource extends JsonResource
             'closing_reason' => $conversation->closingReason?->name,
             // Null on a closed conversation whose stage was deleted.
             'stage' => $conversation->stage?->name,
-            // A conversation brought from the JetSales is of someone the team already attended.
-            'returning' => $conversation->jetsales_ticket_id !== null || self::previousQuery($conversation)->exists(),
+            'returning' => self::previousQuery($conversation)->exists(),
             'is_simulation' => $conversation->is_simulation,
             'whatsapp' => self::whatsapp($conversation),
             'contact' => [
@@ -150,11 +146,8 @@ class ConversationStateResource extends JsonResource
     {
         $limit = max(1, (int) config('services.n8n.history_max_messages'));
 
-        // Messages imported from the JetSales stay out, also in a conversation brought to the board
-        // at the cutover: the AI never reads the legacy text (old prices, old arrangements).
         $messages = $conversation->messages()
             ->where('type', '!=', MessageType::Event)
-            ->whereNull('jetsales_id')
             ->with('replyTo')
             ->latest('id')
             ->limit($limit)

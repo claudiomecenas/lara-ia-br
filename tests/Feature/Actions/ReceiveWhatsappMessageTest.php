@@ -39,7 +39,7 @@ beforeEach(function () {
  */
 function inbound(array $overrides = [], ?string $profileName = 'Mariana', string $from = '5511999990000'): InboundWhatsappMessage
 {
-    $message = ['from' => $from, 'id' => 'wamid.'.fake()->unique()->uuid(), 'type' => 'text', 'text' => ['body' => 'Oi, Bela!'], ...$overrides];
+    $message = ['from' => $from, 'id' => 'wamid.'.fake()->unique()->uuid(), 'type' => 'text', 'text' => ['body' => 'Oi, Zeta!'], ...$overrides];
     $contacts = $profileName === null ? [] : [['wa_id' => $from, 'profile' => ['name' => $profileName]]];
 
     return InboundWhatsappMessage::fromMeta($message, $contacts);
@@ -54,7 +54,7 @@ it('creates the contact and a conversation in the ai stage for a first message',
         ->and($result->conversation?->contact->phone)->toBe('+5511999990000')
         ->and($result->conversation?->contact->source)->toBe(ContactSource::Whatsapp)
         ->and($result->conversation?->contact->uf)->toBe('SP')
-        ->and($result->message?->body)->toBe('Oi, Bela!')
+        ->and($result->message?->body)->toBe('Oi, Zeta!')
         ->and($result->message?->wamid)->toStartWith('wamid.')
         ->and(Conversation::previousOf($result->conversation)->exists())->toBeFalse()
         ->and($result->conversation?->messages()->count())->toBe(2); // evento "Conversa aberta" + mensagem
@@ -471,7 +471,7 @@ it('writes a phone alert note when a new contact writes from a number registered
     expect($note->body)->toBe(sprintf(PHONE_ALERT_TEXT, 'número antigo', 'Bruno Teste', '+55 (67) 99111-0000'))
         ->and($note->meta)->toBe(['note' => 'phone_alert'])
         ->and($note->user_id)->toBeNull()
-        ->and($note->sender_name)->toBe('Lara Atende')
+        ->and($note->sender_name)->toBe(config('app.name'))
         ->and($note->isPhoneAlertNote())->toBeTrue()
         ->and($note->isAlertNote())->toBeTrue()
         ->and($note->noteLook())->toBe('phone_alert')

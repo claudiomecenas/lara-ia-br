@@ -81,3 +81,15 @@ it('detects a placeholder name', function () {
         ->and($raw->hasPlaceholderName())->toBeTrue()
         ->and($named->hasPlaceholderName())->toBeFalse();
 });
+
+it('sends to the id Meta gave when the contact has one', function () {
+    $contact = Contact::factory()->create(['phone' => '+5511988880000', 'wa_id' => '551188880000']);
+
+    expect($contact->whatsappRecipient())->toBe('551188880000');
+});
+
+it('sends to the digits of the phone when Meta never gave an id', function () {
+    $contact = Contact::factory()->create(['phone' => '+5567991110000', 'wa_id' => null]);
+
+    expect($contact->whatsappRecipient())->toBe('5567991110000');
+});

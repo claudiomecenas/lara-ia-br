@@ -27,14 +27,14 @@ it('closes ai conversations silent for longer than the limit, without review', f
     $conversation = silentConversation($stage, 25);
     Message::factory()->for($conversation)->ai()->create(['created_at' => now()->subHours(25)]);
 
-    $this->artisan('bela:close-silent')->expectsOutput('Fechadas: 1')->assertSuccessful();
+    $this->artisan('ai:close-silent')->expectsOutput('Fechadas: 1')->assertSuccessful();
 
     $conversation->refresh();
     expect($conversation->isOpen())->toBeFalse()
         ->and($conversation->closingReason->name)->toBe('Sem resposta')
         ->and($conversation->closed_by_ai)->toBeTrue()
         ->and($conversation->ai_closure_reviewed_at)->not->toBeNull()
-        ->and($conversation->summary)->toContain('após 1 mensagem da Bela')
+        ->and($conversation->summary)->toContain('após 1 mensagem da IA')
         ->and($conversation->summary)->toContain('Qual a data da viagem?');
 });
 
@@ -52,7 +52,7 @@ it('keeps conversations where the lead spoke last, recent ones and human ones', 
     $humanStage = silentConversation($human, 48);
     Message::factory()->for($humanStage)->ai()->create(['created_at' => now()->subHours(48)]);
 
-    $this->artisan('bela:close-silent')->expectsOutput('Fechadas: 0')->assertSuccessful();
+    $this->artisan('ai:close-silent')->expectsOutput('Fechadas: 0')->assertSuccessful();
 
     expect($leadSpoke->refresh()->isOpen())->toBeTrue()
         ->and($recent->refresh()->isOpen())->toBeTrue()
@@ -64,8 +64,8 @@ it('is idempotent', function () {
     $conversation = silentConversation($stage, 25);
     Message::factory()->for($conversation)->ai()->create(['created_at' => now()->subHours(25)]);
 
-    $this->artisan('bela:close-silent')->expectsOutput('Fechadas: 1');
-    $this->artisan('bela:close-silent')->expectsOutput('Fechadas: 0');
+    $this->artisan('ai:close-silent')->expectsOutput('Fechadas: 1');
+    $this->artisan('ai:close-silent')->expectsOutput('Fechadas: 0');
 });
 
 it('fails loudly and closes nothing when the no-reply reason is inactive', function () {
@@ -74,7 +74,7 @@ it('fails loudly and closes nothing when the no-reply reason is inactive', funct
     $conversation = silentConversation($stage, 25);
     Message::factory()->for($conversation)->ai()->create(['created_at' => now()->subHours(25)]);
 
-    $this->artisan('bela:close-silent')
+    $this->artisan('ai:close-silent')
         ->expectsOutputToContain('Motivo "Sem resposta" indisponível')
         ->assertExitCode(1);
 
@@ -89,7 +89,7 @@ it('leaves simulated conversations alone', function () {
     ]);
     Message::factory()->for($simulated)->ai()->create(['created_at' => now()->subHours(25)]);
 
-    $this->artisan('bela:close-silent')->expectsOutput('Fechadas: 0')->assertSuccessful();
+    $this->artisan('ai:close-silent')->expectsOutput('Fechadas: 0')->assertSuccessful();
 
     expect(Conversation::withSimulations()->findOrFail($simulated->id)->isOpen())->toBeTrue();
 });

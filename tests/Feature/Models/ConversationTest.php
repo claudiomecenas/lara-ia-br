@@ -161,10 +161,10 @@ it('stores who closed it, why and the summary', function () {
     $conversation = Conversation::factory()->closed()->create([
         'closing_reason_id' => $reason->id,
         'closed_by_user_id' => $user->id,
-        'summary' => 'Fechou o transfer.',
+        'summary' => 'Fechou o pedido.',
     ]);
 
     expect($conversation->closingReason->name)->toBe('Contratou')
         ->and($conversation->closedBy?->id)->toBe($user->id)
-        ->and($conversation->summary)->toBe('Fechou o transfer.');
+        ->and($conversation->summary)->toBe('Fechou o pedido.');
 });

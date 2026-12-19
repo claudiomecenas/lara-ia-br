@@ -2,6 +2,9 @@
 
 use App\Enums\MessageKind;
 use App\Enums\MessageType;
+use App\Enums\UserRole;
+use App\Filament\Pages\Atendimento;
+use App\Filament\Pages\Chat;
 use App\Models\AiKnowledge;
 use App\Models\Contact;
 use App\Models\Conversation;
@@ -10,19 +13,54 @@ use App\Models\QuickMessage;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\DemoSeeder;
+use Illuminate\Support\Facades\Hash;
 
-it('uses the initial users instead of creating its own', function () {
+it('creates the example administrator and the example attendants with the system roles', function () {
     $this->seed(DemoSeeder::class);
 
-    $roles = fn (string $email): array => User::query()->where('email', $email)->firstOrFail()
-        ->getRoleNames()->sort()->values()->all();
+    $admin = User::query()->where('email', 'admin@example.com')->firstOrFail();
+    $attendants = User::role(UserRole::Attendant->value)->get();
 
-    expect(User::query()->count())->toBe(5)
-        ->and($roles('aliah@seutransfer.com.br'))->toBe(['atendente'])
-        ->and($roles('ingrid@seutransfer.com.br'))->toBe(['atendente'])
-        ->and($roles('felipe@seutransfer.com.br'))->toBe(['gerente'])
-        ->and($roles('mecenas@seutransfer.com.br'))->toBe(['administrador'])
-        ->and($roles('claudio@penseon.com.br'))->toBe(['super_admin']);
+    expect(User::query()->count())->toBe(4)
+        ->and($admin->getRoleNames()->all())->toBe([UserRole::SuperAdmin->value])
+        ->and(Hash::check('password', $admin->password))->toBeTrue()
+        ->and(User::role(UserRole::SuperAdmin->value)->count())->toBe(1)
+        ->and($attendants->count())->toBeGreaterThanOrEqual(2)->toBeLessThanOrEqual(3)
+        ->and($attendants->every(fn (User $user): bool => $user->getRoleNames()->all() === [UserRole::Attendant->value]))->toBeTrue()
+        ->and(User::query()->get()->every(fn (User $user): bool => str_ends_with($user->email, '@example.com')))->toBeTrue()
+        ->and(User::query()->get()->every(fn (User $user): bool => Hash::check('password', $user->password)))->toBeTrue();
+});
+
+it('spreads the conversations that have an owner across at least two attendants', function () {
+    $this->seed(DemoSeeder::class);
+
+    $attendantIds = User::role(UserRole::Attendant->value)->pluck('id')->all();
+    $owners = Conversation::query()->whereNotNull('assigned_user_id')->distinct()->pluck('assigned_user_id')->all();
+    $openOwners = Conversation::query()->open()->whereNotNull('assigned_user_id')->distinct()->pluck('assigned_user_id')->all();
+
+    expect(count($owners))->toBeGreaterThanOrEqual(2)
+        ->and(count($openOwners))->toBeGreaterThanOrEqual(2)
+        ->and(array_diff($owners, $attendantIds))->toBe([]);
+});
+
+it('lets the example administrator open the panel, the board, the chat and the marketing audience', function () {
+    $this->seed(DemoSeeder::class);
+
+    $this->actingAs(User::query()->where('email', 'admin@example.com')->firstOrFail());
+
+    $this->followingRedirects()->get('/admin')->assertOk();
+    $this->get(Atendimento::getUrl())->assertOk();
+    $this->get(Chat::getUrl())->assertOk();
+    $this->get('/admin/marketing/publico')->assertOk();
+});
+
+it('writes the name of the AI from the configuration, never a fixed one', function () {
+    config(['services.n8n.ai_name' => 'Assistente Zeta']);
+
+    $this->seed(DemoSeeder::class);
+
+    expect(Message::query()->where('type', MessageType::Ai)->where('body', 'like', '%Aqui é Assistente Zeta,%')->exists())->toBeTrue()
+        ->and(Message::query()->where('type', MessageType::Ai)->where('sender_name', '!=', 'Assistente Zeta')->exists())->toBeFalse();
 });
 
 it('spreads open conversations across the stages, with closed history behind some of them', function () {
@@ -63,14 +101,14 @@ it('chains three closed conversations before the open one of the returning conta
 it('builds a long history with ai, notes, events and agent messages', function () {
     $this->seed(DemoSeeder::class);
 
-    $f1 = Contact::query()->where('phone', '+5511990000001')->firstOrFail()->conversations()->whereNull('closed_at')->firstOrFail();
+    $long = Contact::query()->where('phone', '+5511990000001')->firstOrFail()->conversations()->whereNull('closed_at')->firstOrFail();
 
-    expect($f1->messages()->count())->toBeGreaterThan(50)
-        ->and($f1->messages()->where('type', MessageType::Ai)->exists())->toBeTrue()
-        ->and($f1->messages()->where('type', MessageType::Note)->exists())->toBeTrue()
-        ->and($f1->messages()->where('type', MessageType::Event)->exists())->toBeTrue()
-        ->and($f1->messages()->where('type', MessageType::Outbound)->exists())->toBeTrue()
-        ->and($f1->messages()->min('created_at'))->not->toBe($f1->messages()->max('created_at'));
+    expect($long->messages()->count())->toBeGreaterThan(50)
+        ->and($long->messages()->where('type', MessageType::Ai)->exists())->toBeTrue()
+        ->and($long->messages()->where('type', MessageType::Note)->exists())->toBeTrue()
+        ->and($long->messages()->where('type', MessageType::Event)->exists())->toBeTrue()
+        ->and($long->messages()->where('type', MessageType::Outbound)->exists())->toBeTrue()
+        ->and($long->messages()->min('created_at'))->not->toBe($long->messages()->max('created_at'));
 });
 
 it('is idempotent', function () {
@@ -78,7 +116,9 @@ it('is idempotent', function () {
     $this->seed(DemoSeeder::class);
 
     expect(Conversation::query()->count())->toBe(44)
-        ->and(User::query()->where('email', 'like', '%@seutransfer.com.br')->count())->toBe(4);
+        ->and(User::query()->count())->toBe(4)
+        ->and(User::query()->where('email', 'admin@example.com')->count())->toBe(1)
+        ->and(User::query()->where('email', 'admin@example.com')->firstOrFail()->getRoleNames()->all())->toBe([UserRole::SuperAdmin->value]);
 });
 
 it('does not run from the database seeder outside the local environment', function () {
@@ -92,7 +132,8 @@ it('runs from the database seeder in the local environment', function () {
 
     $this->seed(DatabaseSeeder::class);
 
-    expect(Conversation::query()->count())->toBe(44);
+    expect(Conversation::query()->count())->toBe(44)
+        ->and(User::query()->where('email', 'admin@example.com')->exists())->toBeTrue();
 });
 
 it('keeps demo messages in chronological order within the last weeks', function () {
@@ -129,7 +170,7 @@ it('seeds three example quick messages once', function () {
     $this->seed(DemoSeeder::class);
 
     expect(QuickMessage::query()->orderBy('title')->pluck('title')->all())
-        ->toBe(['Boas-vindas', 'Formas de pagamento', 'Pedido de dados da viagem'])
+        ->toBe(['Boas-vindas', 'Formas de pagamento', 'Pedido de medidas do ambiente'])
         ->and(QuickMessage::query()->where('is_active', true)->count())->toBe(3);
 });
 
@@ -137,7 +178,7 @@ it('seeds two examples of what the team teaches the AI, once and in force', func
     $this->seed(DemoSeeder::class);
     $this->seed(DemoSeeder::class);
 
-    expect(AiKnowledge::query()->orderBy('title')->pluck('title')->all())->toBe(['Primavera Sound', 'Temporada de cruzeiros'])
+    expect(AiKnowledge::query()->orderBy('title')->pluck('title')->all())->toBe(['Campanha de cozinhas', 'Feira de decoração'])
         ->and(AiKnowledge::inForce()->count())->toBe(2)
-        ->and(AiKnowledge::query()->where('title', 'Temporada de cruzeiros')->firstOrFail()->content)->toContain('Porto de Santos');
+        ->and(AiKnowledge::query()->where('title', 'Feira de decoração')->firstOrFail()->content)->toContain('pavilhão de exposições');
 });

@@ -11,7 +11,7 @@ use Filament\Widgets\StatsOverviewWidget\Stat;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * How the Bela is doing in the simulations the table currently shows.
+ * How the AI is doing in the simulations the table currently shows.
  */
 class SimulationStats extends StatsOverviewWidget
 {
@@ -33,7 +33,7 @@ class SimulationStats extends StatsOverviewWidget
         return [
             Stat::make('Simulações', (string) $this->query()->count()),
             Stat::make('Comportou-se bem', $evaluated === 0 ? '—' : round($ok / $evaluated * 100).'%'),
-            Stat::make('Mensagens da Bela por simulação', $average === null ? '—' : number_format((float) $average, 1, ',', '.')),
+            Stat::make('Mensagens da IA por simulação', $average === null ? '—' : number_format((float) $average, 1, ',', '.')),
         ];
     }
 

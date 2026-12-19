@@ -8,10 +8,15 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 
 beforeEach(function () {
-    config(['services.n8n.secret' => 'segredo-n8n', 'services.ai_fallback.alert_every_minutes' => 60]);
+    config([
+        'services.n8n.secret' => 'segredo-n8n',
+        'services.n8n.ai_name' => 'Zeta',
+        'services.ai_fallback.alert_every_minutes' => 60,
+        'app.name' => 'Painel Exemplo',
+    ]);
     Mail::fake();
     $this->payload = [
-        'feature' => 'bela',
+        'feature' => 'ai',
         'provider' => 'anthropic',
         'reason' => 'HTTP 529 overloaded',
         'status' => 529,
@@ -31,16 +36,16 @@ beforeEach(function () {
 it('logs the incident and queues the e-mail to administrators only', function () {
     $admin = ($this->userWith)(UserRole::Administrator);
     $attendant = ($this->userWith)(UserRole::Attendant);
-    Log::shouldReceive('error')->once()->with('IA: reserva acionada', Mockery::type('array'));
+    Log::shouldReceive('error')->once()->with('IA de Fallback acionada', Mockery::type('array'));
 
-    ($this->post)($this->payload)->assertStatus(202)->assertJsonPath('message', 'Incidente registrado');
+    ($this->post)($this->payload)->assertStatus(202)->assertExactJson(['message' => 'Incidente registrado']);
 
     Mail::assertQueued(AiFallbackAlertMail::class, fn ($mail) => $mail->hasTo($admin->email) && ! $mail->hasTo($attendant->email)
-        && $mail->envelope()->subject === '[Lara Atende] IA em reserva: bela');
+        && $mail->envelope()->subject === '[Painel Exemplo] IA de Fallback acionada: ai');
 });
 
-it('logs a different message when the reserve also failed', function () {
-    Log::shouldReceive('error')->once()->with('IA: reserva também falhou', Mockery::type('array'));
+it('logs a different message when the fallback AI also failed', function () {
+    Log::shouldReceive('error')->once()->with('IA de Fallback também falhou', Mockery::type('array'));
 
     ($this->post)([...$this->payload, 'fallback_failed' => true, 'fallback_reason' => 'timeout'])->assertStatus(202);
 });
@@ -71,9 +76,38 @@ it('only logs when no user has enough level', function () {
     Mail::assertNothingQueued();
 });
 
+it('names the fallback AI, the system and the AI from the configuration in the e-mail', function (bool $failed) {
+    ($this->userWith)(UserRole::Administrator);
+
+    ($this->post)([...$this->payload, 'fallback_failed' => $failed, 'fallback_reason' => $failed ? 'timeout' : null])->assertStatus(202);
+
+    Mail::assertQueued(AiFallbackAlertMail::class, function (AiFallbackAlertMail $mail) use ($failed) {
+        $subject = $mail->envelope()->subject;
+        $html = $mail->render();
+
+        return str_contains($subject, 'IA de Fallback')
+            && str_contains($html, 'IA de Fallback')
+            && ! str_contains(mb_strtolower($subject.$html), 'reserva')
+            && str_contains($html, 'Painel Exemplo')
+            && str_contains($html, 'Zeta')
+            && str_contains($html, 'então a IA pode estar sem atender') === $failed
+            && str_contains($html, 'Motivo da falha da IA de Fallback:') === $failed;
+    });
+})->with(['fallback answered' => false, 'fallback failed too' => true]);
+
+it('takes a feature of up to 60 characters', function () {
+    ($this->post)([...$this->payload, 'feature' => str_repeat('a', 60)])->assertStatus(202);
+    ($this->post)([...$this->payload, 'feature' => str_repeat('a', 61)])
+        ->assertStatus(422)
+        ->assertJsonPath('errors.feature.0', 'O recurso pode ter no máximo 60 caracteres.');
+});
+
 it('validates the payload', function () {
     ($this->post)([...$this->payload, 'feature' => ''])->assertStatus(422)->assertJsonValidationErrors('feature');
     ($this->post)([...$this->payload, 'paused' => 'talvez'])->assertStatus(422)->assertJsonValidationErrors('paused');
+    ($this->post)(collect($this->payload)->except('fallback_failed')->all())
+        ->assertStatus(422)
+        ->assertJsonPath('errors.fallback_failed.0', 'Informe se a IA de Fallback também falhou.');
 });
 
 it('requires the integration secret', function () {

@@ -46,7 +46,7 @@ class ConversationList extends Component implements HasActions, HasSchemas
 
     public const int CLOSED_LIMIT = 50;
 
-    public const string CLOSED_BY_AI = 'bela';
+    public const string CLOSED_BY_AI = 'ia';
 
     #[Reactive]
     public ?int $selectedConversationId = null;
@@ -308,7 +308,7 @@ class ConversationList extends Component implements HasActions, HasSchemas
 
         $query
             ->whereIn('id', $latestPerContact)
-            ->withCount(['contactConversations as closed_conversations_count' => fn (Builder $closedQuery) => $closedQuery->whereNotNull('closed_at')->where('is_legacy', false)])
+            ->withCount(['contactConversations as closed_conversations_count' => fn (Builder $closedQuery) => $closedQuery->whereNotNull('closed_at')])
             ->limit(self::CLOSED_LIMIT);
     }
 

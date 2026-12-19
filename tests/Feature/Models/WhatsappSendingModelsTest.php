@@ -132,8 +132,6 @@ it('fills the last inbound date of the open conversations that already existed',
     $silent = Conversation::factory()->create();
     $closed = Conversation::factory()->closed()->create();
     Message::factory()->for($closed)->create();
-    $legacy = Conversation::factory()->legacy()->create();
-    Message::factory()->for($legacy)->create();
     $simulated = Conversation::factory()->simulation()->for(Contact::factory()->simulation())->create();
     Message::factory()->for($simulated)->create();
 
@@ -141,23 +139,22 @@ it('fills the last inbound date of the open conversations that already existed',
         ->and($open->fresh()->last_inbound_at?->toDateTimeString())->toBe('2026-11-10 12:30:00')
         ->and($silent->fresh()->last_inbound_at)->toBeNull()
         ->and($closed->fresh()->last_inbound_at)->toBeNull()
-        ->and(Conversation::legacyOnly()->findOrFail($legacy->id)->last_inbound_at)->toBeNull()
         ->and(Conversation::withSimulations()->findOrFail($simulated->id)->last_inbound_at)->toBeNull()
         ->and(WhatsappBackfill::lastInboundAt())->toBe(0);
 });
 
 it('renders a template with the first names of the contact and of who sends it', function () {
     $template = WhatsappTemplate::factory()->withContactName()->create([
-        'body' => 'Olá {{1}}, tudo bem? Sou {{2}} da Seu Transfer. Consegue falar comigo?',
+        'body' => 'Olá {{1}}, tudo bem? Sou {{2}} da Loja Exemplo. Consegue falar comigo?',
         'uses_attendant_name' => true,
     ]);
     $contact = Contact::factory()->create(['name' => 'Maria Exemplo']);
-    $attendant = User::factory()->create(['name' => 'Claudio CEO da Seu Transfer']);
+    $attendant = User::factory()->create(['name' => 'Carlos Diretor da Loja Exemplo']);
 
-    expect($template->renderFor($contact, $attendant))->toBe('Olá Maria, tudo bem? Sou Claudio da Seu Transfer. Consegue falar comigo?')
-        ->and($template->bodyParametersFor($contact, $attendant))->toBe(['Maria', 'Claudio'])
-        ->and($template->renderFor($contact))->toBe('Olá Maria, tudo bem? Sou Seu Transfer da Seu Transfer. Consegue falar comigo?')
-        ->and($template->bodyParametersFor($contact))->toBe(['Maria', 'Seu Transfer']);
+    expect($template->renderFor($contact, $attendant))->toBe('Olá Maria, tudo bem? Sou Carlos da Loja Exemplo. Consegue falar comigo?')
+        ->and($template->bodyParametersFor($contact, $attendant))->toBe(['Maria', 'Carlos'])
+        ->and($template->renderFor($contact))->toBe('Olá Maria, tudo bem? Sou Atendimento da Loja Exemplo. Consegue falar comigo?')
+        ->and($template->bodyParametersFor($contact))->toBe(['Maria', 'Atendimento']);
 });
 
 describe('the window of each number', function () {
@@ -215,16 +212,14 @@ it('gives the last message of the contact by every number at once', function () 
     expect($byNumber)->toBe([$main->id => '2026-11-13 10:00:00', $campaigns->id => '2026-11-13 11:00:00']);
 });
 
-it('ignores the JetSales number that is not the primary phone', function () {
-    $contact = Contact::factory()->create(['phone' => '+5567991110000', 'wa_id' => null,
-        'jetsales_data' => [['number' => '5511988880000']]]);
+it('sends to the digits of the primary phone when the contact has no id at Meta', function () {
+    $contact = Contact::factory()->create(['phone' => '+5567991110000', 'wa_id' => null]);
 
     expect($contact->whatsappRecipient())->toBe('5567991110000');
 });
 
-it('keeps using the JetSales number when it is the primary phone', function () {
-    $contact = Contact::factory()->create(['phone' => '+5511988880000', 'wa_id' => null,
-        'jetsales_data' => [['number' => '551188880000']]]);
+it('keeps sending to the id Meta gave even when it differs from the primary phone', function () {
+    $contact = Contact::factory()->create(['phone' => '+5511988880000', 'wa_id' => '551188880000']);
 
     expect($contact->whatsappRecipient())->toBe('551188880000');
 });

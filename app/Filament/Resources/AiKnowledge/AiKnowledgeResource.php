@@ -16,7 +16,7 @@ use Filament\Tables\Table;
 use UnitEnum;
 
 /**
- * What the team teaches the AI ("Conhecimento da Bela"): facts about campaigns, events and seasons
+ * What the team teaches the AI ("Conhecimento da IA"): facts about campaigns, events and seasons
  * that reach the AI with every conversation. Only who holds the permission to teach the AI sees it.
  */
 class AiKnowledgeResource extends Resource
@@ -37,15 +37,9 @@ class AiKnowledgeResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'title';
 
-    /** The name the AI answers by ("Bela"), from the configuration like everywhere else in the panel. */
-    public static function aiName(): string
-    {
-        return (string) config('services.n8n.ai_name');
-    }
-
     public static function getNavigationLabel(): string
     {
-        return 'Conhecimento da '.self::aiName();
+        return 'Conhecimento da IA';
     }
 
     public static function getPluralModelLabel(): string

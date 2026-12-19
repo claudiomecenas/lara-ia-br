@@ -18,7 +18,7 @@ beforeEach(function () {
     $this->whatsapp = fn (FakeWhatsappCloudApi $fake) => app()->instance(WhatsappCloudApi::class, $fake);
     $this->speech = fn (FakeSpeechToText $fake) => app()->instance(SpeechToText::class, $fake);
     ($this->whatsapp)(FakeWhatsappCloudApi::returning('OGGbytes', 'audio/ogg; codecs=opus'));
-    ($this->speech)(FakeSpeechToText::returning('Quero um transfer para Guarulhos amanhã às 6h.'));
+    ($this->speech)(FakeSpeechToText::returning('Quero um orçamento para amanhã às 6h.'));
 });
 
 it('downloads an audio, stores it, transcribes it and refreshes the preview', function () {
@@ -30,10 +30,10 @@ it('downloads an audio, stores it, transcribes it and refreshes the preview', fu
     expect($message->media_path)->toStartWith("whatsapp/{$this->conversation->id}/")
         ->and($message->media_path)->toEndWith('.ogg')
         ->and($message->media_mime)->toBe('audio/ogg')
-        ->and($message->body)->toBe('Quero um transfer para Guarulhos amanhã às 6h.')
+        ->and($message->body)->toBe('Quero um orçamento para amanhã às 6h.')
         ->and($message->transcriptionStatus())->toBe(Message::TRANSCRIPTION_DONE)
         ->and($message->mediaId())->toBe('media-1')
-        ->and($this->conversation->refresh()->last_message_preview)->toBe('Quero um transfer para Guarulhos amanhã às 6h.');
+        ->and($this->conversation->refresh()->last_message_preview)->toBe('Quero um orçamento para amanhã às 6h.');
     Storage::disk('s3')->assertExists((string) $message->media_path);
     expect(Storage::disk('s3')->get((string) $message->media_path))->toBe('OGGbytes');
 });

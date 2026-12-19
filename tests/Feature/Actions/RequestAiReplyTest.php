@@ -15,7 +15,7 @@ use Tests\Support\FakeN8nClient;
 beforeEach(function () {
     Queue::fake();
     CarbonImmutable::setTestNow('2026-11-23 12:00:00');
-    config(['services.n8n.ai_name' => 'Bela']);
+    config(['services.n8n.ai_name' => 'Zeta']);
     $this->n8n = new FakeN8nClient;
     app()->instance(N8nClient::class, $this->n8n);
     $this->user = User::factory()->create(['name' => 'Ana Atendente']);
@@ -36,7 +36,7 @@ it('calls the n8n with the last message of the lead, clears the mark and records
         ->and($conversation->ai_reply_requested_at?->toDateTimeString())->toBe('2026-11-23 12:00:00')
         ->and($conversation->ai_reply_failed_at)->toBeNull()
         ->and($conversation->messages()->where('type', MessageType::Event)->latest('id')->value('body'))
-        ->toBe('Ana Atendente pediu que a Bela respondesse');
+        ->toBe('Ana Atendente pediu que a IA respondesse');
 });
 
 it('refuses what does not apply', function (string $case, string $message) {
@@ -53,21 +53,21 @@ it('refuses what does not apply', function (string $case, string $message) {
     expect($this->n8n->calls())->toBe([]);
 })->with([
     ['closed', 'A conversa já está fechada'],
-    ['with the team', 'A conversa não está com a Bela'],
+    ['with the team', 'A conversa não está com a IA'],
     ['not waiting', 'O lead não espera resposta'],
     ['window closed', 'A janela de 24 horas do WhatsApp está fechada'],
-    ['asked a minute ago', 'A Bela já foi chamada; aguarde um pouco'],
+    ['asked a minute ago', 'A IA já foi chamada; aguarde um pouco'],
 ]);
 
 it('keeps the mark and says so when the n8n is unavailable', function () {
     $this->n8n->failing();
 
     expect(fn () => app(RequestAiReply::class)->handle($this->conversation, $this->user))
-        ->toThrow(ConversationActionNotAllowed::class, 'Não foi possível chamar a Bela agora');
+        ->toThrow(ConversationActionNotAllowed::class, 'Não foi possível chamar a IA agora');
 
     $conversation = $this->conversation->fresh();
     expect($conversation->hasAiReplyFailure())->toBeTrue()
         ->and($conversation->ai_reply_requested_at?->toDateTimeString())->toBe('2026-11-23 12:00:00')
         ->and($conversation->messages()->where('type', MessageType::Event)->latest('id')->value('body'))
-        ->toStartWith('Não foi possível chamar a Bela: ');
+        ->toStartWith('Não foi possível chamar a IA: ');
 });

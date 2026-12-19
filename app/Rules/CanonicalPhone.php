@@ -15,11 +15,7 @@ use Illuminate\Contracts\Validation\ValidationRule;
  */
 class CanonicalPhone implements ValidationRule
 {
-    /**
-     * @param  bool  $unique  false checks only the format: the phone of a LaraTransfer client changes
-     *                        through ChangeContactPhone, whose refusals say what to do (merge the contacts)
-     */
-    public function __construct(private ?int $ignoreContactId = null, private bool $unique = true) {}
+    public function __construct(private ?int $ignoreContactId = null) {}
 
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
@@ -28,10 +24,6 @@ class CanonicalPhone implements ValidationRule
         if ($canonical === null) {
             $fail('Informe um telefone válido, com DDD (ex.: 11 99999-0000 ou +55 11 99999-0000).');
 
-            return;
-        }
-
-        if (! $this->unique) {
             return;
         }
 
@@ -58,7 +50,7 @@ class CanonicalPhone implements ValidationRule
         $simulated = Contact::query()->where('is_simulation', true)->where('phone', $canonical)->value('id');
 
         if ($simulated !== null && $simulated !== $this->ignoreContactId) {
-            $fail('Este telefone é reservado ao simulador da Bela.');
+            $fail('Este telefone é reservado ao simulador da IA.');
         }
     }
 }

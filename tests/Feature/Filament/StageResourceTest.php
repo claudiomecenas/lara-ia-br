@@ -70,7 +70,7 @@ it('deletes a stage whose conversations are all closed, and they stay without a 
 
     $stage = Stage::factory()->create();
     $closed = Conversation::factory()->for($stage)->closed()->create();
-    $legacy = Conversation::factory()->legacy()->for($stage)->create();
+    $other = Conversation::factory()->for($stage)->closed()->create();
     $elsewhere = Conversation::factory()->closed()->create();
 
     Livewire::test(EditStage::class, ['record' => $stage->getRouteKey()])
@@ -79,7 +79,7 @@ it('deletes a stage whose conversations are all closed, and they stay without a 
     expect(Stage::query()->whereKey($stage->id)->exists())->toBeFalse()
         ->and($closed->fresh()->stage_id)->toBeNull()
         ->and($closed->fresh()->isOpen())->toBeFalse()
-        ->and(Conversation::withLegacy()->findOrFail($legacy->id)->stage_id)->toBeNull()
+        ->and($other->fresh()->stage_id)->toBeNull()
         ->and($elsewhere->fresh()->stage_id)->not->toBeNull();
 });
 
@@ -115,8 +115,7 @@ it('tells before deleting how many closed conversations will stay without a stag
     loginAsManager();
 
     $stage = Stage::factory()->create(['name' => 'ANTIGA']);
-    Conversation::factory()->for($stage)->closed()->count(2)->create();
-    Conversation::factory()->legacy()->for($stage)->create();
+    Conversation::factory()->for($stage)->closed()->count(3)->create();
 
     Livewire::test(EditStage::class, ['record' => $stage->getRouteKey()])
         ->mountAction('delete')

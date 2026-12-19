@@ -127,7 +127,7 @@ it('accepts a pending conversation once', function () {
         ->and($conversation->messages()->where('type', MessageType::Event)->pluck('body')->all())->toBe(['Aliah aceitou o atendimento']);
 });
 
-it("transfers a colleague's conversation once", function () {
+it("hands a colleague's conversation over once", function () {
     $aliah = User::factory()->create(['name' => 'Aliah']);
     $ingrid = User::factory()->create(['name' => 'Ingrid']);
     fakeWhatsapp();
