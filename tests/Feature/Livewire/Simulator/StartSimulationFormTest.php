@@ -5,17 +5,13 @@ use App\Livewire\Simulator\StartSimulationForm;
 use App\Models\Contact;
 use App\Models\Simulation;
 use App\Models\Stage;
-use App\Services\LaraTransfer\LaraTransferClient;
 use App\Services\N8n\N8nClient;
 use App\Services\N8n\UnconfiguredN8nClient;
 use Livewire\Livewire;
-use Tests\Support\FakeLaraTransferClient;
 use Tests\Support\FakeN8nClient;
 
 beforeEach(function () {
     $this->me = loginAsAttendant();
-    $this->lara = new FakeLaraTransferClient;
-    app()->instance(LaraTransferClient::class, $this->lara);
     app()->instance(N8nClient::class, new FakeN8nClient);
     $this->stage = Stage::factory()->create(['handled_by_ai' => true]);
 });
@@ -63,22 +59,19 @@ it('starts a client simulation with a typed phone', function () {
         ->and($simulation->phone)->toBe('+5511988887777');
 });
 
-it('offers search results from both sources', function () {
-    $this->lara->withSearchResults([['name' => 'Mariana Exemplo', 'phone' => '+5511999990000']]);
+it('offers the contacts found as search results', function () {
+    Contact::factory()->create(['name' => 'Mariana Exemplo', 'phone' => '+5511999990000']);
     Contact::factory()->create(['name' => 'Marcos Teste', 'phone' => '+5511977776666']);
 
     Livewire::test(StartSimulationForm::class)
         ->call('search', 'mar')
-        ->assertReturned(fn (array $options): bool => array_keys($options) === ['+5511999990000', '+5511977776666']
+        ->assertReturned(fn (array $options): bool => array_keys($options) === ['+5511977776666', '+5511999990000']
             && str_contains($options['+5511999990000'], 'Mariana Exemplo')
-            && str_contains($options['+5511999990000'], 'Cliente')
-            && str_contains($options['+5511977776666'], 'Marcos Teste')
-            && str_contains($options['+5511977776666'], 'Contato'))
-        ->assertSet('lookupUnavailable', false);
+            && str_contains($options['+5511977776666'], 'Marcos Teste'));
 });
 
 it('starts a client simulation with the chosen contact and its name', function () {
-    $this->lara->withSearchResults([['name' => 'Mariana Exemplo', 'phone' => '+5511999990000']]);
+    Contact::factory()->create(['name' => 'Mariana Exemplo', 'phone' => '+5511999990000']);
 
     Livewire::test(StartSimulationForm::class)
         ->set('isClient', true)
@@ -93,14 +86,11 @@ it('starts a client simulation with the chosen contact and its name', function (
         ->and($simulation->client_name)->toBe('Mariana Exemplo');
 });
 
-it('warns when the LaraTransfer search fails', function () {
-    app()->instance(LaraTransferClient::class, (new FakeLaraTransferClient)->failing());
-
+it('shows no notice about an outside lookup', function () {
     Livewire::test(StartSimulationForm::class)
         ->set('isClient', true)
         ->call('search', 'mar')
-        ->assertSet('lookupUnavailable', true)
-        ->assertSee('O LaraTransfer não respondeu; só os contatos do Lara Atende aparecem');
+        ->assertDontSee('LaraTransfer');
 });
 
 it('disables the form without the n8n webhook', function () {

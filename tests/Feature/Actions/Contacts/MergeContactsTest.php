@@ -10,7 +10,6 @@ use App\Enums\ContactPhoneKind;
 use App\Enums\MarketingConsent;
 use App\Enums\MessageType;
 use App\Events\ConversationChanged;
-use App\Jobs\PushContactPhoneToLaraTransfer;
 use App\Models\Contact;
 use App\Models\ContactEmail;
 use App\Models\ContactMerge;
@@ -72,12 +71,10 @@ it('une no caso do cliente que trocou de número', function () {
         ->and(EmailAlertCounter::count())->toBe(0)
         ->and(ContactMerge::where('contact_id', $old->id)->value('primary_phone'))->toBe('+5567991110000')
         ->and($open->refresh()->last_inbound_at)->not->toBeNull()
-        ->and($kept->inbound_cutoff_at)->toBeNull()
-        ->and($kept->laratransfer_phone_pending_at)->not->toBeNull();
-    Queue::assertPushed(PushContactPhoneToLaraTransfer::class, fn ($job) => $job->contactId === $old->id);
+        ->and($kept->inbound_cutoff_at)->toBeNull();
 });
 
-it('keeps the oldest contact when neither is a client and sends nothing to LaraTransfer', function () {
+it('keeps the oldest contact when neither is a client', function () {
     $older = Contact::factory()->create(['phone' => '+5511988880000']);
     $newer = Contact::factory()->create(['phone' => '+5567991110000']);
 
@@ -85,9 +82,7 @@ it('keeps the oldest contact when neither is a client and sends nothing to LaraT
 
     expect($kept->id)->toBe($older->id)
         ->and($kept->phone)->toBe('+5567991110000')
-        ->and($kept->laratransfer_phone_pending_at)->toBeNull()
         ->and(Contact::withTrashed()->find($newer->id))->toBeNull();
-    Queue::assertNotPushed(PushContactPhoneToLaraTransfer::class);
 });
 
 it('closes the window of the open conversation of the number that did not stay primary', function () {

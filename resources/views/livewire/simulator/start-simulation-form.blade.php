@@ -66,10 +66,6 @@
                     </p>
                 </div>
 
-                @if ($lookupUnavailable)
-                    <p class="text-xs text-warning-700 dark:text-warning-400">O LaraTransfer não respondeu; só os contatos do Lara Atende aparecem</p>
-                @endif
-
                 @error('phone')
                     <p class="text-xs text-danger-600 dark:text-danger-400">{{ $message }}</p>
                 @enderror

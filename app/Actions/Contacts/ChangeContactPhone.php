@@ -10,8 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * Swaps the primary phone for a number no other contact has; the old one stays as `$oldKind` and,
- * for a LaraTransfer client, the correction is sent there. The only way to change a client's phone.
+ * Swaps the primary phone for a number no other contact has; the old one stays as `$oldKind`.
  */
 class ChangeContactPhone
 {
@@ -26,7 +25,6 @@ class ChangeContactPhone
             $phone = ContactPhones::ensureAvailable($locked, $newPhone);
 
             ContactPhones::changePrimary($locked, $phone, $oldKind, $actor);
-            ContactPhones::queuePush($locked);
             $this->notifyScreens($locked);
         });
     }

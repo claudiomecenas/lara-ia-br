@@ -4,15 +4,11 @@ use App\Actions\Contacts\AddContactPhone;
 use App\Actions\Contacts\ContactActionNotAllowed;
 use App\Enums\ContactPhoneKind;
 use App\Events\ConversationChanged;
-use App\Jobs\PushContactPhoneToLaraTransfer;
 use App\Models\Contact;
 use App\Models\ContactPhone;
 use App\Models\Conversation;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\Queue;
-
-beforeEach(fn () => Queue::fake());
 
 it('registers another number, canonical, without touching the primary', function () {
     $actor = loginAsManager();
@@ -43,26 +39,6 @@ it('takes the number out of the other numbers of a trashed contact', function ()
 
     expect(ContactPhone::where('phone', '+5567991110000')->sole()->id)->toBe($row->id)
         ->and($row->contact_id)->toBe($contact->id);
-});
-
-it('opens the LaraTransfer correction for a client and sends it', function () {
-    $actor = loginAsManager();
-    $contact = clientContact();
-
-    app(AddContactPhone::class)->handle($contact, '+5567991110000', ContactPhoneKind::Other, $actor);
-
-    expect($contact->refresh()->laratransfer_phone_pending_at)->not->toBeNull();
-    Queue::assertPushed(PushContactPhoneToLaraTransfer::class, fn ($job) => $job->contactId === $contact->id);
-});
-
-it('sends nothing to LaraTransfer for a contact that is not a client', function () {
-    $actor = loginAsManager();
-    $contact = Contact::factory()->create();
-
-    app(AddContactPhone::class)->handle($contact, '+5567991110000', ContactPhoneKind::Other, $actor);
-
-    expect($contact->refresh()->laratransfer_phone_pending_at)->toBeNull();
-    Queue::assertNotPushed(PushContactPhoneToLaraTransfer::class);
 });
 
 it('refuses an invalid phone', function () {

@@ -15,7 +15,6 @@ use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\User;
 use App\Support\ContactEmails;
-use App\Support\ContactPhones;
 use App\Support\PhoneNormalizer;
 use App\Support\Realtime;
 use Illuminate\Support\Facades\DB;
@@ -157,7 +156,6 @@ class MergeContacts
 
         $this->recordOnOpenConversation($kept, $actor, $primary, $otherPhone, $openOnOther);
 
-        ContactPhones::queuePush($kept);
         $this->notifyScreens($kept);
 
         return [$kept, $movedIds];
