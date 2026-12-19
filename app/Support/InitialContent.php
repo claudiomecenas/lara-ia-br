@@ -7,13 +7,12 @@ use App\Enums\UserRole;
 use App\Models\ClosingReason;
 use App\Models\Role;
 use App\Models\Stage;
-use App\Models\User;
 use Spatie\Permission\Models\Permission as PermissionModel;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
  * Content the system needs to be usable right after `migrate`: permissions, system roles,
- * stages, closing reasons and the team's users. Idempotent and never overwrites what exists,
+ * stages and closing reasons. It creates no user. Idempotent and never overwrites what exists,
  * except for repositioning/recoloring default stages that still carry their old defaults.
  * Called by a migration outside the test suite; tests call it directly.
  */
@@ -40,23 +39,11 @@ final class InitialContent
     /** @var list<string> */
     private const array CLOSING_REASONS = ['Contratou', 'Sem resposta', 'Preço', 'Desrespeito', 'Fora da área', 'Duplicado', 'Outro'];
 
-    private const string DEFAULT_PASSWORD = 'password';
-
-    /** @var list<array{name: string, email: string, role: UserRole}> */
-    private const array USERS = [
-        ['name' => 'Cláudio Mecenas', 'email' => 'claudio@penseon.com.br', 'role' => UserRole::SuperAdmin],
-        ['name' => 'Claudio CEO da Seu Transfer', 'email' => 'mecenas@seutransfer.com.br', 'role' => UserRole::Administrator],
-        ['name' => 'Felipe COO da Seu Transfer', 'email' => 'felipe@seutransfer.com.br', 'role' => UserRole::Manager],
-        ['name' => 'Aliah da Seu Transfer', 'email' => 'aliah@seutransfer.com.br', 'role' => UserRole::Attendant],
-        ['name' => 'Ingrid da Seu Transfer', 'email' => 'ingrid@seutransfer.com.br', 'role' => UserRole::Attendant],
-    ];
-
     public function install(): void
     {
         $this->installPermissionsAndRoles();
         $this->installStages();
         $this->installClosingReasons();
-        $this->installUsers();
 
         $this->forgetCachedPermissions();
     }
@@ -195,21 +182,6 @@ final class InitialContent
     {
         foreach (self::CLOSING_REASONS as $position => $name) {
             ClosingReason::query()->firstOrCreate(['name' => $name], ['position' => $position, 'is_active' => true]);
-        }
-    }
-
-    public function installUsers(): void
-    {
-        foreach (self::USERS as $definition) {
-            /** @var User $user */
-            $user = User::query()->firstOrCreate(
-                ['email' => $definition['email']],
-                ['name' => $definition['name'], 'password' => self::DEFAULT_PASSWORD],
-            );
-
-            if ($user->roles()->doesntExist()) {
-                $user->assignRole($definition['role']->value);
-            }
         }
     }
 
