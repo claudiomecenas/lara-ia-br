@@ -396,7 +396,10 @@ it('removes an email from the E-mails section and promotes the next one', functi
 });
 
 it('does not show the E-mails section on create', function () {
-    Livewire::test(CreateContact::class)->assertDontSee('Remover');
+    // The section's own texts: a bare "Remover" also comes from Filament's pt_BR translations.
+    Livewire::test(CreateContact::class)
+        ->assertDontSee('Remover este e-mail?')
+        ->assertDontSee('Remover este número?');
 });
 
 it('shows the promoted email in the field after removing and keeps it on save', function () {
