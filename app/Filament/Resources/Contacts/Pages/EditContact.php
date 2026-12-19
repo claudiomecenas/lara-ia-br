@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Contacts\Pages;
 
 use App\Actions\Contacts\AddContactPhone;
+use App\Actions\Contacts\ChangeContactPhone;
 use App\Actions\Contacts\ContactActionNotAllowed;
 use App\Actions\Contacts\RemoveContactEmail;
 use App\Actions\Contacts\RemoveContactPhone;
@@ -17,6 +18,7 @@ use App\Models\ContactEmail;
 use App\Models\ContactPhone;
 use App\Models\User;
 use App\Support\ContactEmails;
+use App\Support\PhoneNormalizer;
 use Closure;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\RestoreAction;
@@ -69,8 +71,9 @@ class EditContact extends EditRecord
     }
 
     /**
-     * Name, phone and (when changed here) email as always, then the profile through its Action, all in one
-     * transaction.
+     * Name and (when changed here) email as always, then the profile through its Action, all in one
+     * transaction. A changed phone goes through ChangeContactPhone in that same transaction, so the old
+     * number is kept and the 24 h window starts over on the new one.
      *
      * @param  array<string, mixed>  $data
      */
@@ -82,15 +85,21 @@ class EditContact extends EditRecord
             return $record;
         }
 
-        $fields = ['name', 'phone'];
+        $fields = ['name'];
+        $typedPhone = PhoneNormalizer::key(is_string($data['phone'] ?? null) ? $data['phone'] : null);
+        $newPhone = $typedPhone !== null && $typedPhone !== $record->phone ? $typedPhone : null;
 
         if (self::cleanEmail($data['email'] ?? null) !== self::cleanEmail($this->loadedEmail)) {
             $fields[] = 'email';
         }
 
         try {
-            DB::transaction(function () use ($record, $user, $data, $fields): void {
+            DB::transaction(function () use ($record, $user, $data, $fields, $newPhone): void {
                 $record->update(Arr::only($data, $fields));
+
+                if ($newPhone !== null) {
+                    app(ChangeContactPhone::class)->handle($record, $newPhone, ContactPhoneKind::Previous, $user);
+                }
 
                 // Refuses a trashed or simulated contact, undoing the line above with the transaction.
                 app(UpdateContactProfile::class)->handle($record, $user, ContactProfileData::from($data));
@@ -102,6 +111,10 @@ class EditContact extends EditRecord
 
         $record->refresh();
         $this->loadedEmail = $record->email;
+
+        if ($newPhone !== null) {
+            $this->refreshFormData(['phone']);
+        }
 
         return $record;
     }

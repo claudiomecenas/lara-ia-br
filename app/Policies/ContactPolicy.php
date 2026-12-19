@@ -16,7 +16,7 @@ class ContactPolicy extends RecordPolicy
     }
 
     /**
-     * Merging two contacts and changing the phone of a client.
+     * Merging two contacts and adding or removing their other numbers.
      */
     public function merge(User $user): bool
     {

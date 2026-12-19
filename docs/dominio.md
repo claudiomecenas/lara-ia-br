@@ -123,7 +123,7 @@ Uma simulação é um teste da IA feito por alguém da equipe, pelo "Simulador d
 ## Contatos: e-mails, números e união
 
 - **E-mails.** A lista muda só pelas Actions de `app/Actions/Contacts/` (`AddContactEmail`, `RemoveContactEmail`, `MakeContactEmailPrimary`, `FixContactEmailTypo`, `ReviewContactEmailAlert`). O sistema também colhe e-mails das mensagens do cliente (`HarvestEmailsFromConversation`, na entrega da IA à equipe, nas transferências e todo dia às 03:00 pelo `contacts:harvest-emails --open`). Suspeita de erro de digitação e e-mail que já é de outro contato viram alerta (`ContactEmailAlert`), com nota vermelha na conversa e o sino `EmailAlertsBell`.
-- **Outros números.** `ChangeContactPhone` troca o principal e guarda o antigo; `AddContactPhone` e `RemoveContactPhone` cuidam dos outros. Quando uma conversa abre por um número que está nos outros números de outro contato, o sistema grava a nota vermelha `phone_alert`.
+- **Outros números.** `ChangeContactPhone` troca o principal e guarda o antigo (aberta a quem pode editar o contato; o formulário de Contatos salva por ela o telefone que mudou); `AddContactPhone` e `RemoveContactPhone` cuidam dos outros. Quando uma conversa abre por um número que está nos outros números de outro contato, o sistema grava a nota vermelha `phone_alert`.
 - **União.** `MergeContacts` junta dois contatos que são a mesma pessoa: as conversas, os e-mails e os números vão para quem fica, e o absorvido é apagado de vez, com a fotografia em `contact_merges`. Não há desfazer. Pede a permissão `unir_contatos`.
 - **Lixeira.** `TrashContact` manda o contato para a lixeira; contato na lixeira não é editado até ser restaurado.
 

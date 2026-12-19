@@ -10,6 +10,8 @@ use App\Models\ContactPhone;
 use App\Models\Conversation;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Gate;
+use Tests\Support\DenyContactUpdatePolicy;
 
 it('changes the primary phone and keeps the old one as a previous number', function () {
     $actor = loginAsManager();
@@ -160,8 +162,18 @@ it('refuses simulation and trashed contacts', function () {
         ->toThrow(ContactActionNotAllowed::class, 'Contato na lixeira: restaure antes de editar.');
 });
 
-it('needs the merge permission', function () {
+it('is open to whoever can edit the contact', function () {
     $actor = loginAsAttendant();
+    $contact = Contact::factory()->create(['phone' => '+5511988880000']);
+
+    app(ChangeContactPhone::class)->handle($contact, '+5567991110000', ContactPhoneKind::Previous, $actor);
+
+    expect($contact->refresh()->phone)->toBe('+5567991110000');
+});
+
+it('refuses whoever cannot edit the contact', function () {
+    $actor = loginAsAttendant();
+    Gate::policy(Contact::class, DenyContactUpdatePolicy::class);
     $contact = Contact::factory()->create(['phone' => '+5511988880000']);
 
     expect(fn () => app(ChangeContactPhone::class)->handle($contact, '+5567991110000', ContactPhoneKind::Previous, $actor))

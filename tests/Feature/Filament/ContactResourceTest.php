@@ -493,15 +493,37 @@ it('keeps the phone editable for whoever can edit the contact', function (Closur
         ->call('save')
         ->assertHasNoFormErrors();
 
+    $kept = ContactPhone::query()->sole();
+
     expect($contact->refresh()->phone)->toBe('+5567991110000')
         ->and($contact->name)->toBe('Ana Renomeada')
-        ->and(ContactPhone::query()->count())->toBe(0);
+        ->and($contact->wa_id)->toBeNull()
+        ->and($contact->inbound_cutoff_at)->not->toBeNull()
+        ->and($kept->contact_id)->toBe($contact->id)
+        ->and($kept->phone)->toBe('+5511988880000')
+        ->and($kept->kind)->toBe(ContactPhoneKind::Previous);
 
     Queue::assertNothingPushed();
 })->with([
     'attendant' => [fn () => loginAsAttendant()],
     'manager' => [fn () => loginAsManager()],
 ]);
+
+it('keeps the other numbers untouched when the phone was not changed', function () {
+    loginAsAttendant();
+    $contact = Contact::factory()->create(['name' => 'Ana Exemplo', 'phone' => '+5511988880000', 'wa_id' => '5511988880000']);
+
+    Livewire::test(EditContact::class, ['record' => $contact->getRouteKey()])
+        ->fillForm(['name' => 'Ana Renomeada'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($contact->refresh()->name)->toBe('Ana Renomeada')
+        ->and($contact->phone)->toBe('+5511988880000')
+        ->and($contact->wa_id)->toBe('5511988880000')
+        ->and($contact->inbound_cutoff_at)->toBeNull()
+        ->and(ContactPhone::query()->count())->toBe(0);
+});
 
 it('refuses on save the number of another contact', function (Closure $login) {
     Queue::fake();
@@ -525,18 +547,21 @@ it('refuses on save the number of another contact', function (Closure $login) {
     'manager' => [fn () => loginAsManager()],
 ]);
 
-it('changes the phone of a contact by the plain save, without other numbers', function () {
+it('refuses on save a number registered on another contact and saves nothing', function () {
     Queue::fake();
-    $contact = Contact::factory()->create(['phone' => '+5511988880000']);
+    loginAsAttendant();
+    $other = Contact::factory()->create(['name' => 'Bruno Exemplo', 'phone' => '+5521977770000']);
+    ContactPhone::factory()->create(['contact_id' => $other->id, 'phone' => '+5567991110000']);
+    $contact = Contact::factory()->create(['name' => 'Ana Antes', 'phone' => '+5511988880000']);
 
     Livewire::test(EditContact::class, ['record' => $contact->getRouteKey()])
-        ->assertFormFieldIsEnabled('phone')
-        ->fillForm(['phone' => '67 99111-0000'])
+        ->fillForm(['phone' => '67 99111-0000', 'name' => 'Ana Depois'])
         ->call('save')
-        ->assertHasNoFormErrors();
+        ->assertNotified('Este número está registrado no cadastro de Bruno Exemplo. Una os dois contatos.');
 
-    expect($contact->refresh()->phone)->toBe('+5567991110000')
-        ->and(ContactPhone::query()->count())->toBe(0);
+    expect($contact->refresh()->phone)->toBe('+5511988880000')
+        ->and($contact->name)->toBe('Ana Antes')
+        ->and(ContactPhone::query()->where('contact_id', $contact->id)->count())->toBe(0);
 
     Queue::assertNothingPushed();
 });
