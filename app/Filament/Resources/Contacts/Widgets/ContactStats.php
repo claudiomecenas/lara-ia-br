@@ -16,7 +16,7 @@ use Illuminate\Support\Number;
 /**
  * Counters over the contacts the table currently shows (search and filters included;
  * trashed and simulation contacts stay out, like in the table). "Criado em" is when the
- * person became a lead, so imported contacts count on their original JetSales date.
+ * person became a lead.
  */
 class ContactStats extends StatsOverviewWidget
 {

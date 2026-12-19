@@ -7,6 +7,7 @@ use App\Filament\Resources\WhatsappNumbers\WhatsappNumberResource;
 use App\Filament\Resources\WhatsappTemplates\Pages\CreateWhatsappTemplate;
 use App\Filament\Resources\WhatsappTemplates\Pages\EditWhatsappTemplate;
 use App\Filament\Resources\WhatsappTemplates\Pages\ListWhatsappTemplates;
+use App\Filament\Resources\WhatsappTemplates\Schemas\WhatsappTemplateForm;
 use App\Filament\Resources\WhatsappTemplates\WhatsappTemplateResource;
 use App\Models\WhatsappNumber;
 use App\Models\WhatsappTemplate;
@@ -116,9 +117,9 @@ it('registers a template with the contact name and the name of who sends it', fu
     Livewire::test(CreateWhatsappTemplate::class)
         ->fillForm([
             'whatsapp_number_id' => $number->id,
-            'name' => '11927422521_contato_basico',
+            'name' => 'contato_basico',
             'language' => 'pt_BR',
-            'body' => 'Olá {{1}}, tudo bem? Sou {{2}} da Seu Transfer. Consegue falar comigo?',
+            'body' => 'Olá {{1}}, tudo bem? Sou {{2}} da Loja Exemplo. Consegue falar comigo?',
             'uses_contact_name' => true,
             'uses_attendant_name' => true,
             'is_active' => true,
@@ -146,7 +147,7 @@ it('registers the category of a template and shows it in the list', function () 
     Livewire::test(CreateWhatsappTemplate::class)
         ->fillForm([
             'whatsapp_number_id' => $number->id,
-            'name' => '11927422521_contato_basico',
+            'name' => 'contato_basico',
             'language' => 'pt_BR',
             'category' => 'marketing',
             'body' => 'Olá! Consegue falar comigo?',
@@ -162,4 +163,32 @@ it('registers the category of a template and shows it in the list', function () 
         ->and($utility->fresh()->category)->toBe(WhatsappTemplateCategory::Utility);
 
     Livewire::test(ListWhatsappTemplates::class)->assertSee('Marketing')->assertSee('Utilidade');
+});
+
+it('explains the templates without the phone prefix rule or an example number', function () {
+    expect(WhatsappTemplateForm::HELP)->not->toContain('prefixo')
+        ->and(preg_match('/\d{10,}/', WhatsappTemplateForm::HELP))->toBe(0);
+
+    loginAsAdministrator();
+
+    Livewire::test(CreateWhatsappTemplate::class)
+        ->assertDontSee('prefixo');
+});
+
+it('saves a template whose name has no numeric prefix', function () {
+    loginAsAdministrator();
+    $number = WhatsappNumber::factory()->create();
+
+    Livewire::test(CreateWhatsappTemplate::class)
+        ->fillForm([
+            'whatsapp_number_id' => $number->id,
+            'name' => 'boas_vindas',
+            'language' => 'pt_BR',
+            'body' => 'Olá! Podemos continuar?',
+            'is_active' => true,
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    expect(WhatsappTemplate::query()->where('name', 'boas_vindas')->exists())->toBeTrue();
 });

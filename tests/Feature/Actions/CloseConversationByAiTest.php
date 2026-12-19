@@ -23,7 +23,7 @@ it('closes with the reason, the note and the event, flagged for review', functio
     Event::fake([ConversationClosedByAi::class]);
     $conversation = Conversation::factory()->for($this->sdr)->create(['unread_count' => 3, 'handed_off_at' => now()]);
 
-    $this->action->handle($conversation, 'price', 'Lead: Ana (novo)\nMotivo: insistiu em preço baixo', 'Bela');
+    $this->action->handle($conversation, 'price', 'Lead: Ana (novo)\nMotivo: insistiu em preço baixo', 'Zeta');
 
     $conversation->refresh();
     expect($conversation->isOpen())->toBeFalse()
@@ -34,8 +34,8 @@ it('closes with the reason, the note and the event, flagged for review', functio
         ->and($conversation->ai_closure_reviewed_at)->toBeNull()
         ->and($conversation->unread_count)->toBe(0)
         ->and($conversation->handed_off_at)->toBeNull()
-        ->and($conversation->messages()->where('type', MessageType::Note)->value('sender_name'))->toBe('Bela')
-        ->and($conversation->messages()->where('type', MessageType::Event)->value('body'))->toBe('Bela fechou a conversa: Preço');
+        ->and($conversation->messages()->where('type', MessageType::Note)->value('sender_name'))->toBe('Zeta')
+        ->and($conversation->messages()->where('type', MessageType::Event)->value('body'))->toBe('Zeta fechou a conversa: Preço');
     Event::assertDispatched(ConversationClosedByAi::class, fn ($e) => $e->conversationId === $conversation->id && $e->reasonName === 'Preço');
 });
 
@@ -43,7 +43,7 @@ it('does not ask for review nor alert when closing for no reply', function () {
     Event::fake([ConversationClosedByAi::class]);
     $conversation = Conversation::factory()->for($this->sdr)->create();
 
-    $this->action->handle($conversation, 'no_reply', 'Lead parou de responder', 'Bela', needsReview: false);
+    $this->action->handle($conversation, 'no_reply', 'Lead parou de responder', 'Zeta', needsReview: false);
 
     expect($conversation->refresh()->ai_closure_reviewed_at)->not->toBeNull();
     Event::assertNotDispatched(ConversationClosedByAi::class);
@@ -55,12 +55,12 @@ it('refuses closed or human conversations, empty summary and bad reasons', funct
     $open = Conversation::factory()->for($this->sdr)->create();
     ClosingReason::query()->where('name', 'Sem resposta')->update(['is_active' => false]);
 
-    expect(fn () => $this->action->handle($closed, 'price', 'x', 'Bela'))->toThrow(ConversationActionNotAllowed::class, 'A conversa não está com a IA')
-        ->and(fn () => $this->action->handle($human, 'price', 'x', 'Bela'))->toThrow(ConversationActionNotAllowed::class, 'A conversa não está com a IA')
-        ->and(fn () => $this->action->handle($open, 'price', '  ', 'Bela'))->toThrow(ConversationActionNotAllowed::class, 'Informe o resumo do atendimento')
-        ->and(fn () => $this->action->handle($open, 'unknown', 'x', 'Bela'))->toThrow(ConversationActionNotAllowed::class, 'Motivo de fechamento desconhecido')
-        ->and(fn () => $this->action->handle($open, 'disrespect', 'x', 'Bela'))->toThrow(ConversationActionNotAllowed::class, 'Motivo de fechamento desconhecido')
-        ->and(fn () => $this->action->handle($open, 'no_reply', 'x', 'Bela'))->toThrow(ConversationActionNotAllowed::class, 'Motivo de fechamento inativo');
+    expect(fn () => $this->action->handle($closed, 'price', 'x', 'Zeta'))->toThrow(ConversationActionNotAllowed::class, 'A conversa não está com a IA')
+        ->and(fn () => $this->action->handle($human, 'price', 'x', 'Zeta'))->toThrow(ConversationActionNotAllowed::class, 'A conversa não está com a IA')
+        ->and(fn () => $this->action->handle($open, 'price', '  ', 'Zeta'))->toThrow(ConversationActionNotAllowed::class, 'Informe o resumo do atendimento')
+        ->and(fn () => $this->action->handle($open, 'unknown', 'x', 'Zeta'))->toThrow(ConversationActionNotAllowed::class, 'Motivo de fechamento desconhecido')
+        ->and(fn () => $this->action->handle($open, 'disrespect', 'x', 'Zeta'))->toThrow(ConversationActionNotAllowed::class, 'Motivo de fechamento desconhecido')
+        ->and(fn () => $this->action->handle($open, 'no_reply', 'x', 'Zeta'))->toThrow(ConversationActionNotAllowed::class, 'Motivo de fechamento inativo');
     expect($open->refresh()->isOpen())->toBeTrue();
 });
 
@@ -71,7 +71,7 @@ it('exposes only the keys the AI may send through the API', function () {
 it('refuses a summary longer than 2000 characters', function () {
     $conversation = Conversation::factory()->for($this->sdr)->create();
 
-    expect(fn () => $this->action->handle($conversation, 'price', str_repeat('a', 2001), 'Bela'))
+    expect(fn () => $this->action->handle($conversation, 'price', str_repeat('a', 2001), 'Zeta'))
         ->toThrow(ConversationActionNotAllowed::class);
     expect($conversation->refresh()->isOpen())->toBeTrue();
 });

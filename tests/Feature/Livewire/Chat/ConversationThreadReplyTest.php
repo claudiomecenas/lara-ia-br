@@ -4,7 +4,6 @@ use App\Actions\Atendimento\StartSimulation;
 use App\Enums\MessageType;
 use App\Enums\SimulationMode;
 use App\Livewire\Chat\ConversationThread;
-use App\Livewire\Legacy\LegacyThread;
 use App\Livewire\Simulator\SimulationThread;
 use App\Models\ClosingReason;
 use App\Models\Contact;
@@ -12,13 +11,11 @@ use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\Stage;
 use App\Models\WhatsappNumber;
-use App\Services\LaraTransfer\LaraTransferClient;
 use App\Services\N8n\N8nClient;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
-use Tests\Support\FakeLaraTransferClient;
 use Tests\Support\FakeN8nClient;
 
 beforeEach(function () {
@@ -29,7 +26,7 @@ beforeEach(function () {
     $this->number = WhatsappNumber::factory()->default()->create(['label' => 'Principal', 'phone' => '+5511999990100']);
     $this->contact = Contact::factory()->create(['name' => 'Maria Souza']);
     $this->conversation = Conversation::factory()->for($this->contact)->assignedTo($this->me)->withWindowOpen($this->number)->create();
-    $this->quoted = Message::factory()->for($this->conversation)->withWamid('wamid.cliente-1')->create(['body' => 'Vocês fazem transfer de Guarulhos?']);
+    $this->quoted = Message::factory()->for($this->conversation)->withWamid('wamid.cliente-1')->create(['body' => 'Vocês entregam em Guarulhos?']);
     $this->thread = fn (?Conversation $conversation = null) => Livewire::test(ConversationThread::class, ['conversationId' => ($conversation ?? $this->conversation)->id]);
     $this->lastOutbound = fn () => Message::query()->where('conversation_id', $this->conversation->id)->where('type', MessageType::Outbound)->latest('id')->first();
 });
@@ -130,7 +127,7 @@ it('draws the quote inside the bubble with the author and the excerpt', function
         ->toContain('data-reply-quote')
         ->toContain('data-reply-target="'.$this->quoted->id.'"')
         ->toContain('Maria Souza')
-        ->toContain('Vocês fazem transfer de Guarulhos?')
+        ->toContain('Vocês entregam em Guarulhos?')
         ->toContain('id="message-'.$this->quoted->id.'"');
 });
 
@@ -149,7 +146,7 @@ it('escapes the quoted text in the bubble and in the reply button', function () 
 it('offers the reply button only on messages that can be quoted', function () {
     $inbound = $this->quoted;
     $outbound = Message::factory()->for($this->conversation)->outbound($this->me)->withWamid('wamid.equipe-1')->create();
-    $ai = Message::factory()->for($this->conversation)->ai()->withWamid('wamid.bela-1')->create();
+    $ai = Message::factory()->for($this->conversation)->ai()->withWamid('wamid.ia-1')->create();
     $note = Message::factory()->for($this->conversation)->note()->create();
     $event = Message::factory()->for($this->conversation)->event()->create();
     $noWamid = Message::factory()->for($this->conversation)->outbound($this->me)->create();
@@ -210,9 +207,8 @@ it('renders a bubble whose quote is not loaded without lazy loading it', functio
     expect($html)->toContain('Respondendo')->not->toContain('data-reply-quote')->not->toContain('data-reply-button');
 });
 
-it('opens the Simulator and the Legacy with a message that quotes another', function () {
+it('opens the Simulator with a message that quotes another', function () {
     app()->instance(N8nClient::class, new FakeN8nClient);
-    app()->instance(LaraTransferClient::class, new FakeLaraTransferClient);
     Stage::factory()->create(['name' => 'SDR', 'handled_by_ai' => true, 'position' => 0]);
     ClosingReason::factory()->create(['name' => 'Outro']);
     $simulation = app(StartSimulation::class)->handle($this->me, SimulationMode::New);
@@ -221,14 +217,6 @@ it('opens the Simulator and the Legacy with a message that quotes another', func
 
     expect(Livewire::test(SimulationThread::class, ['simulationId' => $simulation->id])->html())
         ->toContain('Segunda do lead')->not->toContain('data-reply-quote');
-
-    loginAsManager();
-    $legacy = Conversation::factory()->legacy()->for(Contact::factory())->create();
-    $old = Message::factory()->for($legacy)->create(['body' => 'Antiga']);
-    Message::factory()->for($legacy)->create(['body' => 'Citando a antiga', 'reply_to_message_id' => $old->id]);
-
-    expect(Livewire::test(LegacyThread::class, ['conversationId' => $legacy->id])->html())
-        ->toContain('Citando a antiga')->not->toContain('data-reply-quote');
 });
 
 it('lets Esc cancel the reply unless a layer that takes Esc is open, the history panel not being one', function () {

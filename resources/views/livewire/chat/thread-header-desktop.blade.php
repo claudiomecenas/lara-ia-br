@@ -74,12 +74,6 @@
                         'font-medium text-warning-700 dark:text-warning-400' => $conversation->wasClosedByAi(),
                     ]) title="{{ $closure }}">{{ $closure }}</span>
                 @endif
-
-                @if ($contactContext = $this->contactContextLine)
-                    <span class="{{ $chip }} max-w-64 bg-gray-100 text-gray-600 dark:bg-white/5 dark:text-gray-400" title="{{ $contactContext }}">
-                        <span class="truncate">{{ $contactContext }}</span>
-                    </span>
-                @endif
             </div>
         </div>
     </div>

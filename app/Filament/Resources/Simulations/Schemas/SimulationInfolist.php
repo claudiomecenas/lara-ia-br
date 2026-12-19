@@ -27,7 +27,7 @@ class SimulationInfolist
                         TextEntry::make('mode')
                             ->label('Começo')
                             ->state(fn (Simulation $record): string => SimulationsTable::start($record)),
-                        TextEntry::make('ai_messages')->label('Mensagens da Bela'),
+                        TextEntry::make('ai_messages')->label('Mensagens da IA'),
                         TextEntry::make('outcome')
                             ->label('Desfecho')
                             ->badge()
@@ -42,7 +42,7 @@ class SimulationInfolist
                             ->placeholder('—'),
                         TextEntry::make('comment')->label('Comentário')->placeholder('—'),
                         TextEntry::make('note')
-                            ->label('Nota da Bela')
+                            ->label('Nota da IA')
                             ->state(fn (Simulation $record): string => self::note($record))
                             ->columnSpanFull(),
                     ]),
@@ -56,7 +56,7 @@ class SimulationInfolist
     }
 
     /**
-     * The Bela's summary when she closed the conversation, otherwise her last internal note.
+     * The AI's summary when she closed the conversation, otherwise her last internal note.
      */
     public static function note(Simulation $simulation): string
     {

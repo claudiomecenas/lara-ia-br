@@ -6,9 +6,9 @@ use App\Enums\UserRole;
 it('maps labels, levels and initial permissions', function () {
     expect(UserRole::Attendant)->label()->toBe('Atendente')->level()->toBe(10)->permissions()->toBe([])
         ->and(UserRole::Manager)->label()->toBe('Gerente')->level()->toBe(20)
-        ->permissions()->toBe([Permission::DeleteRecords, Permission::ManageUsers, Permission::ViewRoles, Permission::ViewLegacy, Permission::TeachAi, Permission::ExportContacts, Permission::MergeContacts])
+        ->permissions()->toBe([Permission::DeleteRecords, Permission::ManageUsers, Permission::ViewRoles, Permission::TeachAi, Permission::ExportContacts, Permission::MergeContacts])
         ->and(UserRole::Administrator)->label()->toBe('Administrador')->level()->toBe(30)
-        ->permissions()->toBe([Permission::DeleteRecords, Permission::ManageUsers, Permission::ViewRoles, Permission::ManageRoles, Permission::ViewLegacy, Permission::ManageWhatsapp, Permission::TeachAi, Permission::ExportContacts, Permission::MergeContacts])
+        ->permissions()->toBe([Permission::DeleteRecords, Permission::ManageUsers, Permission::ViewRoles, Permission::ManageRoles, Permission::ManageWhatsapp, Permission::TeachAi, Permission::ExportContacts, Permission::MergeContacts])
         ->and(UserRole::SuperAdmin->value)->toBe('super_admin')
         ->and(UserRole::SuperAdmin)->label()->toBe('Super Admin')->level()->toBe(40)
         ->permissions()->toBe(Permission::cases());

@@ -11,14 +11,14 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
-#[Signature('bela:close-silent')]
+#[Signature('ai:close-silent')]
 #[Description('Fecha como "Sem resposta" as conversas da IA em que o lead parou de responder')]
 class CloseSilentAiConversations extends Command
 {
     public function handle(CloseConversationByAi $close): int
     {
-        $limit = now()->utc()->subHours((int) config('services.bela.silence_hours'));
-        $timezone = (string) config('services.bela.timezone');
+        $limit = now()->utc()->subHours((int) config('services.ai.silence_hours'));
+        $timezone = (string) config('services.ai.timezone');
         $aiName = (string) config('services.n8n.ai_name');
         $closed = 0;
 
@@ -47,7 +47,7 @@ class CloseSilentAiConversations extends Command
                 }
 
                 $summary = sprintf(
-                    'Lead parou de responder em %s após %s da Bela. Último assunto: %s',
+                    'Lead parou de responder em %s após %s da IA. Último assunto: %s',
                     $last->created_at->setTimezone($timezone)->format('d/m H:i'),
                     ($count = $conversation->aiMessagesCount()) === 1 ? '1 mensagem' : "{$count} mensagens",
                     $conversation->last_message_preview ?? '-',

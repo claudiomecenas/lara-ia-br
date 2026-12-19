@@ -37,7 +37,6 @@ use App\Services\Whatsapp\WhatsappCloudApi;
 use App\Support\ContactDuplicates;
 use App\Support\LocalTime;
 use App\Support\MessageGroups;
-use Carbon\CarbonImmutable;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\Concerns\InteractsWithActions;
@@ -71,7 +70,6 @@ use Livewire\WithFileUploads;
  * @property-read string|false|null $profileDot
  * @property-read Conversation|null $conversation
  * @property-read string|null $closureLine
- * @property-read string|null $contactContextLine
  * @property-read Collection<int, Message> $messages
  * @property-read bool $hasOlderMessages
  * @property-read Collection<int, Conversation> $previousConversations
@@ -97,7 +95,7 @@ class ConversationThread extends Component implements HasActions, HasSchemas
 
     public const int HISTORY_PAGE = 2;
 
-    /** Messages of a previous conversation loaded at a time: a JetSales ticket may hold thousands. */
+    /** Messages of a previous conversation loaded at a time: a long one may hold thousands. */
     public const int HISTORY_MESSAGES_PAGE = 50;
 
     /**
@@ -398,14 +396,14 @@ class ConversationThread extends Component implements HasActions, HasSchemas
     }
 
     /**
-     * Whether the team can write a note here: an open conversation that is not legacy.
+     * Whether the team can write a note here: an open conversation.
      */
     #[Computed]
     public function canNote(): bool
     {
         $conversation = $this->conversation;
 
-        return $conversation !== null && $conversation->isOpen() && ! $conversation->is_legacy;
+        return $conversation !== null && $conversation->isOpen();
     }
 
     /**
@@ -919,7 +917,7 @@ class ConversationThread extends Component implements HasActions, HasSchemas
      * Who closed the conversation, why and when, for closed conversations.
      */
     /**
-     * Since when the lead waits for the Bela that did not answer: the time today, the day and time before.
+     * Since when the lead waits for the AI that did not answer: the time today, the day and time before.
      */
     #[Computed]
     public function aiReplyFailedSince(): ?string
@@ -945,51 +943,12 @@ class ConversationThread extends Component implements HasActions, HasSchemas
         }
 
         $closer = $conversation->wasClosedByAi()
-            ? 'Fechada pela '.config('services.n8n.ai_name')
+            ? 'Fechada pela IA'
             : 'Fechada por '.($conversation->closedBy->name ?? 'usuário removido');
 
         return collect([$closer, $conversation->closingReason?->name, LocalTime::of($conversation->closed_at)->format('d/m H:i')])
             ->filter()
             ->implode(' · ');
-    }
-
-    /**
-     * What the AI knew about the contact when the conversation opened.
-     */
-    #[Computed]
-    public function contactContextLine(): ?string
-    {
-        $context = $this->conversation?->contact_context;
-
-        if (! is_array($context) || ($context['lookup'] ?? null) === 'unconfigured') {
-            return null;
-        }
-
-        if (($context['lookup'] ?? null) === 'unavailable') {
-            return 'LaraTransfer indisponível';
-        }
-
-        $client = $context['client'] ?? null;
-
-        if (($context['kind'] ?? null) === 'client' && is_array($client)) {
-            $line = 'Cliente do LaraTransfer · '.(int) ($client['transfers_count'] ?? 0).' transfers';
-            $latest = is_array($client['transfers'] ?? null) ? ($client['transfers'][0] ?? null) : null;
-
-            if (is_array($latest)) {
-                $line .= ' · último em '.CarbonImmutable::parse((string) $latest['date'])->format('d/m')
-                    .': '.$latest['origin'].' → '.$latest['destination'];
-            }
-
-            return $line;
-        }
-
-        if (($context['kind'] ?? null) === 'returning') {
-            $previous = (int) ($context['previous_conversations'] ?? 0);
-
-            return $previous === 1 ? 'Já conversou 1 vez' : "Já conversou {$previous} vezes";
-        }
-
-        return 'Lead novo';
     }
 
     /**
@@ -1148,7 +1107,7 @@ class ConversationThread extends Component implements HasActions, HasSchemas
         }
 
         return Conversation::previousOf($conversation)
-            ->with(['closingReason', 'closedBy', 'stage', 'assignee'])
+            ->with(['closingReason', 'closedBy'])
             ->limit($this->previousLimit)
             ->get();
     }
@@ -1219,20 +1178,18 @@ class ConversationThread extends Component implements HasActions, HasSchemas
     }
 
     /**
-     * "Fazer a Bela responder": asks the n8n for a new reply while the lead waits for the Bela inside the window.
+     * "Fazer a IA responder": asks the n8n for a new reply while the lead waits for the AI inside the window.
      */
     public function requestAiReplyAction(): Action
     {
-        $aiName = (string) config('services.n8n.ai_name');
-
         return Action::make('requestAiReply')
-            ->label("Fazer a {$aiName} responder")
+            ->label('Fazer a IA responder')
             ->icon(Heroicon::OutlinedArrowPath)
             ->color('gray')
             ->visible(fn (): bool => $this->canRequestAiReply())
             ->action(fn () => $this->perform(
                 fn (Conversation $conversation, User $user) => app(RequestAiReply::class)->handle($conversation, $user),
-                "A {$aiName} foi chamada",
+                'A IA foi chamada',
             ));
     }
 
@@ -1588,7 +1545,7 @@ class ConversationThread extends Component implements HasActions, HasSchemas
 
     private function forgetComputed(): void
     {
-        unset($this->conversation, $this->whatsappState, $this->switchableNumbers, $this->hasOtherNumber, $this->canAttach, $this->canNote, $this->templates, $this->closureLine, $this->contactContextLine, $this->messages, $this->hasOlderMessages, $this->previousConversations, $this->hasMorePrevious, $this->previousCount, $this->previousMessages, $this->profileDot);
+        unset($this->conversation, $this->whatsappState, $this->switchableNumbers, $this->hasOtherNumber, $this->canAttach, $this->canNote, $this->templates, $this->closureLine, $this->messages, $this->hasOlderMessages, $this->previousConversations, $this->hasMorePrevious, $this->previousCount, $this->previousMessages, $this->profileDot);
     }
 
     private function currentUser(): User

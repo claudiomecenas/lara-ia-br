@@ -47,7 +47,7 @@ it('keeps html as plain text', fn () => expect(MessageQuote::excerpt(quoteText('
 it('names the author by type', function () {
     expect(MessageQuote::author(quoteMessage(MessageKind::Text, 'oi'), 'Maria'))->toBe('Maria')
         ->and(MessageQuote::author(quoteMessage(MessageKind::Text, 'oi', [], MessageType::Outbound, 'Aliah Souza'), 'Maria'))->toBe('Aliah Souza')
-        ->and(MessageQuote::author(quoteMessage(MessageKind::Text, 'oi', [], MessageType::Ai, 'Bela'), 'Maria'))->toBe('Bela')
+        ->and(MessageQuote::author(quoteMessage(MessageKind::Text, 'oi', [], MessageType::Ai, 'Zeta'), 'Maria'))->toBe('Zeta')
         ->and(MessageQuote::author(quoteMessage(MessageKind::Text, 'oi', [], MessageType::Outbound), 'Maria'))->toBe('Equipe');
 });
 

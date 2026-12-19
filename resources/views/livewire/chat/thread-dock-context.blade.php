@@ -3,7 +3,6 @@
     /** @var \App\Models\Conversation $conversation */
     // The notices of the conversation, on the line of the reply tabs: whose it is, why free text cannot go
     // out, and the AI's state with its buttons. Short texts; the line may wrap, the buttons never hide.
-    $aiName = config('services.n8n.ai_name');
     $state = $this->whatsappState;
 @endphp
 
@@ -30,10 +29,10 @@
 @else
     <span class="inline-flex items-center gap-1.5 font-medium text-gray-700 dark:text-gray-200">
         <x-filament::icon icon="heroicon-m-sparkles" class="size-4 shrink-0 text-info-500" />
-        Com a {{ $aiName }}
+        Com a IA
     </span>
     @if ($since = $this->aiReplyFailedSince)
-        <span data-ai-reply-failed title="A {{ $aiName }} não respondeu desde {{ $since }}" class="inline-flex items-center gap-1 rounded-full bg-danger-50 px-2 py-0.5 font-medium text-danger-700 dark:bg-danger-500/10 dark:text-danger-400">
+        <span data-ai-reply-failed title="A IA não respondeu desde {{ $since }}" class="inline-flex items-center gap-1 rounded-full bg-danger-50 px-2 py-0.5 font-medium text-danger-700 dark:bg-danger-500/10 dark:text-danger-400">
             <x-filament::icon icon="heroicon-m-exclamation-triangle" class="size-3.5 shrink-0" />
             Sem resposta desde {{ $since }}
         </span>

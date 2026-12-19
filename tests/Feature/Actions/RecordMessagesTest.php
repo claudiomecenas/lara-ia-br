@@ -51,17 +51,17 @@ it('refuses customer messages on a closed conversation', function () {
 it('records an ai message while the conversation is with the ai', function () {
     $conversation = Conversation::factory()->for(Stage::factory()->handledByAi())->create();
 
-    $message = app(RecordAiMessage::class)->handle($conversation, 'Olá! Sou a Bela.', 'Bela');
+    $message = app(RecordAiMessage::class)->handle($conversation, 'Olá! Sou a IA.', 'Zeta');
 
     expect($message->type)->toBe(MessageType::Ai)
-        ->and($message->sender_name)->toBe('Bela')
-        ->and($conversation->refresh()->last_message_preview)->toBe('Olá! Sou a Bela.');
+        ->and($message->sender_name)->toBe('Zeta')
+        ->and($conversation->refresh()->last_message_preview)->toBe('Olá! Sou a IA.');
 });
 
 it('refuses ai messages outside the ai stage', function () {
     $conversation = Conversation::factory()->create();
 
-    app(RecordAiMessage::class)->handle($conversation, 'Oi', 'Bela');
+    app(RecordAiMessage::class)->handle($conversation, 'Oi', 'Zeta');
 })->throws(ConversationActionNotAllowed::class, 'A conversa não está com a IA');
 
 it('marks a conversation as read', function () {
@@ -89,7 +89,7 @@ it('refuses ai messages through a stale instance after a human took over', funct
     $stale = Conversation::query()->findOrFail($conversation->id);
     $conversation->forceFill(['stage_id' => $human->id])->save();
 
-    expect(fn () => app(RecordAiMessage::class)->handle($stale, 'Oi', 'Bela'))
+    expect(fn () => app(RecordAiMessage::class)->handle($stale, 'Oi', 'Zeta'))
         ->toThrow(ConversationActionNotAllowed::class);
     expect($conversation->messages()->count())->toBe(0);
 });

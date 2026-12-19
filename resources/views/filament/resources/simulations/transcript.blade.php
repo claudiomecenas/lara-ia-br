@@ -1,7 +1,7 @@
 @php
     /** @var \App\Models\Simulation $simulation */
     $simulation = $getRecord();
-    // Team notes show; the Bela's own notes are in the "Nota da Bela" field.
+    // Team notes show; the AI's own notes are in the "Nota da IA" field.
     $messages = $simulation->conversation->messages()
         ->orderBy('id')
         ->get()

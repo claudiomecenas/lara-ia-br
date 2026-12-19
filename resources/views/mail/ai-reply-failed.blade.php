@@ -1,4 +1,4 @@
-<p>A {{ $aiName }} deixou {{ count($items) === 1 ? 'um lead' : count($items).' leads' }} sem resposta por mais de {{ $minutes }} minutos.</p>
+<p>A IA deixou {{ count($items) === 1 ? 'um lead' : count($items).' leads' }} sem resposta por mais de {{ $minutes }} minutos.</p>
 
 <ul>
     @foreach ($items as $item)
@@ -12,4 +12,4 @@
     @endforeach
 </ul>
 
-<p>As conversas continuam com a {{ $aiName }}. No Chat, peça uma nova resposta com "Fazer a {{ $aiName }} responder" ou inicie o atendimento. O motivo da falha fica na execução do workflow no n8n.</p>
+<p>As conversas continuam com a IA. No Chat, peça uma nova resposta com "Fazer a IA responder" ou inicie o atendimento. O motivo da falha fica na execução do workflow no n8n.</p>

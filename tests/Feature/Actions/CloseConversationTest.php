@@ -17,12 +17,12 @@ it('closes with reason, summary and actor, recording the reason in the event', f
     $reason = ClosingReason::factory()->create(['name' => 'Contratou']);
     $conversation = Conversation::factory()->assignedTo($actor)->create();
 
-    app(CloseConversation::class)->handle($conversation, $actor, $reason, '  Fechou o transfer para o GP.  ');
+    app(CloseConversation::class)->handle($conversation, $actor, $reason, '  Fechou o pedido para o evento.  ');
 
     expect($conversation->isOpen())->toBeFalse()
         ->and($conversation->closing_reason_id)->toBe($reason->id)
         ->and($conversation->closed_by_user_id)->toBe($actor->id)
-        ->and($conversation->summary)->toBe('Fechou o transfer para o GP.')
+        ->and($conversation->summary)->toBe('Fechou o pedido para o evento.')
         ->and(closeEvent($conversation))->toBe('Claudio fechou a conversa: Contratou');
 });
 

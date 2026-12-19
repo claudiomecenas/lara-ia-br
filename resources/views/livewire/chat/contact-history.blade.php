@@ -20,38 +20,25 @@
                 @foreach ($this->previousConversations as $previous)
                     @php
                         $messages = $this->previousMessages[$previous->id] ?? null;
-                        $legacy = $previous->is_legacy;
                         $opened = \App\Support\LocalTime::format($previous->opened_at, 'd/m/Y H:i');
-                        $closed = $legacy && $previous->jetsales_status !== 'closed'
-                            ? 'em aberto no JetSales'
-                            : (\App\Support\LocalTime::format($previous->closed_at, 'd/m/Y H:i') ?? 'em aberto');
+                        $closed = \App\Support\LocalTime::format($previous->closed_at, 'd/m/Y H:i') ?? 'em aberto';
                     @endphp
                     <x-chat.history-card
-                        :variant="$legacy ? 'legacy' : 'previous'"
                         :title="$opened.' → '.$closed"
                         wire:key="previous-{{ $previous->id }}"
                     >
                         <x-slot:meta>
-                            @if ($legacy)
-                                · <x-filament::badge size="xs" color="gray">{{ $previous->stageLabel() }}</x-filament::badge>
-                                @if ($previous->assignee)
-                                    <span class="font-normal">· {{ $previous->assignee->name }}</span>
-                                @endif
-                            @else
-                                @if ($previous->closingReason)
-                                    · <x-filament::badge size="xs" color="gray">{{ $previous->closingReason->name }}</x-filament::badge>
-                                @endif
-                                @if ($previous->closedBy)
-                                    <span class="font-normal">· fechada por {{ $previous->closedBy->name }}</span>
-                                @endif
+                            @if ($previous->closingReason)
+                                · <x-filament::badge size="xs" color="gray">{{ $previous->closingReason->name }}</x-filament::badge>
+                            @endif
+                            @if ($previous->closedBy)
+                                <span class="font-normal">· fechada por {{ $previous->closedBy->name }}</span>
                             @endif
                         </x-slot:meta>
 
-                        @unless ($legacy)
-                            <x-slot:summary>
-                                <p class="mt-1 whitespace-pre-line break-words">{{ $previous->summary ?? 'Sem resumo' }}</p>
-                            </x-slot:summary>
-                        @endunless
+                        <x-slot:summary>
+                            <p class="mt-1 whitespace-pre-line break-words">{{ $previous->summary ?? 'Sem resumo' }}</p>
+                        </x-slot:summary>
 
                         @if ($messages !== null)
                             <div class="mt-3 space-y-1.5 border-t border-gray-200 pt-3 dark:border-white/10">

@@ -4,7 +4,6 @@ namespace App\Models;
 
 use App\Enums\DeliveryStatus;
 use App\Enums\MessageType;
-use App\Models\Scopes\NotLegacy;
 use App\Models\Scopes\NotSimulated;
 use App\Observers\ConversationObserver;
 use App\Support\LocalTime;
@@ -42,20 +41,14 @@ use Illuminate\Support\Str;
  * @property int|null $closed_by_user_id
  * @property bool $closed_by_ai
  * @property CarbonImmutable|null $ai_closure_reviewed_at
- * @property array<string, mixed>|null $contact_context
  * @property bool $is_simulation
  * @property int|null $whatsapp_number_id number the client last wrote to; null = goes out by the default number
  * @property CarbonImmutable|null $last_inbound_at last message of the client: base of the 24h WhatsApp window
  * @property CarbonImmutable|null $awaiting_reply_since since when the client waits for a reply of the team; null when nobody waits
  * @property CarbonImmutable|null $pinned_at since when the card is pinned on top of its board column, for the whole team
  * @property int|null $pinned_by_user_id who pinned it: the only one who unpins
- * @property CarbonImmutable|null $ai_reply_failed_at when bela:watch-replies found the lead waiting too long for the Bela; null = no failure to warn about
- * @property CarbonImmutable|null $ai_reply_requested_at last time the team asked the Bela to answer
- * @property bool $is_legacy imported from the JetSales, hidden by the global scope `NotLegacy`
- * @property int|null $jetsales_ticket_id
- * @property string|null $jetsales_status open, pending or closed, as in the last imported backup
- * @property array<string, mixed>|null $jetsales_data original ticket row
- * @property string|null $legacy_kept_reason why an open JetSales ticket stayed in the legacy at the cutover, for good
+ * @property CarbonImmutable|null $ai_reply_failed_at when ai:watch-replies found the lead waiting too long for the AI; null = no failure to warn about
+ * @property CarbonImmutable|null $ai_reply_requested_at last time the team asked the AI to answer
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Contact $contact
@@ -72,7 +65,7 @@ use Illuminate\Support\Str;
  * @property-read int|null $closed_conversations_count closed conversations of the contact; loaded only by the Fechados tab
  */
 #[ObservedBy(ConversationObserver::class)]
-#[ScopedBy([NotSimulated::class, NotLegacy::class])]
+#[ScopedBy([NotSimulated::class])]
 #[Fillable([
     'contact_id',
     'stage_id',
@@ -89,12 +82,7 @@ use Illuminate\Support\Str;
     'handed_off_at',
     'closed_by_ai',
     'ai_closure_reviewed_at',
-    'contact_context',
     'is_simulation',
-    'is_legacy',
-    'jetsales_ticket_id',
-    'jetsales_status',
-    'jetsales_data',
     'whatsapp_number_id',
     'last_inbound_at',
     'awaiting_reply_since',
@@ -112,7 +100,6 @@ class Conversation extends Model
     protected $attributes = [
         'closed_by_ai' => false,
         'is_simulation' => false,
-        'is_legacy' => false,
         'pinned_at' => null,
         'pinned_by_user_id' => null,
     ];
@@ -146,7 +133,7 @@ class Conversation extends Model
                 $conversation->pinned_by_user_id = null;
             }
 
-            // "The Bela did not answer" lasts while the lead still waits for the Bela, whichever path ended it.
+            // "The AI did not answer" lasts while the lead still waits for the AI, whichever path ended it.
             if (($attributes['ai_reply_failed_at'] ?? null) !== null && ! $conversation->stillWaitsForAi()) {
                 $conversation->ai_reply_failed_at = null;
             }
@@ -167,21 +154,17 @@ class Conversation extends Model
             'handed_off_at' => 'immutable_datetime',
             'closed_by_ai' => 'boolean',
             'ai_closure_reviewed_at' => 'immutable_datetime',
-            'contact_context' => 'array',
             'is_simulation' => 'boolean',
-            'is_legacy' => 'boolean',
             'last_inbound_at' => 'immutable_datetime',
             'awaiting_reply_since' => 'immutable_datetime',
             'pinned_at' => 'immutable_datetime',
             'ai_reply_failed_at' => 'immutable_datetime',
             'ai_reply_requested_at' => 'immutable_datetime',
-            'jetsales_ticket_id' => 'integer',
-            'jetsales_data' => 'array',
         ];
     }
 
     /**
-     * Query including the conversations created by the Bela simulator, which the
+     * Query including the conversations created by the AI simulator, which the
      * global scope `NotSimulated` hides everywhere else.
      *
      * @return Builder<Conversation>
@@ -189,27 +172,6 @@ class Conversation extends Model
     public static function withSimulations(): Builder
     {
         return Conversation::query()->withoutGlobalScope(NotSimulated::class);
-    }
-
-    /**
-     * Query including the conversations imported from the JetSales, which the global scope
-     * `NotLegacy` hides everywhere else. Simulations stay hidden.
-     *
-     * @return Builder<Conversation>
-     */
-    public static function withLegacy(): Builder
-    {
-        return Conversation::query()->withoutGlobalScope(NotLegacy::class);
-    }
-
-    /**
-     * Only the conversations imported from the JetSales.
-     *
-     * @return Builder<Conversation>
-     */
-    public static function legacyOnly(): Builder
-    {
-        return static::withLegacy()->where('is_legacy', true);
     }
 
     /**
@@ -371,14 +333,14 @@ class Conversation extends Model
     }
 
     /**
-     * Every conversation of the same contact, this one and the JetSales legacy included. Load its count on lists
+     * Every conversation of the same contact, this one included. Load its count on lists
      * (`withCount('contactConversations')`) so cards can tell a new lead from a returning contact.
      *
      * @return HasMany<Conversation, $this>
      */
     public function contactConversations(): HasMany
     {
-        return $this->hasMany(Conversation::class, 'contact_id', 'contact_id')->withoutGlobalScope(NotLegacy::class);
+        return $this->hasMany(Conversation::class, 'contact_id', 'contact_id');
     }
 
     /**
@@ -409,23 +371,19 @@ class Conversation extends Model
 
     /**
      * Earlier conversations of the same contact, newest first. The chain has no pointer:
-     * it is the contact plus the opening date and time. The JetSales legacy is an archive:
-     * every legacy conversation of the contact is in the chain, whatever its date.
+     * it is the contact plus the opening date and time.
      *
      * @return Builder<Conversation>
      */
     public static function previousOf(Conversation $conversation): Builder
     {
-        return static::withLegacy()
+        return Conversation::query()
             ->where('contact_id', $conversation->contact_id)
             ->whereKeyNot($conversation->id)
-            ->where(fn (Builder $chain) => $chain
-                ->where('is_legacy', true)
-                ->orWhere(fn (Builder $earlier) => $earlier
-                    ->where('opened_at', '<=', $conversation->opened_at)
-                    ->where(fn (Builder $query) => $query
-                        ->where('opened_at', '<', $conversation->opened_at)
-                        ->orWhere('id', '<', $conversation->id))))
+            ->where('opened_at', '<=', $conversation->opened_at)
+            ->where(fn (Builder $query) => $query
+                ->where('opened_at', '<', $conversation->opened_at)
+                ->orWhere('id', '<', $conversation->id))
             ->orderByDesc('opened_at')
             ->orderByDesc('id');
     }
@@ -447,7 +405,7 @@ class Conversation extends Model
             return Conversation::query()->whereRaw('1 = 0');
         }
 
-        return static::withLegacy()
+        return Conversation::query()
             ->where('contact_id', $contact->id)
             ->whereNotNull('closed_at')
             ->orderByDesc('opened_at')
@@ -582,16 +540,16 @@ class Conversation extends Model
     }
 
     /**
-     * Open conversations with the Bela whose lead has waited longer than `services.bela.reply_alert_minutes`
+     * Open conversations with the AI whose lead has waited longer than `services.ai.reply_alert_minutes`
      * (but less than a day, so old ones parked in the stage are not swept in), not warned about yet; after a
-     * request of the team the Bela gets the same time again.
+     * request of the team the AI gets the same time again.
      *
      * @param  Builder<Conversation>  $query
      */
     #[Scope]
     protected function awaitingAiReplyTooLong(Builder $query): void
     {
-        $limit = now()->subMinutes(max(1, (int) config('services.bela.reply_alert_minutes')));
+        $limit = now()->subMinutes(max(1, (int) config('services.ai.reply_alert_minutes')));
 
         $query->whereNull('closed_at')
             ->whereHas('stage', fn (Builder $stage) => $stage->where('handled_by_ai', true))
@@ -616,7 +574,7 @@ class Conversation extends Model
     }
 
     /**
-     * Open, with the Bela and the lead waiting: the only state where "the Bela did not answer" holds.
+     * Open, with the AI and the lead waiting: the only state where "the AI did not answer" holds.
      */
     private function stillWaitsForAi(): bool
     {

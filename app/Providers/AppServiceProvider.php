@@ -7,9 +7,6 @@ use App\Models\User;
 use App\Services\Ai\ClaudeConversationSummarizer;
 use App\Services\Ai\ConversationSummarizer;
 use App\Services\Ai\NullConversationSummarizer;
-use App\Services\LaraTransfer\HttpLaraTransferClient;
-use App\Services\LaraTransfer\LaraTransferClient;
-use App\Services\LaraTransfer\UnconfiguredLaraTransferClient;
 use App\Services\N8n\HttpN8nClient;
 use App\Services\N8n\N8nClient;
 use App\Services\N8n\UnconfiguredN8nClient;
@@ -67,22 +64,6 @@ class AppServiceProvider extends ServiceProvider
             }
 
             return new GraphWhatsappCloudApi($token, (string) config('services.whatsapp.graph_version'));
-        });
-
-        $this->app->bind(LaraTransferClient::class, function (): LaraTransferClient {
-            $url = (string) config('services.laratransfer.url');
-
-            if ($url === '') {
-                return new UnconfiguredLaraTransferClient;
-            }
-
-            return new HttpLaraTransferClient(
-                $url,
-                (string) config('services.laratransfer.token'),
-                (int) config('services.laratransfer.timeout'),
-                (int) config('services.laratransfer.transfers_limit'),
-                (int) config('services.laratransfer.sync_timeout'),
-            );
         });
 
         $this->app->bind(N8nClient::class, function (): N8nClient {

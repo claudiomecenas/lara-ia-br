@@ -28,7 +28,7 @@
                 size="sm"
                 :class="$aiClosurePending ? 'ring-2 ring-warning-400 dark:ring-warning-500' : ''"
             >
-                Fechada pela {{ config('services.n8n.ai_name') }}
+                Fechada pela IA
             </x-filament::badge>
         </div>
     @endif
@@ -40,7 +40,7 @@
     @if ($attention === 'handoff')
         <div class="mb-2">
             <x-filament::badge color="warning" icon="heroicon-m-arrow-right-circle" size="sm">
-                Transferida pela {{ config('services.n8n.ai_name') }}
+                Transferida pela IA
             </x-filament::badge>
         </div>
     @endif

@@ -56,7 +56,7 @@ it('refuses to return a conversation without attendant', function () {
     app(ReturnConversation::class)->handle(Conversation::factory()->create(), User::factory()->create());
 })->throws(ConversationActionNotAllowed::class, 'A conversa não tem atendente');
 
-it('transfers a conversation between attendants', function () {
+it('hands a conversation over between attendants', function () {
     $from = User::factory()->create(['name' => 'Ingrid']);
     $to = User::factory()->create(['name' => 'Felipe']);
     $conversation = Conversation::factory()->assignedTo($from)->create();

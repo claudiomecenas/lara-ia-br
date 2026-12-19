@@ -6,7 +6,7 @@ use App\Support\ContactEmailBackfill;
 
 it('copies the existing contact emails to contact_emails', function () {
     $manual = Contact::factory()->create(['email' => 'ana@exemplo.com']);
-    $jetsales = Contact::factory()->jetsales()->create(['email' => 'bia@exemplo.com']);
+    $fromWhatsapp = Contact::factory()->whatsapp()->create(['email' => 'bia@exemplo.com']);
     Contact::factory()->simulation()->create(['email' => 'sim@exemplo.com']);
     Contact::factory()->create(['email' => null]);
 
@@ -18,7 +18,7 @@ it('copies the existing contact emails to contact_emails', function () {
     expect($created)->toBe(2)
         ->and(ContactEmail::query()->count())->toBe(2)
         ->and(ContactEmail::query()->where('contact_id', $manual->id)->firstOrFail()->source->value)->toBe('manual')
-        ->and(ContactEmail::query()->where('contact_id', $jetsales->id)->firstOrFail()->source->value)->toBe('jetsales');
+        ->and(ContactEmail::query()->where('contact_id', $fromWhatsapp->id)->firstOrFail()->source->value)->toBe('manual');
 });
 
 it('is idempotent', function () {

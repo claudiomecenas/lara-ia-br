@@ -19,11 +19,14 @@ class AiFallbackAlertMail extends Mailable implements ShouldQueue
 
     public function envelope(): Envelope
     {
-        return new Envelope(subject: "[Lara Atende] IA em reserva: {$this->incident->feature}");
+        return new Envelope(subject: '['.config('app.name')."] IA de Fallback acionada: {$this->incident->feature}");
     }
 
     public function content(): Content
     {
-        return new Content(view: 'mail.ai-fallback-alert');
+        return new Content(view: 'mail.ai-fallback-alert', with: [
+            'appName' => (string) config('app.name'),
+            'aiName' => (string) config('services.n8n.ai_name'),
+        ]);
     }
 }

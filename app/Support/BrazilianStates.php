@@ -69,7 +69,7 @@ final class BrazilianStates
     }
 
     /**
-     * The state written as free text (LaraTransfer): the abbreviation, or the full name without
+     * The state written as free text: the abbreviation, or the full name without
      * caring for case or accents; anything else is null.
      */
     public static function fromText(?string $text): ?string

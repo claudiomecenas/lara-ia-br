@@ -46,7 +46,7 @@ describe('as messages arrive', function () {
     it('clears the wait on a reply of the ai', function () {
         $withAi = Conversation::factory()->for($this->sdr)->create();
         ($this->inbound)($withAi);
-        app(RecordAiMessage::class)->handle($withAi, 'Olá, aqui é a Bela', 'Bela');
+        app(RecordAiMessage::class)->handle($withAi, 'Olá, aqui é a IA', 'Zeta');
 
         expect($withAi->fresh()->awaiting_reply_since)->toBeNull();
     });
@@ -73,9 +73,9 @@ describe('as messages arrive', function () {
         $withAi = Conversation::factory()->for($this->sdr)->create();
         ($this->inbound)($withAi);
         ($this->at)('12:02:00');
-        app(RecordAiMessage::class)->handle($withAi, 'Vou te passar para a equipe', 'Bela');
+        app(RecordAiMessage::class)->handle($withAi, 'Vou te passar para a equipe', 'Zeta');
         ($this->at)('12:03:00');
-        app(HandOffFromAi::class)->handle($withAi, 'Resumo', 'Bela');
+        app(HandOffFromAi::class)->handle($withAi, 'Resumo', 'Zeta');
 
         expect($withAi->fresh()->awaiting_reply_since?->toDateTimeString())->toBe('2026-11-13 12:03:00');
     });
@@ -148,18 +148,17 @@ describe('filling the conversations that already exist', function () {
             ->and($other->fresh()->awaiting_reply_since)->toBeNull();
     });
 
-    it('leaves closed, simulated and legacy conversations alone', function () {
+    it('leaves closed and simulated conversations alone', function () {
         $closed = Conversation::factory()->closed()->create();
         $simulated = Conversation::factory()->simulation()->for(Contact::factory()->simulation())->create();
-        $legacy = Conversation::factory()->legacy()->create();
 
-        foreach ([$closed, $simulated, $legacy] as $conversation) {
+        foreach ([$closed, $simulated] as $conversation) {
             ($this->message)($conversation, 'inbound', '08:00:00');
         }
 
         AwaitingReplyBackfill::run();
 
-        foreach ([$closed, $simulated, $legacy] as $conversation) {
+        foreach ([$closed, $simulated] as $conversation) {
             expect(Conversation::query()->withoutGlobalScopes()->findOrFail($conversation->id)->awaiting_reply_since)->toBeNull();
         }
     });

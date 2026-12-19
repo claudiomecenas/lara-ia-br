@@ -15,7 +15,7 @@ class MarketingEmailExportController extends Controller
     {
         return response()->streamDownload(
             MarketingEmailExport::stream(),
-            MarketingEmailExport::fileName(null),
+            MarketingEmailExport::fileName(),
             ['Content-Type' => 'text/csv; charset=UTF-8'],
         );
     }

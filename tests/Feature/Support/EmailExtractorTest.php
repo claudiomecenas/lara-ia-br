@@ -16,8 +16,8 @@ it('returns unique emails in order of appearance', function () {
         ->toBe(['a@exemplo.com', 'b@exemplo.com']);
 });
 
-it('ignores company domains and automatic senders', function () {
-    expect(EmailExtractor::extract('reservas@seutransfer.com.br'))->toBe([])
+it('ignores the example domain and automatic senders', function () {
+    expect(EmailExtractor::extract('reservas@example.com'))->toBe([])
         ->and(EmailExtractor::extract('noreply@loja.com.br'))->toBe([])
         ->and(EmailExtractor::extract('x@EXAMPLE.com'))->toBe([]);
 });
@@ -29,7 +29,7 @@ it('honours the configured ignored domains', function () {
 });
 
 it('returns nothing when there is no email', function () {
-    expect(EmailExtractor::extract('olá, quero um transfer'))->toBe([]);
+    expect(EmailExtractor::extract('olá, quero um orçamento'))->toBe([]);
 });
 
 it('suggests a fix for likely typos', function () {
@@ -57,7 +57,11 @@ it('drops a sentence dot after a com.br address', function () {
 });
 
 it('tells whether an address is ignored', function () {
-    expect(EmailExtractor::isIgnored('reservas@seutransfer.com.br'))->toBeTrue()
+    expect(EmailExtractor::isIgnored('reservas@example.com'))->toBeTrue()
         ->and(EmailExtractor::isIgnored('NoReply@loja.com.br'))->toBeTrue()
         ->and(EmailExtractor::isIgnored('ana@exemplo.com'))->toBeFalse();
+});
+
+it('ignores only an invented domain by default', function () {
+    expect(config('marketing.ignored_email_domains'))->toBe(['example.com']);
 });

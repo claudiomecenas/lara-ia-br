@@ -114,7 +114,7 @@ it('highlights unread lead messages and ai hand-offs, but not unread messages wi
 
     expect(substr_count($html, 'data-attention="message"'))->toBe(1)
         ->and(substr_count($html, 'data-attention="handoff"'))->toBe(1)
-        ->and($html)->toContain('Transferida pela Bela');
+        ->and($html)->toContain('Transferida pela IA');
 });
 
 it('reloads when a conversation changes in real time', function () {
@@ -158,16 +158,16 @@ it('filters the conversations closed by the ai in Fechados', function () {
         ->for(Contact::factory()->state(['name' => 'Otávio Fechado Pela IA']))
         ->create(['closed_by_ai' => true, 'closed_by_user_id' => null, 'ai_closure_reviewed_at' => null]);
 
-    Livewire::withQueryParams(['aba' => 'fechados', 'fechadas' => 'bela'])
+    Livewire::withQueryParams(['aba' => 'fechados', 'fechadas' => 'ia'])
         ->test(ConversationList::class)
-        ->assertSet('closedFilter', 'bela')
+        ->assertSet('closedFilter', 'ia')
         ->assertSee('Otávio Fechado Pela IA')
-        ->assertSee('Fechada pela Bela')
+        ->assertSee('Fechada pela IA')
         ->assertDontSee('Juliana Fechada');
 
     Livewire::test(ConversationList::class)
         ->set('tab', 'fechados')
-        ->set('closedFilter', 'bela')
+        ->set('closedFilter', 'ia')
         ->assertSee('Otávio Fechado Pela IA')
         ->assertDontSee('Juliana Fechada')
         ->call('toggleClosedFilter')
@@ -178,7 +178,7 @@ it('filters the conversations closed by the ai in Fechados', function () {
 
 it('ignores the closed filter outside Fechados', function () {
     Livewire::test(ConversationList::class)
-        ->set('closedFilter', 'bela')
+        ->set('closedFilter', 'ia')
         ->assertSee('Mariana Ativa');
 });
 
@@ -189,10 +189,10 @@ it('shows the closed by the ai chip with the pending review count only in Fechad
         ->create(['closed_by_ai' => true, 'closed_by_user_id' => null, 'ai_closure_reviewed_at' => now()]);
 
     Livewire::test(ConversationList::class)
-        ->assertDontSee('Fechadas pela Bela')
+        ->assertDontSee('Fechadas pela IA')
         ->call('setTab', 'fechados')
         ->assertSeeHtml('data-closed-filter-count="2"')
-        ->assertSee('Fechadas pela Bela');
+        ->assertSee('Fechadas pela IA');
 });
 
 it('highlights the closed by the ai badge until the closure is reviewed', function () {
@@ -283,7 +283,7 @@ it('keeps a lead in the closed by the ai filter when a later conversation was cl
         ->set('tab', 'fechados')
         ->assertSee('fechada pela equipe')
         ->assertDontSee('fechada pela ia')
-        ->set('closedFilter', 'bela')
+        ->set('closedFilter', 'ia')
         ->assertSee('fechada pela ia')
         ->assertDontSee('fechada pela equipe');
 
@@ -300,15 +300,15 @@ it('limits Fechados by leads, not by conversations', function () {
         ->assertSee('Juliana Fechada');
 });
 
-it('does not count the JetSales legacy among the closed conversations of the lead in Fechados', function () {
+it('counts only the closed conversations of the lead in Fechados', function () {
     $contact = Contact::factory()->create(['name' => 'Helena Recorrente']);
     Conversation::factory()->closed()->for($contact)->count(2)->create();
-    Conversation::factory()->legacy()->for($contact)->count(3)->create();
+    Conversation::factory()->for($contact)->create();
 
     Livewire::test(ConversationList::class)
         ->call('setTab', 'fechados')
         ->assertSeeHtml('data-closed-count="2"')
-        ->assertDontSeeHtml('data-closed-count="5"');
+        ->assertDontSeeHtml('data-closed-count="3"');
 });
 
 it('starts a conversation with a contact chosen in the Chat and opens it', function () {
@@ -397,7 +397,7 @@ it('refuses in the dialog a phone that already belongs to a contact', function (
 })->with([
     'live contact' => ['live', 'Já existe um contato com este telefone.'],
     'contact in the trash' => ['trashed', 'Este telefone é de um contato na lixeira; restaure-o'],
-    'simulator contact' => ['simulation', 'Este telefone é reservado ao simulador da Bela.'],
+    'simulator contact' => ['simulation', 'Este telefone é reservado ao simulador da IA.'],
 ]);
 
 it('validates name and phone of the new contact in the dialog', function () {

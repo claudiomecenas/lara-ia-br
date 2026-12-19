@@ -13,6 +13,31 @@ jobs:
   ci:
     runs-on: ubuntu-latest
 
+    # The schema is PostgreSQL-only (unaccent, check constraint, index on lower(title)), so CI runs on
+    # the same database as Sail. Throwaway credentials: this database lives only for the job.
+    env:
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_DATABASE: laravel
+      DB_USERNAME: sail
+      DB_PASSWORD: password
+
+    services:
+      pgsql:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: laravel
+          POSTGRES_USER: sail
+          POSTGRES_PASSWORD: password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sail -d laravel"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -22,7 +47,9 @@ jobs:
       - name: Setup PHP
         uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2
         with:
-          php-version: '8.3'
+          # Same as the Sail runtime; the locked Symfony 8 packages need PHP 8.4.1 or newer.
+          php-version: '8.5'
+          extensions: pdo_pgsql, pgsql, gd, exif, intl
           tools: composer:v2
           coverage: none
 
@@ -30,6 +57,12 @@ jobs:
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: '22'
+
+      # phpunit.xml sends the suite to the database `testing`; `composer setup` migrates `laravel`.
+      - name: Create the test database
+        run: psql -h 127.0.0.1 -U sail -d laravel -c 'CREATE DATABASE testing'
+        env:
+          PGPASSWORD: password
 
       - name: Setup Application
         run: composer setup

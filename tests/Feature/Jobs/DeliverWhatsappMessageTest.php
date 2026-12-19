@@ -37,12 +37,12 @@ it('sends the text to the Meta id of the contact, by the number of the conversat
 });
 
 it('puts the name of who answers in bold above the text the contact reads', function () {
-    $message = ($this->pending)(['sender_name' => 'Marina Duarte', 'body' => "Boa noite!\nSeu transfer está confirmado."]);
+    $message = ($this->pending)(['sender_name' => 'Marina Duarte', 'body' => "Boa noite!\nSeu pedido está confirmado."]);
 
     ($this->deliver)($message);
 
-    expect($this->api->sent[0]['body'])->toBe("*Marina Duarte*\nBoa noite!\nSeu transfer está confirmado.")
-        ->and($message->fresh()->body)->toBe("Boa noite!\nSeu transfer está confirmado.");
+    expect($this->api->sent[0]['body'])->toBe("*Marina Duarte*\nBoa noite!\nSeu pedido está confirmado.")
+        ->and($message->fresh()->body)->toBe("Boa noite!\nSeu pedido está confirmado.");
 });
 
 it('keeps the bold of the name whole when the name has asterisks, breaks or spare spaces', function () {
@@ -157,12 +157,10 @@ it('fails the message when no number is active anymore', function () {
         ->and($message->fresh()->delivery_error)->toBe('Nenhum número do WhatsApp ativo');
 });
 
-it('never sends for simulated or legacy conversations', function () {
+it('never sends for simulated conversations', function () {
     $simulated = Conversation::factory()->simulation()->for(Contact::factory()->simulation())->create();
-    $legacy = Conversation::factory()->legacy()->create();
 
     ($this->deliver)(($this->pending)(conversation: $simulated));
-    ($this->deliver)(($this->pending)(conversation: $legacy));
 
     expect($this->api->attempts)->toBe(0);
 });
@@ -220,12 +218,12 @@ it('lets the retry of a transient failure send, and leaves no trace of the attem
         ->and($message->fresh()->meta['delivery']['sending'] ?? false)->toBeFalse();
 });
 
-it('sends to the number the JetSales had when the contact never wrote to Lara Atende', function () {
-    $this->contact->forceFill(['wa_id' => null, 'jetsales_data' => [['id' => '500001', 'number' => '551199990001']]])->save();
+it('sends to the digits of the phone when the contact never wrote here', function () {
+    $this->contact->forceFill(['wa_id' => null])->save();
 
     ($this->deliver)(($this->pending)());
 
-    expect($this->api->sent[0]['to'])->toBe('551199990001');
+    expect($this->api->sent[0]['to'])->toBe(ltrim($this->contact->phone, '+'));
 });
 
 it('sends a template by the number stored in it, even if the conversation is on another number by then', function () {

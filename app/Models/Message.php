@@ -5,7 +5,6 @@ namespace App\Models;
 use App\Enums\DeliveryStatus;
 use App\Enums\MessageKind;
 use App\Enums\MessageType;
-use App\Models\Scopes\NotLegacy;
 use App\Models\Scopes\NotSimulated;
 use Carbon\CarbonImmutable;
 use Database\Factories\MessageFactory;
@@ -29,7 +28,6 @@ use Illuminate\Support\Facades\Storage;
  * @property array<string, mixed>|null $meta
  * @property DeliveryStatus|null $delivery_status where a message sent over WhatsApp by the panel is; null otherwise
  * @property string|null $delivery_error why the delivery failed, in Portuguese
- * @property string|null $jetsales_id id of the message in the JetSales, for imported ones
  * @property int|null $whatsapp_number_id number a message of the client arrived by; null for everything else
  * @property int|null $reply_to_message_id message this one quotes; null when it quotes none
  * @property CarbonImmutable|null $created_at
@@ -39,7 +37,7 @@ use Illuminate\Support\Facades\Storage;
  * @property-read WhatsappNumber|null $whatsappNumber
  * @property-read Message|null $replyTo
  */
-#[Fillable(['conversation_id', 'type', 'kind', 'user_id', 'sender_name', 'body', 'wamid', 'media_path', 'media_mime', 'meta', 'jetsales_id', 'delivery_status', 'delivery_error', 'whatsapp_number_id', 'reply_to_message_id'])]
+#[Fillable(['conversation_id', 'type', 'kind', 'user_id', 'sender_name', 'body', 'wamid', 'media_path', 'media_mime', 'meta', 'delivery_status', 'delivery_error', 'whatsapp_number_id', 'reply_to_message_id'])]
 class Message extends Model
 {
     /** @use HasFactory<MessageFactory> */
@@ -85,7 +83,7 @@ class Message extends Model
      */
     public function conversation(): BelongsTo
     {
-        return $this->belongsTo(Conversation::class)->withoutGlobalScopes([NotSimulated::class, NotLegacy::class]);
+        return $this->belongsTo(Conversation::class)->withoutGlobalScope(NotSimulated::class);
     }
 
     /**

@@ -2,7 +2,6 @@
     /** @var \App\Livewire\Chat\ConversationThread $this */
     /** @var \App\Models\Conversation $conversation */
     $state = $this->whatsappState;
-    $aiName = config('services.n8n.ai_name');
     // Where there is no field (no note permission), the notices still get their own slim line.
     $contextLine = 'lara-touch-actions flex flex-wrap items-center justify-end gap-x-3 gap-y-1 border-t border-gray-200 px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-xs text-gray-600 dark:border-white/10 dark:text-gray-300';
 @endphp
@@ -51,7 +50,7 @@
         wire:key="composer-notes-only"
         :notes-only="true"
         :emoji="true"
-        :note-hint="'Orientação para a '.$aiName"
+        :note-hint="'Orientação para a IA'"
         x-on:submit="$dispatch('chat-sending')"
     >
         <x-slot:context>@include('livewire.chat.thread-dock-context')</x-slot:context>

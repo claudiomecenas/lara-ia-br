@@ -8,7 +8,7 @@ use Carbon\CarbonImmutable;
 
 beforeEach(function () {
     CarbonImmutable::setTestNow('2026-11-23 12:00:00');
-    config(['services.bela.reply_alert_minutes' => 5, 'services.n8n.ai_name' => 'Bela']);
+    config(['services.ai.reply_alert_minutes' => 5, 'services.n8n.ai_name' => 'Zeta']);
     $this->sdr = Stage::factory()->handledByAi()->create();
 });
 
@@ -22,7 +22,7 @@ it('marks the conversation and records the event', function () {
     $conversation->refresh();
     expect($conversation->ai_reply_failed_at?->toDateTimeString())->toBe('2026-11-23 12:00:00')
         ->and($conversation->messages()->where('type', MessageType::Event)->value('body'))
-        ->toBe('A Bela não respondeu ao lead há mais de 5 minutos');
+        ->toBe('A IA não respondeu ao lead há mais de 5 minutos');
 });
 
 it('does not mark what no longer applies', function (string $case) {

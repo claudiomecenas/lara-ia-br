@@ -31,7 +31,7 @@ class SendAgentMessage
     /**
      * Store an attendant reply and, with WhatsApp configured, queue its delivery to the contact.
      * Replying to a pending conversation accepts it first; replying to a colleague's conversation,
-     * of any role, transfers it to the sender. Free text only goes out inside the 24 hour window.
+     * of any role, hands it over to the sender. Free text only goes out inside the 24 hour window.
      */
     public function handle(Conversation $conversation, User $user, string $body, ?int $replyToMessageId = null): Message
     {

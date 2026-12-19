@@ -14,7 +14,7 @@ use Tests\Support\FakeN8nClient;
 beforeEach(function () {
     Queue::fake();
     CarbonImmutable::setTestNow('2026-11-23 13:30:00');
-    config(['services.n8n.ai_name' => 'Bela']);
+    config(['services.n8n.ai_name' => 'Zeta']);
     loginAsAttendant();
     $this->n8n = new FakeN8nClient;
     app()->instance(N8nClient::class, $this->n8n);
@@ -26,10 +26,11 @@ beforeEach(function () {
 
 afterEach(fn () => CarbonImmutable::setTestNow());
 
-it('shows the button when the lead waits for the Bela inside the window', function () {
+it('shows the button when the lead waits for the AI inside the window', function () {
     ($this->thread)(($this->waiting)())
         ->assertActionVisible('requestAiReply')
-        ->assertSee('Fazer a Bela responder');
+        ->assertSee('Fazer a IA responder')
+        ->assertDontSee('Fazer a Zeta responder');
 });
 
 it('hides the button when it cannot work', function (string $case) {
@@ -48,17 +49,17 @@ it('asks the n8n when clicked', function () {
     $conversation = ($this->waiting)();
     $message = Message::factory()->for($conversation)->create(['type' => 'inbound']);
 
-    ($this->thread)($conversation)->callAction('requestAiReply')->assertNotified('A Bela foi chamada');
+    ($this->thread)($conversation)->callAction('requestAiReply')->assertNotified('A IA foi chamada');
 
     expect($this->n8n->calls())->toBe([['conversation_id' => $conversation->id, 'message_id' => $message->id]]);
 });
 
 it('shows the failure banner only while the conversation is marked', function () {
     ($this->thread)(($this->waiting)(['ai_reply_failed_at' => now()->subMinutes(2)]))
-        ->assertSee('A Bela não respondeu desde 10h20');
+        ->assertSee('A IA não respondeu desde 10h20');
 
     ($this->thread)(($this->waiting)())->assertDontSee('não respondeu desde');
 
     ($this->thread)(($this->waiting)(['awaiting_reply_since' => now()->subHours(20), 'ai_reply_failed_at' => now()->subHours(19)]))
-        ->assertSee('A Bela não respondeu desde 22/11 às 14h30');
+        ->assertSee('A IA não respondeu desde 22/11 às 14h30');
 });

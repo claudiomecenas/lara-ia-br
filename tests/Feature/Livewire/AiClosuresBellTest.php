@@ -15,7 +15,7 @@ it('renders the number of unreviewed AI closures', function () {
     Livewire::test(AiClosuresBell::class)
         ->assertSet('count', 2)
         ->assertSee('2')
-        ->assertViewHas('chatUrl', Chat::getUrl(['aba' => 'fechados', 'fechadas' => 'bela']));
+        ->assertViewHas('chatUrl', Chat::getUrl(['aba' => 'fechados', 'fechadas' => 'ia']));
 });
 
 it('recounts when a conversation is closed by the AI', function () {

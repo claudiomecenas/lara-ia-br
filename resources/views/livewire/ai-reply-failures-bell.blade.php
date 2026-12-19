@@ -4,7 +4,7 @@
             <button
                 type="button"
                 x-on:click="open = ! open"
-                title="Leads sem resposta da {{ $aiName }}"
+                title="Leads sem resposta da IA"
                 class="flex items-center gap-1 text-danger-600 hover:text-danger-700 dark:text-danger-400 dark:hover:text-danger-300"
             >
                 <x-filament::icon icon="heroicon-o-exclamation-triangle" class="size-6" />
@@ -17,7 +17,7 @@
                 x-transition
                 class="fixed inset-x-4 top-[calc(var(--topbar-height,4rem)+0.25rem)] z-50 rounded-lg lg:absolute lg:inset-x-auto lg:end-0 lg:top-full lg:mt-2 lg:w-72 bg-white p-2 shadow-lg ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10"
             >
-                <p class="px-2 py-1 text-xs font-medium text-gray-500 dark:text-gray-400">A {{ $aiName }} não respondeu</p>
+                <p class="px-2 py-1 text-xs font-medium text-gray-500 dark:text-gray-400">A IA não respondeu</p>
                 <ul class="max-h-80 overflow-y-auto">
                     @foreach ($items as $item)
                         <li>

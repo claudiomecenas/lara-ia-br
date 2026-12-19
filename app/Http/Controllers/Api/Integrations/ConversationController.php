@@ -13,7 +13,6 @@ use App\Http\Resources\Integrations\ConversationStateResource;
 use App\Http\Resources\Integrations\MessageResource;
 use App\Models\Conversation;
 use App\Support\AiMessageBudget;
-use App\Support\ContactContext;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -21,18 +20,9 @@ use Illuminate\Http\JsonResponse;
  */
 class ConversationController extends Controller
 {
-    public function show(int $conversation, ContactContext $contactContext): JsonResponse
+    public function show(int $conversation): JsonResponse
     {
-        $conversation = $this->find($conversation);
-
-        // Só a foto que falhou é tirada de novo; `ok`, `unconfigured` e conversas sem foto ficam como estão.
-        // Na simulação vale o telefone real; nas conversas reais, null cai no telefone do contato.
-        if (ContactContext::isUnavailable($conversation)) {
-            $conversation->loadMissing('simulation');
-            $contactContext->capture($conversation, $conversation->simulation?->phone);
-        }
-
-        return response()->json(ConversationStateResource::withHistory($conversation)->resolve());
+        return response()->json(ConversationStateResource::withHistory($this->find($conversation))->resolve());
     }
 
     public function storeAiMessage(AiMessageRequest $request, int $conversation, RecordAiMessage $recordAiMessage): JsonResponse

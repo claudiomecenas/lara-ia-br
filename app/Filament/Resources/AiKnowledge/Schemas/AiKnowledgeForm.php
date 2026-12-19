@@ -3,7 +3,6 @@
 namespace App\Filament\Resources\AiKnowledge\Schemas;
 
 use App\Enums\AiKnowledgeStatus;
-use App\Filament\Resources\AiKnowledge\AiKnowledgeResource;
 use App\Models\AiKnowledge;
 use App\Support\LocalTime;
 use Closure;
@@ -26,8 +25,6 @@ class AiKnowledgeForm
 
     public static function configure(Schema $schema): Schema
     {
-        $ai = AiKnowledgeResource::aiName();
-
         return $schema->columns(1)->components([
             TextInput::make('title')
                 ->label('Título')
@@ -50,8 +47,8 @@ class AiKnowledgeForm
                 ->helperText('Como os clientes costumam chamar, com apelidos e erros comuns, separados por vírgula. Opcional.')
                 ->maxLength(self::KEYWORDS_MAX),
             Textarea::make('content')
-                ->label("O que a {$ai} deve saber")
-                ->helperText("Escreva fatos: o que é, onde, quando e o que muda no atendimento. Não escreva preço nem promessa de vaga: a {$ai} não repassa.")
+                ->label('O que a IA deve saber')
+                ->helperText('Escreva fatos: o que é, onde, quando e o que muda no atendimento. Não escreva preço nem promessa de vaga: a IA não repassa.')
                 ->required()
                 ->rows(8)
                 ->maxLength(self::CONTENT_MAX)
@@ -63,7 +60,7 @@ class AiKnowledgeForm
                 }),
             DatePicker::make('expires_on')
                 ->label('Vale até')
-                ->helperText("Opcional. Depois desse dia a {$ai} deixa de usar este texto.")
+                ->helperText('Opcional. Depois desse dia a IA deixa de usar este texto.')
                 ->format('Y-m-d'),
             Select::make('status')
                 ->label('Situação')
@@ -71,7 +68,7 @@ class AiKnowledgeForm
                 ->default(AiKnowledgeStatus::Testing->value)
                 ->required()
                 ->selectablePlaceholder(false)
-                ->helperText("Em teste, só o Simulador usa este texto. Ativo, vale para todos os atendimentos da {$ai} a partir da próxima mensagem.")
+                ->helperText('Em teste, só o Simulador usa este texto. Ativo, vale para todos os atendimentos da IA a partir da próxima mensagem.')
                 ->rule(fn (Get $get, ?AiKnowledge $record): Closure => function (string $attribute, mixed $value, Closure $fail) use ($get, $record): void {
                     if (! self::wouldBeInUse($value, $get('expires_on'))) {
                         return;

@@ -11,7 +11,7 @@ use Livewire\Attributes\On;
 use Livewire\Component;
 
 /**
- * Mounted in the panel top bar next to the AI closures bell: the conversations the Bela left without a reply.
+ * Mounted in the panel top bar next to the AI closures bell: the conversations the AI left without a reply.
  */
 class AiReplyFailuresBell extends Component
 {
@@ -64,7 +64,6 @@ class AiReplyFailuresBell extends Component
         return view('livewire.ai-reply-failures-bell', [
             'items' => $items,
             'more' => max(0, $this->count - self::LISTED),
-            'aiName' => config('services.n8n.ai_name'),
         ]);
     }
 }

@@ -43,14 +43,12 @@ it('returns the open conversation of the contact instead of opening another', fu
         ->and(Conversation::query()->count())->toBe(2);
 });
 
-it('opens a new conversation for a contact that only has closed or legacy ones', function () {
+it('opens a new conversation for a contact that only has closed ones', function () {
     Conversation::factory()->closed()->for($this->contact)->create();
-    Conversation::factory()->legacy()->for($this->contact)->create();
 
     $conversation = app(StartConversationWithContact::class)->handle($this->contact, $this->user);
 
     expect($conversation->isOpen())->toBeTrue()
-        ->and($conversation->is_legacy)->toBeFalse()
         ->and(Conversation::query()->open()->where('contact_id', $this->contact->id)->count())->toBe(1);
 });
 

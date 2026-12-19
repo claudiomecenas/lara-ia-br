@@ -3,7 +3,7 @@
     $time = \App\Support\LocalTime::format($message->created_at, 'H:i');
 @endphp
 
-{{-- Simulator bubbles: the tester writes on the right as the lead, the Bela answers on the left. --}}
+{{-- Simulator bubbles: the tester writes on the right as the lead, the AI answers on the left. --}}
 @switch($message->type)
     @case(\App\Enums\MessageType::Event)
         <div class="flex justify-center">
@@ -28,7 +28,7 @@
         @break
 
     @default
-        <div class="flex justify-start" data-side="bela">
+        <div class="flex justify-start" data-side="ai">
             <div class="max-w-[85%] lg:max-w-[75%] rounded-2xl rounded-tl-sm bg-white px-3 py-2 text-sm text-gray-950 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-800 dark:text-white dark:ring-white/10">
                 <p class="mb-0.5 text-xs font-semibold text-gray-700 dark:text-gray-300">{{ $message->sender_name }}</p>
                 <p class="whitespace-pre-line break-words">{{ $message->body }}</p>

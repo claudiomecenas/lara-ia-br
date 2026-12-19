@@ -9,22 +9,18 @@ use App\Models\Contact;
 use App\Models\Simulation;
 use App\Models\Stage;
 use App\Models\User;
-use App\Support\ContactContext;
 use App\Support\PhoneNormalizer;
 use App\Support\SimulationPhones;
 use Illuminate\Support\Facades\DB;
 
 class StartSimulation
 {
-    public function __construct(
-        private OpenConversation $openConversation,
-        private ContactContext $contactContext,
-    ) {}
+    public function __construct(private OpenConversation $openConversation) {}
 
     /**
-     * Abre uma conversa simulada com a Bela: contato sintético, conversa marcada como simulação
+     * Abre uma conversa simulada com a IA: contato sintético, conversa marcada como simulação
      * na etapa da IA e o registro da simulação. No modo cliente, o telefone real só serve para
-     * a consulta ao LaraTransfer e às conversas anteriores; nenhum contato real é tocado.
+     * achar as conversas anteriores; nenhum contato real é tocado.
      */
     public function handle(User $user, SimulationMode $mode, ?string $phone = null, ?string $clientName = null): Simulation
     {
@@ -35,9 +31,9 @@ class StartSimulation
                 ?? throw new ConversationActionNotAllowed('Informe o telefone do cliente');
         }
 
-        $stage = Stage::aiStage() ?? throw new ConversationActionNotAllowed('Nenhuma etapa da Bela ativa');
+        $stage = Stage::aiStage() ?? throw new ConversationActionNotAllowed('Nenhuma etapa da IA ativa');
 
-        $simulation = DB::transaction(function () use ($user, $mode, $realPhone, $clientName, $stage): Simulation {
+        return DB::transaction(function () use ($user, $mode, $realPhone, $clientName, $stage): Simulation {
             $contact = Contact::query()->create([
                 'name' => $clientName ?? 'Simulação',
                 'phone' => SimulationPhones::next(),
@@ -62,12 +58,5 @@ class StartSimulation
                 'finished_at' => null,
             ]);
         });
-
-        // Fora da transação: a consulta ao LaraTransfer pode demorar e nunca lança.
-        // No modo cliente vai o telefone real; no modo novo, nada: a captura usa o telefone
-        // sintético, que o LaraTransfer não conhece, e a foto sai `kind: new`.
-        $this->contactContext->capture($simulation->conversation, $realPhone);
-
-        return $simulation;
     }
 }

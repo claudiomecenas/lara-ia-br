@@ -21,7 +21,7 @@ class WhatsappTemplateFactory extends Factory
             'name' => 'retomada_'.fake()->unique()->numerify('###'),
             'language' => 'pt_BR',
             'category' => 'utility',
-            'body' => 'Olá! Aqui é a Seu Transfer. Podemos continuar o seu atendimento?',
+            'body' => 'Olá! Aqui é a Loja Exemplo. Podemos continuar o seu atendimento?',
             'uses_contact_name' => false,
             'uses_attendant_name' => false,
             'is_active' => true,
@@ -31,7 +31,7 @@ class WhatsappTemplateFactory extends Factory
     public function withContactName(): static
     {
         return $this->state(fn (array $attributes): array => [
-            'body' => 'Olá, {{1}}! Aqui é a Seu Transfer. Podemos continuar o seu atendimento?',
+            'body' => 'Olá, {{1}}! Aqui é a Loja Exemplo. Podemos continuar o seu atendimento?',
             'uses_contact_name' => true,
         ]);
     }

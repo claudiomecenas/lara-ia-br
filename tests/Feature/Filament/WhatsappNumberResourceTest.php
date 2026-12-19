@@ -99,7 +99,7 @@ it('keeps one default: marking another unmarks the first, and the default must b
 it('blocks deleting a number in use and deletes a free one', function () {
     loginAsAdministrator();
     $used = WhatsappNumber::factory()->create();
-    Conversation::factory()->legacy()->create(['whatsapp_number_id' => $used->id]);
+    Conversation::factory()->closed()->create(['whatsapp_number_id' => $used->id]);
     $free = WhatsappNumber::factory()->create();
 
     Livewire::test(EditWhatsappNumber::class, ['record' => $used->getRouteKey()])

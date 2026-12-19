@@ -15,7 +15,7 @@ final class OpenAiSpeechToText implements SpeechToText
 
     public const int TIMEOUT_SECONDS = 20;
 
-    private const string PROMPT = 'Mensagem de voz em português do Brasil de um cliente pedindo transfer executivo.';
+    private const string PROMPT = 'Mensagem de voz em português do Brasil de um cliente falando com o atendimento de uma empresa.';
 
     /** @var array<string, string> */
     private const array EXTENSIONS = [

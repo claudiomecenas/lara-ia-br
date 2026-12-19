@@ -13,7 +13,7 @@ class EvaluateSimulation
     public const int COMMENT_MAX = 1000;
 
     /**
-     * Quem testou dá o veredito sobre a Bela numa simulação já encerrada, uma única vez.
+     * Quem testou dá o veredito sobre a IA numa simulação já encerrada, uma única vez.
      */
     public function handle(Simulation $simulation, User $user, SimulationVerdict $verdict, ?string $comment): Simulation
     {

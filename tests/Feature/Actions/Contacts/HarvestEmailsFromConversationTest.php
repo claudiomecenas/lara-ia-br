@@ -108,7 +108,7 @@ it('records a suspected typo as pending and writes one red note', function () {
     $note = Message::where('type', MessageType::Note->value)->sole();
     expect($note->meta)->toBe(['note' => 'email_alert'])
         ->and($note->user_id)->toBeNull()
-        ->and($note->sender_name)->toBe('Lara Atende')
+        ->and($note->sender_name)->toBe(config('app.name'))
         ->and($note->body)->toContain('ana@gmial.com')->toContain('ana@gmail.com')
         ->and($note->body)->toStartWith('⚠ E-mail a conferir:')
         ->and($note->noteLook())->toBe('email_alert')
@@ -194,11 +194,11 @@ it('does nothing for a simulation contact or a trashed one', function () {
     expect(ContactEmail::count())->toBe(0);
 });
 
-it('works with a legacy conversation', function () {
+it('works with a closed conversation', function () {
     [$contact, $conversation] = harvestSetup('ana@exemplo.com');
-    $conversation->forceFill(['is_legacy' => true])->saveQuietly();
+    $conversation->forceFill(['closed_at' => now()])->saveQuietly();
 
-    $result = harvest(Conversation::withLegacy()->findOrFail($conversation->id));
+    $result = harvest($conversation->fresh());
 
     expect($result->added)->toBe(1);
 });

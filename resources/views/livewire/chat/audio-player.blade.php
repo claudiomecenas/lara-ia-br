@@ -1,4 +1,4 @@
-{{-- Player do áudio no balão, como na aba WhatsApp do AppTransfer: toque para ouvir, um por vez. --}}
+{{-- Player do áudio no balão: toque para ouvir, um por vez. --}}
 <div
     x-data="{
         playing: false,

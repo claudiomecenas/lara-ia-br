@@ -58,17 +58,18 @@ return [
     'n8n' => [
         // Segredo que o n8n manda no header X-Integration-Secret. Vazio desliga /api/integrations/* (404).
         'secret' => env('N8N_INTEGRATION_SECRET'),
-        // Nome da IA gravado nas mensagens e notas que o n8n manda.
-        'ai_name' => env('N8N_AI_NAME', 'Bela'),
-        // Teto de segurança do histórico devolvido à Bela; a conversa inteira cabe em condições normais.
+        // Nome da IA gravado nas mensagens e notas que o n8n manda. Linha vazia no .env vale o padrão:
+        // sem nome, o grupo da IA perde o rótulo e as páginas dela sobem para o topo do menu.
+        'ai_name' => trim((string) env('N8N_AI_NAME', '')) ?: 'IA',
+        // Teto de segurança do histórico devolvido à IA; a conversa inteira cabe em condições normais.
         'history_max_messages' => (int) env('N8N_HISTORY_MAX_MESSAGES', 500),
-        // Máximo de mensagens da Bela por conversa; ao passar disso a conversa é entregue à equipe.
+        // Máximo de mensagens da IA por conversa; ao passar disso a conversa é entregue à equipe.
         'ai_message_limit' => (int) env('N8N_AI_MESSAGE_LIMIT', 30),
-        // Webhook do n8n que dispara a resposta da Bela no simulador e no botão "Fazer a Bela responder" do Chat. Vazio desliga os dois.
+        // Webhook do n8n que dispara a resposta da IA no simulador e no botão "Fazer a IA responder" do Chat. Vazio desliga os dois.
         'simulation_webhook_url' => env('N8N_SIMULATION_WEBHOOK_URL'),
         // Tempo limite, em segundos, do disparo ao n8n.
         'simulation_timeout' => (int) env('N8N_SIMULATION_TIMEOUT', 5),
-        // Motivos de fechamento que a Bela pode usar: chave da API => nome do motivo cadastrado.
+        // Motivos de fechamento que a IA pode usar: chave da API => nome do motivo cadastrado.
         'closing_reasons' => [
             'price' => 'Preço',
             'disrespect' => 'Desrespeito',
@@ -77,30 +78,18 @@ return [
         ],
     ],
 
-    'bela' => [
-        // Link das avaliações no Google que a Bela envia ao lead.
-        'google_reviews_url' => env('BELA_GOOGLE_REVIEWS_URL'),
-        // Texto do horário de atendimento que a Bela informa ao lead.
-        'business_hours' => env('BELA_BUSINESS_HOURS') ?: 'em horário comercial',
+    'ai' => [
+        // Link das avaliações no Google que a IA envia ao lead.
+        'google_reviews_url' => env('AI_GOOGLE_REVIEWS_URL'),
+        // Texto do horário de atendimento que a IA informa ao lead.
+        'business_hours' => env('AI_BUSINESS_HOURS') ?: 'em horário comercial',
         // Horas de silêncio do lead até a conversa ser encerrada por "Sem resposta".
-        'silence_hours' => (int) env('BELA_SILENCE_HOURS', 24),
-        'timezone' => 'America/Sao_Paulo',
-        // Minutos de espera do lead sem resposta da Bela até o aviso (bela:watch-replies, a cada minuto).
-        'reply_alert_minutes' => (int) env('BELA_REPLY_ALERT_MINUTES', 5),
-        // Quem recebe o e-mail "A Bela não respondeu", separados por vírgula. Vazio: só o sino.
-        'reply_alert_emails' => env('BELA_REPLY_ALERT_EMAILS'),
-    ],
-
-    'laratransfer' => [
-        // URL base e token da API do LaraTransfer (consulta de transfers do cliente). Vazio desliga a consulta.
-        'url' => env('LARATRANSFER_API_URL'),
-        'token' => env('LARATRANSFER_API_TOKEN'),
-        // Tempo limite, em segundos, da chamada ao LaraTransfer.
-        'timeout' => (int) env('LARATRANSFER_API_TIMEOUT', 3),
-        // Tempo limite, em segundos, de cada página da sincronização diária de clientes.
-        'sync_timeout' => (int) env('LARATRANSFER_SYNC_TIMEOUT', 30),
-        // Quantos transfers recentes do cliente trazer.
-        'transfers_limit' => (int) env('LARATRANSFER_TRANSFERS_LIMIT', 10),
+        'silence_hours' => (int) env('AI_SILENCE_HOURS', 24),
+        'timezone' => env('APP_DISPLAY_TIMEZONE', 'America/Sao_Paulo'),
+        // Minutos de espera do lead sem resposta da IA até o aviso (ai:watch-replies, a cada minuto).
+        'reply_alert_minutes' => (int) env('AI_REPLY_ALERT_MINUTES', 5),
+        // Quem recebe o e-mail "A IA não respondeu", separados por vírgula. Vazio: só o sino.
+        'reply_alert_emails' => env('AI_REPLY_ALERT_EMAILS'),
     ],
 
     'ai_fallback' => [

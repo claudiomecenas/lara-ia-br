@@ -26,10 +26,10 @@ beforeEach(function () {
 it('records the lead message and triggers n8n', function () {
     Event::fake([MessageReceived::class]);
 
-    $message = $this->action->handle($this->simulation, '  Olá, quero um transfer  ');
+    $message = $this->action->handle($this->simulation, '  Olá, quero um orçamento  ');
 
     expect($message->type)->toBe(MessageType::Inbound)
-        ->and($message->body)->toBe('Olá, quero um transfer')
+        ->and($message->body)->toBe('Olá, quero um orçamento')
         ->and($message->wamid)->toBeNull()
         ->and($message->conversation_id)->toBe($this->simulation->conversation_id)
         ->and($this->n8n->calls())->toBe([['conversation_id' => $this->simulation->conversation_id, 'message_id' => $message->id]]);
@@ -69,12 +69,12 @@ it('records an event and fails when n8n is down', function () {
     $this->n8n->failing();
 
     expect(fn () => $this->action->handle($this->simulation, 'Oi'))
-        ->toThrow(ConversationActionNotAllowed::class, 'Não foi possível acionar a Bela');
+        ->toThrow(ConversationActionNotAllowed::class, 'Não foi possível acionar a IA');
 
     $messages = $this->simulation->conversation->messages();
     expect((clone $messages)->where('type', MessageType::Inbound)->value('body'))->toBe('Oi')
-        ->and((clone $messages)->where('type', MessageType::Event)->where('body', 'like', 'Não foi possível acionar a Bela:%')->value('body'))
-        ->toBe('Não foi possível acionar a Bela: n8n indisponível (fake)');
+        ->and((clone $messages)->where('type', MessageType::Event)->where('body', 'like', 'Não foi possível acionar a IA:%')->value('body'))
+        ->toBe('Não foi possível acionar a IA: n8n indisponível (fake)');
 });
 
 it('refuses an empty or too long message', function (string $body) {

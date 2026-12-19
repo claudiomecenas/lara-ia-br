@@ -61,7 +61,7 @@ it('refuses to send through a stale instance of a conversation someone closed', 
     expect($conversation->messages()->where('type', MessageType::Outbound)->count())->toBe(0);
 });
 
-it("transfers a colleague's conversation to whoever replies", function () {
+it("hands a colleague's conversation over to whoever replies", function () {
     $aliah = User::factory()->create(['name' => 'Aliah']);
     $ingrid = User::factory()->create(['name' => 'Ingrid']);
     $conversation = Conversation::factory()->assignedTo($aliah)->create();
@@ -90,7 +90,7 @@ it("ends with no wait for a reply after taking over a colleague's conversation b
     'not waiting' => [null],
 ]);
 
-it('transfers a conversation of a higher-level user too', function () {
+it('hands over a conversation of a higher-level user too', function () {
     $manager = loginAsManager();
     $attendant = loginAsAttendant();
     $conversation = Conversation::factory()->assignedTo($manager)->create();

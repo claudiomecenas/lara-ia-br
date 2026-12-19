@@ -81,11 +81,11 @@ class MessageFactory extends Factory
         ]);
     }
 
-    public function ai(string $name = 'Bela'): static
+    public function ai(?string $name = null): static
     {
         return $this->state(fn (array $attributes): array => [
             'type' => MessageType::Ai,
-            'sender_name' => $name,
+            'sender_name' => $name ?? (string) config('services.n8n.ai_name'),
         ]);
     }
 

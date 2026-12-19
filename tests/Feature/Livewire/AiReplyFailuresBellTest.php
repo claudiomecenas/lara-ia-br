@@ -11,7 +11,7 @@ use Livewire\Livewire;
 
 beforeEach(function () {
     CarbonImmutable::setTestNow('2026-11-23 12:00:00');
-    config(['services.n8n.ai_name' => 'Bela']);
+    config(['services.n8n.ai_name' => 'Zeta']);
     loginAsAttendant();
     $this->sdr = Stage::factory()->handledByAi()->create();
     $this->failed = fn (string $name, int $minutes) => Conversation::factory()->for($this->sdr)
@@ -23,7 +23,7 @@ beforeEach(function () {
 
 afterEach(fn () => CarbonImmutable::setTestNow());
 
-it('shows nothing when the Bela left nobody waiting', function () {
+it('shows nothing when the AI left nobody waiting', function () {
     Livewire::test(AiReplyFailuresBell::class)
         ->assertSet('count', 0)
         ->assertDontSeeHtml('data-ai-reply-failures');

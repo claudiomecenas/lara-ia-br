@@ -20,7 +20,7 @@ use Throwable;
 /**
  * Reads what the client wrote in a conversation and keeps the addresses found in the contact's list.
  * Suspected typos and addresses of another contact raise an alert (one internal note per run).
- * Never throws: a failed harvest must not break a transfer. The conversation may be legacy.
+ * Never throws: a failed harvest must not break a transfer.
  */
 class HarvestEmailsFromConversation
 {
@@ -119,7 +119,7 @@ class HarvestEmailsFromConversation
                 'type' => MessageType::Note,
                 'kind' => MessageKind::Text,
                 'user_id' => null,
-                'sender_name' => 'Lara Atende',
+                'sender_name' => (string) config('app.name'),
                 'body' => self::ALERT_HEADER."\n".implode("\n", $lines),
                 'meta' => ['note' => Message::NOTE_EMAIL_ALERT],
                 'delivery_status' => null,

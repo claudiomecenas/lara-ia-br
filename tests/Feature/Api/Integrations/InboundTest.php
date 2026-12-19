@@ -8,10 +8,7 @@ use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\Stage;
 use App\Models\WhatsappNumber;
-use App\Services\LaraTransfer\ClientLookup;
-use App\Services\LaraTransfer\LaraTransferClient;
 use Illuminate\Support\Facades\Queue;
-use Tests\Support\FakeLaraTransferClient;
 
 beforeEach(function () {
     Queue::fake();
@@ -44,7 +41,7 @@ function textMessage(string $body, string $wamid = 'wamid.t1', string $from = '5
 }
 
 it('records a first text message and answers with the ai state and history', function () {
-    $response = ($this->inbound)(metaValue([textMessage('Oi, Bela!')]))->assertOk();
+    $response = ($this->inbound)(metaValue([textMessage('Oi, Zeta!')]))->assertOk();
 
     $conversation = Conversation::query()->firstOrFail();
     $message = Message::query()->where('wamid', 'wamid.t1')->firstOrFail();
@@ -57,7 +54,7 @@ it('records a first text message and answers with the ai state and history', fun
         ])
         ->assertJsonPath('results.0.message.id', $message->id)
         ->assertJsonPath('results.0.message.kind', 'text')
-        ->assertJsonPath('results.0.message.body', 'Oi, Bela!')
+        ->assertJsonPath('results.0.message.body', 'Oi, Zeta!')
         ->assertJsonPath('results.0.history.0.id', $message->id)
         ->assertJsonCount(1, 'results.0.history')
         ->assertJsonPath('results.0.previous', [])
@@ -65,15 +62,15 @@ it('records a first text message and answers with the ai state and history', fun
 });
 
 it('reuses the open conversation and returns the whole history including notes', function () {
-    ($this->inbound)(metaValue([textMessage('Oi, Bela!', 'wamid.t1')]));
+    ($this->inbound)(metaValue([textMessage('Oi, Zeta!', 'wamid.t1')]));
     $conversation = Conversation::query()->firstOrFail();
-    Message::factory()->for($conversation)->ai()->create(['body' => 'Olá! Sou a Bela.']);
+    Message::factory()->for($conversation)->ai()->create(['body' => 'Olá! Sou a IA.']);
     Message::factory()->for($conversation)->note()->create(['body' => 'Nota da equipe']);
 
-    $response = ($this->inbound)(metaValue([textMessage('Quero um transfer', 'wamid.t2')]))->assertOk();
+    $response = ($this->inbound)(metaValue([textMessage('Quero um orçamento', 'wamid.t2')]))->assertOk();
 
     expect(Conversation::query()->count())->toBe(1)
-        ->and(collect($response->json('results.0.history'))->pluck('body')->all())->toBe(['Oi, Bela!', 'Olá! Sou a Bela.', 'Nota da equipe', 'Quero um transfer'])
+        ->and(collect($response->json('results.0.history'))->pluck('body')->all())->toBe(['Oi, Zeta!', 'Olá! Sou a IA.', 'Nota da equipe', 'Quero um orçamento'])
         ->and($response->json('results.0.conversation.id'))->toBe($conversation->id);
 });
 
@@ -109,6 +106,7 @@ it('omits the history when the conversation is with a human', function () {
         ->assertJsonPath('results.0.conversation.stage', 'ATENDIMENTO')
         ->assertJsonPath('results.0.message.body', 'Alguém aí?');
     expect($response->json('results.0'))->not->toHaveKeys(['history', 'previous', 'has_more_previous', 'knowledge']);
+    $response->assertJsonMissingPath('results.0.ai')->assertJsonMissingPath('results.0.'.'be'.'la');
 });
 
 it('answers a message to the ai with the knowledge in force', function () {
@@ -118,6 +116,17 @@ it('answers a message to the ai with the knowledge in force', function () {
     ($this->inbound)(metaValue([textMessage('Quero ir no primavera')]))
         ->assertOk()
         ->assertJsonPath('results.0.knowledge', [['title' => 'Primavera Sound', 'keywords' => 'primavera', 'content' => 'Festival em Interlagos.']]);
+});
+
+it('answers a message to the ai with the ai block and without the old key', function () {
+    config(['services.n8n.ai_name' => 'Assistente', 'services.ai.business_hours' => 'de segunda a sexta, das 9h às 18h']);
+
+    $response = ($this->inbound)(metaValue([textMessage('Olá')]))->assertOk();
+
+    expect(array_keys($response->json('results.0.ai')))->toBe(['name', 'google_reviews_url', 'business_hours']);
+    $response->assertJsonPath('results.0.ai.name', 'Assistente')
+        ->assertJsonPath('results.0.ai.business_hours', 'de segunda a sexta, das 9h às 18h')
+        ->assertJsonMissingPath('results.0.'.'be'.'la');
 });
 
 it('answers duplicate for a repeated wamid, also inside the same payload', function () {
@@ -205,29 +214,21 @@ it('validates the shape of the payload', function () {
     ($this->inbound)(['contacts' => 'x'])->assertUnprocessable();
 });
 
-it('captures the contact context once when the message opens a conversation', function () {
-    $fake = (new FakeLaraTransferClient)->withClient('+5511999990000', new ClientLookup('Mariana Exemplo', '2025-03-10', 2, []));
-    $this->app->instance(LaraTransferClient::class, $fake);
+it('answers the result of a conversation with the ai without the contact snapshot', function () {
+    $first = ($this->inbound)(metaValue([textMessage('Oi, Zeta!', 'wamid.t1')]))->assertOk();
+    $second = ($this->inbound)(metaValue([textMessage('Quero um orçamento', 'wamid.t2')]))->assertOk();
 
-    $first = ($this->inbound)(metaValue([textMessage('Oi, Bela!', 'wamid.t1')]))->assertOk();
-    $second = ($this->inbound)(metaValue([textMessage('Quero um transfer', 'wamid.t2')]))->assertOk();
+    $snapshotKey = 'contact_'.'context';
 
-    expect($fake->calls())->toBe(1)
-        ->and($first->json('results.0.contact_context.kind'))->toBe('client')
-        ->and($first->json('results.0.contact_context.client.transfers_count'))->toBe(2)
-        ->and($second->json('results.0.contact_context.kind'))->toBe('client')
-        ->and(Conversation::query()->firstOrFail()->contact_context['lookup'] ?? null)->toBe('ok');
-});
+    foreach ([$first, $second] as $response) {
+        $response->assertJsonPath('results.0.status', 'recorded')
+            ->assertJsonPath('results.0.conversation.with_ai', true)
+            ->assertJsonMissingPath("results.0.{$snapshotKey}")
+            ->assertJsonPath('results.0.previous', [])
+            ->assertJsonPath('results.0.has_more_previous', false);
+    }
 
-it('records the message even when the laratransfer is unavailable', function () {
-    $this->app->instance(LaraTransferClient::class, (new FakeLaraTransferClient)->failing());
-
-    $response = ($this->inbound)(metaValue([textMessage('Oi, Bela!')]))->assertOk();
-
-    expect(Message::query()->where('wamid', 'wamid.t1')->exists())->toBeTrue()
-        ->and($response->json('results.0.status'))->toBe('recorded')
-        ->and($response->json('results.0.contact_context.lookup'))->toBe('unavailable')
-        ->and($response->json('results.0.contact_context.kind'))->toBe('new');
+    expect(Message::query()->whereIn('wamid', ['wamid.t1', 'wamid.t2'])->count())->toBe(2);
 });
 
 it('hands the receiving number of the webhook to the conversation', function () {

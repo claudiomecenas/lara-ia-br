@@ -61,7 +61,7 @@ it('records calls and can fail in the fake', function () {
     expect($fake->calls())->toHaveCount(2);
 });
 
-it('asks the Bela to answer a real conversation through the same webhook', function () {
+it('asks the AI to answer a real conversation through the same webhook', function () {
     Http::fake(['n8n.test/*' => Http::response(['ok' => true])]);
 
     $this->client->triggerReply(56, 78);

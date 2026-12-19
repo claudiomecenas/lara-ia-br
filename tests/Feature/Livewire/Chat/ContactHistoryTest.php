@@ -5,8 +5,6 @@ use App\Models\ClosingReason;
 use App\Models\Contact;
 use App\Models\Conversation;
 use App\Models\Message;
-use App\Models\Stage;
-use App\Models\User;
 use Carbon\CarbonImmutable;
 use Livewire\Livewire;
 
@@ -117,58 +115,48 @@ it('renders previous conversations as archived cards with muted messages', funct
         ->call('toggleHistory')
         ->html();
 
-    expect($html)
-        ->toContain('data-history-variant="previous"')
+    preg_match_all('/data-history-variant="([^"]*)"/', $html, $variants);
+
+    expect($variants[1])->toBe(['previous'])
         ->and(substr_count($html, 'data-archived-message'))->toBe(1);
 });
 
-it('shows the JetSales legacy in the history as legacy cards, in opening order', function () {
-    $stage = Stage::factory()->create(['name' => 'LOGISTICA']);
-    $ingrid = User::factory()->create(['name' => 'Ingrid da Seu Transfer']);
-    previousConversation($this->contact, $this->noon->subDays(20), 'Contratou', 'Resumo do Lara Atende', 'Mensagem do Lara Atende');
-    $old = Conversation::factory()->legacy()->for($this->contact)->for($stage)->assignedTo($ingrid)
-        ->openedAt($this->noon->subDays(400))->create(['closed_at' => $this->noon->subDays(399)]);
-    Message::factory()->for($old)->create(['body' => 'Mensagem antiga do JetSales']);
-    $recent = Conversation::factory()->legacy()->for($this->contact)->for($stage)
-        ->openedAt($this->noon->subDays(5))->create(['closed_at' => $this->noon->subDays(4)]);
-    Message::factory()->for($recent)->create(['body' => 'Mensagem recente do JetSales', 'type' => 'outbound', 'sender_name' => 'Vitória']);
+it('lists the closed previous conversations as previous cards, newest first', function () {
+    previousConversation($this->contact, $this->noon->subDays(400), 'Preço', 'Resumo antigo', 'Mensagem antiga');
+    previousConversation($this->contact, $this->noon->subDays(20), 'Contratou', 'Resumo do meio', 'Mensagem do meio');
+    previousConversation($this->contact, $this->noon->subDays(5), 'Outro', 'Resumo recente', 'Mensagem recente');
     $current = Conversation::factory()->for($this->contact)->assignedTo($this->me)->openedAt($this->noon)->create();
 
     $component = Livewire::test(ConversationThread::class, ['conversationId' => $current->id])
         ->assertSee('Histórico com este contato (3 conversas anteriores)')
         ->call('toggleHistory')
-        ->assertSeeInOrder(['Mensagem recente do JetSales', 'Resumo do Lara Atende', 'LOGISTICA'])
-        ->assertSee('Legado · JetSales')
-        ->assertSee('Vitória')
-        ->assertSee('Ingrid da Seu Transfer')
-        ->assertDontSee('Mensagem antiga do JetSales')
-        ->assertDontSee('Sem resumo');
+        ->assertSeeInOrder(['Resumo recente', 'Mensagem recente', 'Resumo do meio', 'Resumo antigo'])
+        ->assertDontSee('Mensagem antiga')
+        ->assertDontSee('Legado');
 
-    expect(substr_count($component->html(), 'data-history-variant="legacy"'))->toBe(2)
-        ->and(substr_count($component->html(), 'data-history-variant="previous"'))->toBe(1);
+    preg_match_all('/data-history-variant="([^"]*)"/', $component->html(), $variants);
 
-    $component->call('expandPrevious', $old->id)->assertSee('Mensagem antiga do JetSales');
+    expect($variants[1])->toBe(['previous', 'previous', 'previous']);
+
+    $oldest = Conversation::previousOf($current)->get()->last();
+    $component->call('expandPrevious', $oldest->id)->assertSee('Mensagem antiga');
 });
 
-it('says a legacy ticket was still open in the JetSales and shows São Paulo time', function () {
-    Conversation::factory()->legacy()->for($this->contact)
+it('shows when a previous conversation opened and closed in São Paulo time', function () {
+    Conversation::factory()->closed()->for($this->contact)
         ->openedAt(CarbonImmutable::parse('2026-10-01 02:30:00'))
-        ->create(['closed_at' => CarbonImmutable::parse('2026-10-02 15:00:00'), 'jetsales_status' => 'open']);
-    Conversation::factory()->legacy()->for($this->contact)
-        ->openedAt(CarbonImmutable::parse('2026-09-01 12:00:00'))
-        ->create(['closed_at' => CarbonImmutable::parse('2026-09-02 15:00:00'), 'jetsales_status' => 'closed']);
+        ->create(['closed_at' => CarbonImmutable::parse('2026-10-02 15:00:00')]);
     $current = Conversation::factory()->for($this->contact)->assignedTo($this->me)->openedAt($this->noon)->create();
 
     Livewire::test(ConversationThread::class, ['conversationId' => $current->id])
         ->call('toggleHistory')
-        ->assertSee('30/09/2026 23:30 → em aberto no JetSales')
-        ->assertSee('01/09/2026 09:00 → 02/09/2026 12:00');
+        ->assertSee('30/09/2026 23:30 → 02/10/2026 12:00');
 });
 
 it('loads a long previous conversation in pages, newest messages first', function () {
-    $legacy = Conversation::factory()->legacy()->for($this->contact)->openedAt($this->noon->subDays(30))->create();
+    $long = Conversation::factory()->closed()->for($this->contact)->openedAt($this->noon->subDays(30))->create();
     foreach (range(1, 120) as $number) {
-        Message::factory()->for($legacy)->create([
+        Message::factory()->for($long)->create([
             'body' => sprintf('Mensagem antiga %03d.', $number),
             'created_at' => $this->noon->subDays(30)->addMinutes($number),
         ]);
@@ -183,20 +171,20 @@ it('loads a long previous conversation in pages, newest messages first', functio
         ->assertSeeInOrder(['Mensagem antiga 071.', 'Mensagem antiga 120.'])
         ->assertSee('Carregar mensagens anteriores');
 
-    expect($component->instance()->previousMessages[$legacy->id])->toHaveCount(ConversationThread::HISTORY_MESSAGES_PAGE);
+    expect($component->instance()->previousMessages[$long->id])->toHaveCount(ConversationThread::HISTORY_MESSAGES_PAGE);
 
-    $component->call('loadOlderPrevious', $legacy->id)
+    $component->call('loadOlderPrevious', $long->id)
         ->assertSee('Mensagem antiga 021.')
         ->assertDontSee('Mensagem antiga 020.')
-        ->call('loadOlderPrevious', $legacy->id)
+        ->call('loadOlderPrevious', $long->id)
         ->assertSee('Mensagem antiga 001.')
         ->assertDontSee('Carregar mensagens anteriores');
 });
 
 it('orders the messages of a previous conversation by their date, not by insertion', function () {
-    $legacy = Conversation::factory()->legacy()->for($this->contact)->openedAt($this->noon->subDays(30))->create();
-    Message::factory()->for($legacy)->create(['body' => 'Chegou depois', 'created_at' => $this->noon->subDays(29)]);
-    Message::factory()->for($legacy)->create(['body' => 'Chegou antes', 'created_at' => $this->noon->subDays(30)]);
+    $long = Conversation::factory()->closed()->for($this->contact)->openedAt($this->noon->subDays(30))->create();
+    Message::factory()->for($long)->create(['body' => 'Chegou depois', 'created_at' => $this->noon->subDays(29)]);
+    Message::factory()->for($long)->create(['body' => 'Chegou antes', 'created_at' => $this->noon->subDays(30)]);
     $current = Conversation::factory()->for($this->contact)->assignedTo($this->me)->openedAt($this->noon)->create();
 
     Livewire::test(ConversationThread::class, ['conversationId' => $current->id])
@@ -205,7 +193,7 @@ it('orders the messages of a previous conversation by their date, not by inserti
 });
 
 it('ignores a request for older messages of a conversation outside the history', function () {
-    $other = Conversation::factory()->legacy()->create();
+    $other = Conversation::factory()->closed()->create();
     $current = Conversation::factory()->for($this->contact)->assignedTo($this->me)->openedAt($this->noon)->create();
 
     $component = Livewire::test(ConversationThread::class, ['conversationId' => $current->id])
@@ -214,13 +202,12 @@ it('ignores a request for older messages of a conversation outside the history',
     expect($component->instance()->previousMessageLimits)->toBe([]);
 });
 
-it('shows a legacy ticket without messages', function () {
-    Conversation::factory()->legacy()->for($this->contact)->openedAt($this->noon->subDays(30))->create();
+it('shows a previous conversation without messages', function () {
+    Conversation::factory()->closed()->for($this->contact)->openedAt($this->noon->subDays(30))->create();
     $current = Conversation::factory()->for($this->contact)->assignedTo($this->me)->openedAt($this->noon)->create();
 
     Livewire::test(ConversationThread::class, ['conversationId' => $current->id])
         ->call('toggleHistory')
-        ->assertSee('Legado · JetSales')
         ->assertSee('Sem mensagens')
         ->assertDontSee('Carregar mensagens anteriores');
 });
@@ -229,7 +216,7 @@ it('keeps the three note looks in archived history messages', function () {
     $previous = previousConversation($this->contact, $this->noon->subDays(10), 'Contratou', 'Resumo um', 'Mensagem um');
     Message::factory()->for($previous)->note()->create(['body' => 'n1', 'sender_name' => 'Aliah', 'meta' => ['note' => Message::NOTE_TEAM]]);
     Message::factory()->for($previous)->note()->create(['body' => 'n2', 'sender_name' => 'Aliah', 'meta' => ['note' => Message::NOTE_TRANSFER]]);
-    Message::factory()->for($previous)->note()->create(['body' => 'n3', 'sender_name' => 'Bela', 'meta' => null]);
+    Message::factory()->for($previous)->note()->create(['body' => 'n3', 'sender_name' => 'Zeta', 'meta' => null]);
     $current = Conversation::factory()->for($this->contact)->assignedTo($this->me)->openedAt($this->noon)->create();
 
     $html = Livewire::test(ConversationThread::class, ['conversationId' => $current->id])

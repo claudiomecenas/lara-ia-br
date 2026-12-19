@@ -2,13 +2,13 @@
 
 namespace App\Support;
 
-use App\Enums\LaraTransferClientType;
 use App\Enums\MarketingConsent;
 use App\Models\Contact;
 use App\Models\ContactEmail;
 use Closure;
 use Generator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
@@ -18,11 +18,11 @@ use RuntimeException;
  */
 class MarketingEmailExport
 {
-    public const array HEADER = ['EMAIL', 'NOME', 'SOBRENOME', 'SMS', 'UF', 'CIDADE', 'CLIENTE', 'TIPO_CLIENTE', 'TRANSFERS'];
+    public const array HEADER = ['EMAIL', 'NOME', 'SOBRENOME', 'SMS', 'UF', 'CIDADE'];
 
     /**
      * @param  Builder<Contact>|null  $contacts  the already filtered contacts; null is the whole base
-     * @return Generator<int, array{EMAIL: string, NOME: string, SOBRENOME: string, SMS: string, UF: string, CIDADE: string, CLIENTE: string, TIPO_CLIENTE: string, TRANSFERS: string}>
+     * @return Generator<int, array{EMAIL: string, NOME: string, SOBRENOME: string, SMS: string, UF: string, CIDADE: string}>
      */
     public static function rows(?Builder $contacts = null): Generator
     {
@@ -41,7 +41,7 @@ class MarketingEmailExport
             ))
             ->orderBy('contact_emails.contact_id')
             ->orderBy('contact_emails.id')
-            ->select(['contact_emails.contact_id', 'contact_emails.email', 'contacts.name', 'contacts.phone', 'contacts.uf', 'contacts.city', 'contacts.laratransfer_client_id', 'contacts.laratransfer_client_type', 'contacts.laratransfer_transfers'])
+            ->select(['contact_emails.contact_id', 'contact_emails.email', 'contacts.name', 'contacts.phone', 'contacts.uf', 'contacts.city'])
             ->toBase()
             ->lazy(1000);
 
@@ -60,9 +60,6 @@ class MarketingEmailExport
             $sms = isset($withPhone[$contactId]) ? '' : (string) $row->phone;
             $withPhone[$contactId] = true;
 
-            $isClient = $row->laratransfer_client_id !== null;
-            $type = $row->laratransfer_client_type;
-
             yield [
                 'EMAIL' => $email,
                 'NOME' => self::safe($parts[0]),
@@ -70,25 +67,18 @@ class MarketingEmailExport
                 'SMS' => $sms,
                 'UF' => (string) $row->uf,
                 'CIDADE' => self::safe((string) $row->city),
-                'CLIENTE' => $isClient ? 'SIM' : 'NAO',
-                'TIPO_CLIENTE' => $isClient && $type !== null ? (LaraTransferClientType::tryFrom((string) $type)?->csv() ?? '') : '',
-                'TRANSFERS' => $isClient ? (string) (int) $row->laratransfer_transfers : '',
             ];
         }
     }
 
     /**
-     * The download name; the client filter (true, false or none) narrows the name.
+     * The download name: the product's name (`app.name`) as a slug, then the local day.
      */
-    public static function fileName(?bool $clients): string
+    public static function fileName(): string
     {
-        $cut = match ($clients) {
-            true => 'clientes-',
-            false => 'nao-clientes-',
-            null => '',
-        };
+        $parts = array_filter(['emails', Str::slug((string) config('app.name')), LocalTime::now()->format('Y-m-d')]);
 
-        return 'emails-lara-atende-'.$cut.LocalTime::now()->format('Y-m-d').'.csv';
+        return implode('-', $parts).'.csv';
     }
 
     /**

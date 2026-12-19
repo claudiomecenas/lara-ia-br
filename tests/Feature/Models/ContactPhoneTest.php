@@ -1,10 +1,10 @@
 <?php
 
 use App\Enums\ContactPhoneKind;
-use App\Enums\LaraTransferPhoneIssue;
 use App\Models\Contact;
 use App\Models\ContactMerge;
 use App\Models\ContactPhone;
+use Carbon\CarbonImmutable;
 
 it('guarda o número canônico e recusa o que não normaliza', function () {
     $row = ContactPhone::factory()->create(['phone' => '(11) 98888-0000']);
@@ -41,32 +41,19 @@ it('lista os outros números do mais novo para o mais antigo', function () {
         ->and(ContactPhoneKind::Previous->label())->toBe('Número antigo');
 });
 
-it('marca a pendência com o LaraTransfer e rotula os motivos', function () {
+it('lê o corte da janela do contato como data', function () {
     $contact = Contact::factory()->create();
-    expect($contact->hasLaraTransferPhonePending())->toBeFalse();
+    expect($contact->inbound_cutoff_at)->toBeNull();
 
-    $contact->forceFill([
-        'laratransfer_phone_pending_at' => now(),
-        'laratransfer_phone_issue' => LaraTransferPhoneIssue::PhoneTaken,
-        'inbound_cutoff_at' => now(),
-    ])->save();
-    $contact->refresh();
+    $contact->forceFill(['inbound_cutoff_at' => now()])->save();
 
-    expect($contact->hasLaraTransferPhonePending())->toBeTrue()
-        ->and($contact->laratransfer_phone_issue)->toBe(LaraTransferPhoneIssue::PhoneTaken)
-        ->and($contact->inbound_cutoff_at)->not->toBeNull()
-        ->and(LaraTransferPhoneIssue::Unavailable->label())->toBe('LaraTransfer fora do ar')
-        ->and(LaraTransferPhoneIssue::PhoneTaken->label())->toBe('O número já é de outro cliente no LaraTransfer')
-        ->and(LaraTransferPhoneIssue::ClientMissing->label())->toBe('Cliente não encontrado no LaraTransfer')
-        ->and(LaraTransferPhoneIssue::NoteNotSaved->label())->toBe('Telefone corrigido; a observação não coube no LaraTransfer');
+    expect($contact->refresh()->inbound_cutoff_at)->toBeInstanceOf(CarbonImmutable::class);
 });
 
 it('não deixa gravar em massa as colunas novas do contato', function () {
     $contact = new Contact;
 
-    foreach (['inbound_cutoff_at', 'laratransfer_phone_pending_at', 'laratransfer_phone_issue', 'laratransfer_phone_conflict_contact_id'] as $column) {
-        expect($contact->isFillable($column))->toBeFalse();
-    }
+    expect($contact->isFillable('inbound_cutoff_at'))->toBeFalse();
 });
 
 it('guarda o registro da união e some com o contato que ficou', function () {

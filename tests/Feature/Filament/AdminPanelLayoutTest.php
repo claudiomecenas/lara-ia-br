@@ -24,26 +24,44 @@ it('gives the Atendimento page and the conversations resource different navigati
     expect(ConversationResource::getNavigationIcon())->not->toBe(Atendimento::getNavigationIcon());
 });
 
-it('shows Lara Atende as the panel brand name', function (): void {
-    expect(Filament::getPanel('admin')->getBrandName())->toBe('Lara Atende');
+it('shows the product name from the configuration as the panel brand, in text', function (): void {
+    config(['app.name' => 'Produto de Teste']);
+
+    $panel = Filament::getPanel('admin');
+
+    expect($panel->getBrandName())->toBe('Produto de Teste')
+        ->and($panel->getBrandLogo())->toBeNull();
 });
 
-it('uses the Lara Atende logo as the panel brand', function (): void {
-    expect((string) Filament::getPanel('admin')->getBrandLogo())->toContain('images/lara-atende-logo.png');
+it('has no brand image in the panel provider and in the public folder', function (): void {
+    $provider = (string) file_get_contents(app_path('Providers/Filament/AdminPanelProvider.php'));
+
+    expect($provider)->not->toContain('brandLogo')
+        ->and(glob(public_path('images/*')))->toBe([]);
 });
 
 it('uses the logo blue as the primary color', function (): void {
     expect(Filament::getPanel('admin')->getColors()['primary'])->toBe(Color::hex('#0070F0'));
 });
 
-it('shows the logo on the login page', function (): void {
-    $this->get('/admin/login')->assertOk()->assertSee('images/lara-atende-logo.png', false);
+it('shows the product name as the title and as the brand of the login page', function (): void {
+    config(['app.name' => 'Produto de Teste']);
+
+    $html = (string) $this->get('/admin/login')->assertOk()->getContent();
+
+    preg_match('/<title>(.*?)<\\/title>/s', $html, $title);
+
+    expect($title[1] ?? '')->toContain('Produto de Teste')
+        ->and($html)->toContain('fi-logo')
+        ->and(substr_count($html, 'Produto de Teste'))->toBeGreaterThan(1)
+        ->and($html)->not->toContain('images/');
 });
 
-it('uses the Lara Atende icon as the browser favicon', function (): void {
-    expect((string) Filament::getPanel('admin')->getFavicon())->toContain('images/lara-atende-icon.png');
+it('uses a neutral icon as the browser favicon', function (): void {
+    expect((string) Filament::getPanel('admin')->getFavicon())->toEndWith('/favicon.svg')
+        ->and(file_exists(public_path('favicon.svg')))->toBeTrue();
 
-    $this->get('/admin/login')->assertOk()->assertSee('images/lara-atende-icon.png', false);
+    $this->get('/admin/login')->assertOk()->assertSee('favicon.svg', false);
 });
 
 it('mounts the AI closures bell on the panel pages', function (): void {
@@ -52,7 +70,7 @@ it('mounts the AI closures bell on the panel pages', function (): void {
     $this->get(Atendimento::getUrl())->assertSeeLivewire(AiClosuresBell::class);
 });
 
-it('mounts the bell of the leads the Bela left waiting on the panel pages', function (): void {
+it('mounts the bell of the leads the AI left waiting on the panel pages', function (): void {
     loginAsAttendant();
 
     $this->get(Atendimento::getUrl())->assertSeeLivewire(AiReplyFailuresBell::class);
@@ -144,4 +162,20 @@ it('starts with the sidebar collapsed on desktop, once per browser, and then kee
     auth()->logout();
 
     $this->get('/admin/login')->assertOk()->assertDontSee('lara_sidebar_collapsed_by_default', false);
+});
+
+it('has no page at the old address of the imported conversations', function (): void {
+    loginAsAdministrator();
+
+    $this->get('/admin/legado')->assertNotFound();
+});
+
+it('has no Legado item in the side menu', function (): void {
+    loginAsAdministrator();
+
+    $labels = collect(Filament::getPanel('admin')->getNavigation())
+        ->flatMap(fn ($group) => collect($group->getItems())->map(fn ($item) => $item->getLabel()))
+        ->all();
+
+    expect($labels)->not->toBeEmpty()->not->toContain('Legado');
 });

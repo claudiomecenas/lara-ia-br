@@ -53,7 +53,7 @@ it('offers everyone, mine, unassigned and each person with an open conversation'
 });
 
 it('leaves in each column only the cards of the filter, counting what is on screen', function (string $person, array $visible, array $hidden) {
-    ($this->card)($this->sdr, 'Lead Na Bela');
+    ($this->card)($this->sdr, 'Lead Na IA');
     ($this->card)($this->stage, 'Ana Exemplo', $this->carlos);
     ($this->card)($this->stage, 'Carla Exemplo', $this->me);
     ($this->card)($this->stage, 'Pedro Pendente');
@@ -73,16 +73,16 @@ it('leaves in each column only the cards of the filter, counting what is on scre
         $page->assertDontSee($name);
     }
 
-    $stageCount = count(array_diff($visible, ['Lead Na Bela']));
-    $sdrCount = in_array('Lead Na Bela', $visible, true) ? 1 : 0;
+    $stageCount = count(array_diff($visible, ['Lead Na IA']));
+    $sdrCount = in_array('Lead Na IA', $visible, true) ? 1 : 0;
 
     $page->assertSeeHtml('data-stage-chip="'.$this->stage->id.'" data-stage-chip-count="'.$stageCount.'"')
         ->assertSeeHtml('data-stage-chip="'.$this->sdr->id.'" data-stage-chip-count="'.$sdrCount.'"');
 })->with([
-    'todos' => ['all', ['Lead Na Bela', 'Ana Exemplo', 'Carla Exemplo', 'Pedro Pendente'], []],
-    'meus' => ['mine', ['Carla Exemplo'], ['Lead Na Bela', 'Ana Exemplo', 'Pedro Pendente']],
-    'sem responsável' => ['unassigned', ['Lead Na Bela', 'Pedro Pendente'], ['Ana Exemplo', 'Carla Exemplo']],
-    'uma pessoa' => ['carlos', ['Ana Exemplo'], ['Lead Na Bela', 'Carla Exemplo', 'Pedro Pendente']],
+    'todos' => ['all', ['Lead Na IA', 'Ana Exemplo', 'Carla Exemplo', 'Pedro Pendente'], []],
+    'meus' => ['mine', ['Carla Exemplo'], ['Lead Na IA', 'Ana Exemplo', 'Pedro Pendente']],
+    'sem responsável' => ['unassigned', ['Lead Na IA', 'Pedro Pendente'], ['Ana Exemplo', 'Carla Exemplo']],
+    'uma pessoa' => ['carlos', ['Ana Exemplo'], ['Lead Na IA', 'Carla Exemplo', 'Pedro Pendente']],
 ]);
 
 it('treats an unknown value as everyone', function (string $value) {

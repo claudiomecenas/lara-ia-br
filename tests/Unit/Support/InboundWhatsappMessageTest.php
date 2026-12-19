@@ -15,13 +15,13 @@ function metaMessage(string $type, array $extra = [], string $from = '5511999990
 $contacts = [['wa_id' => '5511999990000', 'profile' => ['name' => 'Mariana']]];
 
 it('maps a text message', function () use ($contacts) {
-    $inbound = InboundWhatsappMessage::fromMeta(metaMessage('text', ['text' => ['body' => 'Oi, Bela!']]), $contacts);
+    $inbound = InboundWhatsappMessage::fromMeta(metaMessage('text', ['text' => ['body' => 'Oi, Zeta!']]), $contacts);
 
     expect($inbound->wamid)->toBe('wamid.text')
         ->and($inbound->waId)->toBe('5511999990000')
         ->and($inbound->profileName)->toBe('Mariana')
         ->and($inbound->kind)->toBe(MessageKind::Text)
-        ->and($inbound->body)->toBe('Oi, Bela!')
+        ->and($inbound->body)->toBe('Oi, Zeta!')
         ->and($inbound->mediaId)->toBeNull()
         ->and($inbound->meta)->toBe([])
         ->and($inbound->isReaction())->toBeFalse()

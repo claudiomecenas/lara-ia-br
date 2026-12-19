@@ -31,7 +31,7 @@ it('breaks on another author, side or the AI', function () {
     $messages = [
         ($this->message)(MessageType::Outbound, 'Felipe', '2026-11-20 17:00:00'),
         ($this->message)(MessageType::Outbound, 'Aliah', '2026-11-20 17:01:00'),
-        ($this->message)(MessageType::Ai, 'Bela', '2026-11-20 17:02:00'),
+        ($this->message)(MessageType::Ai, 'Zeta', '2026-11-20 17:02:00'),
         ($this->message)(MessageType::Inbound, null, '2026-11-20 17:03:00'),
     ];
 
