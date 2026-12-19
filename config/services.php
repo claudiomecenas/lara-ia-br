@@ -58,8 +58,9 @@ return [
     'n8n' => [
         // Segredo que o n8n manda no header X-Integration-Secret. Vazio desliga /api/integrations/* (404).
         'secret' => env('N8N_INTEGRATION_SECRET'),
-        // Nome da IA gravado nas mensagens e notas que o n8n manda.
-        'ai_name' => env('N8N_AI_NAME', 'IA'),
+        // Nome da IA gravado nas mensagens e notas que o n8n manda. Linha vazia no .env vale o padrão:
+        // sem nome, o grupo da IA perde o rótulo e as páginas dela sobem para o topo do menu.
+        'ai_name' => trim((string) env('N8N_AI_NAME', '')) ?: 'IA',
         // Teto de segurança do histórico devolvido à IA; a conversa inteira cabe em condições normais.
         'history_max_messages' => (int) env('N8N_HISTORY_MAX_MESSAGES', 500),
         // Máximo de mensagens da IA por conversa; ao passar disso a conversa é entregue à equipe.
