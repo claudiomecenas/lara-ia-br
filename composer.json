@@ -16,7 +16,6 @@
         "livewire/blaze": "^1.0",
         "livewire/livewire": "^4.1",
         "nunomaduro/essentials": "^1.2",
-        "openspout/openspout": "^4.23",
         "spatie/laravel-permission": "^8.3"
     },
     "require-dev": {
