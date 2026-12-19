@@ -131,7 +131,7 @@ it('hides the composer for closed conversations and for the ai stage', function 
         ->assertDontSeeHtml('wire:submit="send"');
 
     thread(Conversation::factory()->for(Stage::factory()->handledByAi())->create())
-        ->assertSee('Com a '.config('services.n8n.ai_name'))
+        ->assertSee('Com a IA')
         ->assertDontSeeHtml('wire:submit="send"');
 });
 
@@ -303,7 +303,7 @@ it('shows who closed the conversation, the reason and when', function () {
     ]);
 
     // Closed at 14:32 UTC, shown in São Paulo time.
-    thread($byAi)->assertSee('Fechada pela Bela · Preço · 19/10 11:32');
+    thread($byAi)->assertSee('Fechada pela IA · Preço · 19/10 11:32');
     thread($byPerson)->assertSee('Fechada por Aliah Fictícia · Contratou · 19/10 11:32');
 });
 
@@ -319,7 +319,7 @@ it('shows the three looks of an internal note', function () {
     $conversation = Conversation::factory()->assignedTo($this->me)->create();
     Message::factory()->for($conversation)->note()->create(['body' => 'nota da equipe', 'sender_name' => 'Aliah', 'meta' => ['note' => Message::NOTE_TEAM]]);
     Message::factory()->for($conversation)->note()->create(['body' => 'nota da transferencia', 'sender_name' => 'Aliah', 'meta' => ['note' => Message::NOTE_TRANSFER]]);
-    Message::factory()->for($conversation)->note()->create(['body' => 'nota da ia', 'sender_name' => 'Bela', 'meta' => null]);
+    Message::factory()->for($conversation)->note()->create(['body' => 'nota da ia', 'sender_name' => 'Zeta', 'meta' => null]);
 
     thread($conversation)
         ->assertSeeHtml('data-note="team"')
@@ -327,7 +327,7 @@ it('shows the three looks of an internal note', function () {
         ->assertSeeHtml('data-note="ai"')
         ->assertSee('Nota interna · Aliah')
         ->assertSee('Nota da transferência · Aliah')
-        ->assertSee('Nota interna · Bela');
+        ->assertSee('Nota interna · Zeta');
 });
 
 it('a note with markup shows as text', function () {

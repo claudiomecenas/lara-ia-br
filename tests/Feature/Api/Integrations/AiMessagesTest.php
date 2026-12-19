@@ -6,7 +6,7 @@ use App\Models\Message;
 use App\Models\Stage;
 
 beforeEach(function () {
-    config(['services.n8n.secret' => 'segredo-n8n', 'services.n8n.ai_name' => 'Bela']);
+    config(['services.n8n.secret' => 'segredo-n8n', 'services.n8n.ai_name' => 'Zeta']);
     $this->sdr = Stage::factory()->handledByAi()->create(['name' => 'SDR', 'position' => 0]);
     $this->atendimento = Stage::factory()->create(['name' => 'ATENDIMENTO', 'position' => 1]);
     $this->post = fn (int $id, array $data) => $this->postJson("/api/integrations/conversations/{$id}/ai-messages", $data, integrationHeaders());
@@ -15,16 +15,16 @@ beforeEach(function () {
 it('records the ai reply with the configured name', function () {
     $conversation = Conversation::factory()->for($this->sdr)->create();
 
-    $response = ($this->post)($conversation->id, ['body' => 'Olá! Sou a Bela, da Loja Exemplo.'])->assertCreated();
+    $response = ($this->post)($conversation->id, ['body' => 'Olá! Sou a IA, da Loja Exemplo.'])->assertCreated();
 
     $message = Message::query()->where('type', MessageType::Ai)->firstOrFail();
     $response->assertJsonPath('message.id', $message->id)
         ->assertJsonPath('message.type', 'ai')
         ->assertJsonPath('message.kind', 'text')
-        ->assertJsonPath('message.body', 'Olá! Sou a Bela, da Loja Exemplo.')
+        ->assertJsonPath('message.body', 'Olá! Sou a IA, da Loja Exemplo.')
         ->assertJsonPath('message.created_at', $message->created_at?->toIso8601String());
-    expect($message->sender_name)->toBe('Bela')
-        ->and($conversation->refresh()->last_message_preview)->toBe('Olá! Sou a Bela, da Loja Exemplo.');
+    expect($message->sender_name)->toBe('Zeta')
+        ->and($conversation->refresh()->last_message_preview)->toBe('Olá! Sou a IA, da Loja Exemplo.');
 });
 
 it('answers 404 for an unknown conversation', function () {

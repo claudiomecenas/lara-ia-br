@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Scope;
 
 /**
- * Hides conversations created by the Bela simulator from every query.
+ * Hides conversations created by the AI simulator from every query.
  * Use `Conversation::withSimulations()` where they are needed.
  *
  * @implements Scope<Conversation>

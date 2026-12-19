@@ -55,8 +55,8 @@ it('has the simulation entry feeding "Um por vez" like the Filtro does', functio
     $webhook = $nodes['Webhook Simulação'];
     expect($webhook['type'])->toBe('n8n-nodes-base.webhook')
         ->and($webhook['typeVersion'])->toBe(2)
-        ->and($webhook['webhookId'])->toBe('bela-simulacao-post')
-        ->and($webhook['parameters'])->toMatchArray(['httpMethod' => 'POST', 'path' => 'bela-simulacao', 'responseMode' => 'onReceived', 'authentication' => 'headerAuth'])
+        ->and($webhook['webhookId'])->toBe('ia-simulacao-post')
+        ->and($webhook['parameters'])->toMatchArray(['httpMethod' => 'POST', 'path' => 'ia-simulacao', 'responseMode' => 'onReceived', 'authentication' => 'headerAuth'])
         ->and($webhook['credentials'])->toBe(['httpHeaderAuth' => ['name' => 'Lara Atende (X-Integration-Secret)']]);
 
     expect(aiTargets($workflow, 'Webhook Simulação', 0))->toBe(['Configuração'])
@@ -87,7 +87,7 @@ it('keeps the prompt node byte-identical to the fenced block of docs/ia/prompt.m
     $markdown = (string) file_get_contents(base_path('docs/ia/prompt.md'));
     preg_match('/^## O prompt\n.*?^````text\n(.*?)\n````$/ms', $markdown, $match);
 
-    $node = aiNodesByName(aiWorkflow())['Modelo: prompt da Bela (colar aqui)'];
+    $node = aiNodesByName(aiWorkflow())['Modelo: prompt da IA (colar aqui)'];
 
     expect($match)->toHaveKey(1)
         ->and($node['parameters']['assignments']['assignments'][0]['value'])->toBe($match[1]);
@@ -137,25 +137,25 @@ it('keeps every setting in the Configuração node instead of $env', function ()
 it('fills the installation values from the ai block of the api, with no placeholder of the old key', function () {
     $nodes = aiNodesByName(aiWorkflow());
     $code = $nodes['Montar pedido']['parameters']['jsCode'];
-    $prompt = $nodes['Modelo: prompt da Bela (colar aqui)']['parameters']['assignments']['assignments'][0]['value'];
+    $prompt = $nodes['Modelo: prompt da IA (colar aqui)']['parameters']['assignments']['assignments'][0]['value'];
 
     expect($code)->toContain('const ai = data.ai ?? {};')
         ->toContain(".replaceAll('{{ai.name}}'")
         ->toContain(".replaceAll('{{ai.business_hours}}'")
         ->toContain(".replaceAll('{{ai.google_reviews_url}}'")
-        ->not->toContain('data.bela')
+        ->not->toContain('data.'.'be'.'la')
         ->and($prompt)->toContain('{{ai.name}}')
         ->toContain('{{ai.business_hours}}')
         ->toContain('{{ai.google_reviews_url}}');
 
     foreach (['prompt.md', 'workflow.json', 'workflow.md'] as $file) {
-        expect((string) file_get_contents(base_path("docs/ia/{$file}")))->not->toContain('bela.');
+        expect((string) file_get_contents(base_path("docs/ia/{$file}")))->not->toContain('be'.'la.');
     }
 });
 
-it('gives the bela the contact name read from conversation.contact.name', function () {
+it('gives the ai the contact name read from conversation.contact.name', function () {
     $code = aiNodesByName(aiWorkflow())['Montar pedido']['parameters']['jsCode'];
-    $prompt = aiNodesByName(aiWorkflow())['Modelo: prompt da Bela (colar aqui)']['parameters']['assignments']['assignments'][0]['value'];
+    $prompt = aiNodesByName(aiWorkflow())['Modelo: prompt da IA (colar aqui)']['parameters']['assignments']['assignments'][0]['value'];
     $data = substr($prompt, (int) strpos($prompt, "\n## Dados desta conversa\n"));
 
     expect($code)->toContain('const contactName = data.conversation.contact?.name ?? null;')
@@ -189,7 +189,7 @@ it('forwards messages and delivery statuses of any number, leaving the refusal t
         ->toContain("change.field !== 'messages'");
 });
 
-it('sends the reply of the bela by the number of the conversation, falling back to the configured one', function () {
+it('sends the reply of the ai by the number of the conversation, falling back to the configured one', function () {
     $url = aiNodesByName(aiWorkflow())['Enviar WhatsApp']['parameters']['url'];
 
     expect($url)->toContain("\$('Consultar conversa').first().json.conversation.whatsapp?.phone_number_id")
@@ -199,7 +199,7 @@ it('sends the reply of the bela by the number of the conversation, falling back 
 
 it('explains the guidance of the team in the prompt and in the prompt node', function () {
     $markdown = (string) file_get_contents(base_path('docs/ia/prompt.md'));
-    $node = aiNodesByName(aiWorkflow())['Modelo: prompt da Bela (colar aqui)'];
+    $node = aiNodesByName(aiWorkflow())['Modelo: prompt da IA (colar aqui)'];
 
     expect($markdown)->toContain('Orientação da equipe')
         ->and($node['parameters']['assignments']['assignments'][0]['value'])->toContain('Orientação da equipe');
@@ -212,7 +212,7 @@ it('labels team notes as guidance in the request node, leaving other notes as th
 });
 
 it('keeps the knowledge section right before the conversation data, each title once', function () {
-    $prompt = aiNodesByName(aiWorkflow())['Modelo: prompt da Bela (colar aqui)']['parameters']['assignments']['assignments'][0]['value'];
+    $prompt = aiNodesByName(aiWorkflow())['Modelo: prompt da IA (colar aqui)']['parameters']['assignments']['assignments'][0]['value'];
 
     $knowledge = "\n## Conhecimento ensinado pela equipe\n";
     $data = "\n## Dados desta conversa\n";
@@ -225,7 +225,7 @@ it('keeps the knowledge section right before the conversation data, each title o
 });
 
 it('explains in the fixed part how to use what the team taught', function () {
-    $prompt = aiNodesByName(aiWorkflow())['Modelo: prompt da Bela (colar aqui)']['parameters']['assignments']['assignments'][0]['value'];
+    $prompt = aiNodesByName(aiWorkflow())['Modelo: prompt da IA (colar aqui)']['parameters']['assignments']['assignments'][0]['value'];
     $fixed = substr($prompt, 0, (int) strpos($prompt, "\n## Conhecimento ensinado pela equipe\n"));
 
     expect($fixed)->toContain("\n## Como usar o que a equipe ensinou\n")
@@ -268,7 +268,7 @@ it('checks the conversation again before sending, dropping a reply the lead over
         ->toContain('with_ai');
 });
 
-it('tells the bela never to open a message with a word of approval', function () {
+it('tells the ai never to open a message with a word of approval', function () {
     $prompt = (string) file_get_contents(base_path('docs/ia/prompt.md'));
 
     expect($prompt)->toContain('Perfeito saber')
@@ -300,7 +300,7 @@ it('annotates quoted lines in the request node and leaves the others as they wer
         ->toContain('if (!r) return base;');
 });
 
-it('tells the bela what a quoted line of the lead means, keeping each cut title once', function () {
+it('tells the ai what a quoted line of the lead means, keeping each cut title once', function () {
     $markdown = (string) file_get_contents(base_path('docs/ia/prompt.md'));
 
     expect($markdown)->toContain('respondendo a "…"')

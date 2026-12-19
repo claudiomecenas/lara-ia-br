@@ -16,7 +16,7 @@ class ConversationPolicy extends RecordPolicy
     }
 
     /**
-     * "Fazer a Bela responder": anyone in the panel, like "Iniciar atendimento".
+     * "Fazer a IA responder": anyone in the panel, like "Iniciar atendimento".
      */
     public function requestAiReply(User $user, Conversation $conversation): bool
     {

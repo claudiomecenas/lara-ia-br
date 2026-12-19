@@ -34,15 +34,15 @@ it('harvests the email after a transfer', function () {
     expect(ContactEmail::where('contact_id', $this->contact->id)->pluck('email')->all())->toBe(['ana@exemplo.com']);
 });
 
-it('harvests the email after the Bela hands the conversation off', function () {
+it('harvests the email after the AI hands the conversation off', function () {
     $conversation = ($this->withEmail)($this->sdr);
 
-    app(HandOffFromAi::class)->handle($conversation, 'Resumo', 'Bela');
+    app(HandOffFromAi::class)->handle($conversation, 'Resumo', 'Zeta');
 
     expect(ContactEmail::where('contact_id', $this->contact->id)->count())->toBe(1);
 });
 
-it('harvests the email after a person takes over from the Bela', function () {
+it('harvests the email after a person takes over from the AI', function () {
     $conversation = ($this->withEmail)($this->sdr);
 
     app(TakeOverFromAi::class)->handle($conversation, $this->user);

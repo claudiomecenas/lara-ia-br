@@ -17,7 +17,7 @@ use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 /**
- * Starts a simulation with the Bela: as a new lead, or as a client chosen by name among the
+ * Starts a simulation with the AI: as a new lead, or as a client chosen by name among the
  * contacts or by a typed phone.
  */
 class StartSimulationForm extends Component

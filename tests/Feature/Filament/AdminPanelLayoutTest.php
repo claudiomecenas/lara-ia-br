@@ -52,7 +52,7 @@ it('mounts the AI closures bell on the panel pages', function (): void {
     $this->get(Atendimento::getUrl())->assertSeeLivewire(AiClosuresBell::class);
 });
 
-it('mounts the bell of the leads the Bela left waiting on the panel pages', function (): void {
+it('mounts the bell of the leads the AI left waiting on the panel pages', function (): void {
     loginAsAttendant();
 
     $this->get(Atendimento::getUrl())->assertSeeLivewire(AiReplyFailuresBell::class);

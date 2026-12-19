@@ -155,7 +155,7 @@ class ContactsTable
     }
 
     /**
-     * The synthetic contacts of the Bela simulator never show up here.
+     * The synthetic contacts of the AI simulator never show up here.
      *
      * @param  Builder<Contact>  $query
      * @return Builder<Contact>

@@ -2,9 +2,12 @@
 
 use App\Enums\SimulationOutcome;
 use App\Filament\Pages\AiSimulator;
+use App\Filament\Resources\Simulations\SimulationResource;
 use App\Livewire\Simulator\SimulationThread;
 use App\Livewire\Simulator\StartSimulationForm;
 use App\Models\Simulation;
+use Filament\Facades\Filament;
+use Filament\Navigation\NavigationGroup;
 use Livewire\Livewire;
 
 it('redirects guests to the login page', function () {
@@ -14,11 +17,28 @@ it('redirects guests to the login page', function () {
 it('opens the simulator for an attendant', function () {
     loginAsAttendant();
 
-    $this->get('/admin/simulador')->assertOk()->assertSee('Simulador da Bela');
+    $this->get('/admin/simulador')->assertOk()->assertSee('Simulador da IA');
 });
 
-it('sits in the Bela navigation group', function () {
-    expect(AiSimulator::getNavigationGroup())->toBe('Bela');
+it('keeps the fixed label whatever name the AI answers by', function () {
+    config(['services.n8n.ai_name' => 'Zeta']);
+    loginAsAttendant();
+
+    expect(AiSimulator::getNavigationLabel())->toBe('Simulador da IA');
+    $this->get('/admin/simulador')->assertOk()->assertSee('Simulador da IA')->assertDontSee('Simulador da Zeta');
+});
+
+it('sits, with the simulations, in the menu group named after the configured AI', function () {
+    config(['services.n8n.ai_name' => 'Zeta']);
+    loginAsAttendant();
+
+    expect(AiSimulator::getNavigationGroup())->toBe('Zeta')
+        ->and(SimulationResource::getNavigationGroup())->toBe('Zeta');
+
+    $group = collect(Filament::getNavigation())->first(fn (NavigationGroup $group): bool => $group->getLabel() === 'Zeta');
+
+    expect($group)->not->toBeNull()
+        ->and(collect($group->getItems())->map->getLabel()->all())->toBe(['Simulador da IA', 'Simulações']);
 });
 
 it('shows the start form when there is no open simulation', function () {

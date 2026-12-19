@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * Something the team taught the AI ("Conhecimento da Bela"): facts about a campaign, an event or a
+ * Something the team taught the AI ("Conhecimento da IA"): facts about a campaign, an event or a
  * season, sent to the AI with every conversation while in force, so it does not ask the lead what
  * the company advertised.
  *

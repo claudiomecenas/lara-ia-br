@@ -47,8 +47,8 @@ use Illuminate\Support\Str;
  * @property CarbonImmutable|null $awaiting_reply_since since when the client waits for a reply of the team; null when nobody waits
  * @property CarbonImmutable|null $pinned_at since when the card is pinned on top of its board column, for the whole team
  * @property int|null $pinned_by_user_id who pinned it: the only one who unpins
- * @property CarbonImmutable|null $ai_reply_failed_at when ai:watch-replies found the lead waiting too long for the Bela; null = no failure to warn about
- * @property CarbonImmutable|null $ai_reply_requested_at last time the team asked the Bela to answer
+ * @property CarbonImmutable|null $ai_reply_failed_at when ai:watch-replies found the lead waiting too long for the AI; null = no failure to warn about
+ * @property CarbonImmutable|null $ai_reply_requested_at last time the team asked the AI to answer
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Contact $contact
@@ -133,7 +133,7 @@ class Conversation extends Model
                 $conversation->pinned_by_user_id = null;
             }
 
-            // "The Bela did not answer" lasts while the lead still waits for the Bela, whichever path ended it.
+            // "The AI did not answer" lasts while the lead still waits for the AI, whichever path ended it.
             if (($attributes['ai_reply_failed_at'] ?? null) !== null && ! $conversation->stillWaitsForAi()) {
                 $conversation->ai_reply_failed_at = null;
             }
@@ -164,7 +164,7 @@ class Conversation extends Model
     }
 
     /**
-     * Query including the conversations created by the Bela simulator, which the
+     * Query including the conversations created by the AI simulator, which the
      * global scope `NotSimulated` hides everywhere else.
      *
      * @return Builder<Conversation>
@@ -540,9 +540,9 @@ class Conversation extends Model
     }
 
     /**
-     * Open conversations with the Bela whose lead has waited longer than `services.ai.reply_alert_minutes`
+     * Open conversations with the AI whose lead has waited longer than `services.ai.reply_alert_minutes`
      * (but less than a day, so old ones parked in the stage are not swept in), not warned about yet; after a
-     * request of the team the Bela gets the same time again.
+     * request of the team the AI gets the same time again.
      *
      * @param  Builder<Conversation>  $query
      */
@@ -574,7 +574,7 @@ class Conversation extends Model
     }
 
     /**
-     * Open, with the Bela and the lead waiting: the only state where "the Bela did not answer" holds.
+     * Open, with the AI and the lead waiting: the only state where "the AI did not answer" holds.
      */
     private function stillWaitsForAi(): bool
     {

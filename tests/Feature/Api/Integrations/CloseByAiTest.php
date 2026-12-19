@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Event;
 beforeEach(function () {
     config([
         'services.n8n.secret' => 'segredo-n8n',
-        'services.n8n.ai_name' => 'Bela',
+        'services.n8n.ai_name' => 'Zeta',
         'services.n8n.closing_reasons' => ['price' => 'Preço', 'disrespect' => 'Desrespeito', 'no_reply' => 'Sem resposta', 'other' => 'Outro'],
     ]);
     $this->sdr = Stage::factory()->handledByAi()->create(['name' => 'SDR', 'position' => 0]);
@@ -35,7 +35,7 @@ it('closes the conversation with the reason and the summary', function () {
     expect($response->json())->not->toHaveKey('history');
 
     $note = $conversation->messages()->where('type', MessageType::Note)->first();
-    expect($note->sender_name)->toBe('Bela')
+    expect($note->sender_name)->toBe('Zeta')
         ->and($note->body)->toContain('preço baixo')
         ->and($conversation->refresh()->isOpen())->toBeFalse();
 });

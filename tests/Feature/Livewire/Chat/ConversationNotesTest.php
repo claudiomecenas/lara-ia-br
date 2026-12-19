@@ -73,7 +73,7 @@ it('a conversation with the AI shows the notes-only field', function () {
 
     ($this->thread)($ai)
         ->assertSeeHtml('data-note-mode="on"')
-        ->assertSee('Orientação para a '.config('services.n8n.ai_name'))
+        ->assertSee('Orientação para a IA')
         ->assertSee('— só a equipe vê')
         ->assertSeeHtml('data-note-tab="note"')
         ->assertDontSeeHtml('data-note-tab="reply"')

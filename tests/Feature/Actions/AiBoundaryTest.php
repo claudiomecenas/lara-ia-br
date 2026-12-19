@@ -43,22 +43,22 @@ it('fails to take over when there is no active human stage', function () {
 it('hands a conversation off from the ai to the first human stage as pending', function () {
     $conversation = Conversation::factory()->for($this->sdr)->create();
 
-    app(HandOffFromAi::class)->handle($conversation, "RESUMO DO ATENDIMENTO\nCliente quer orçamento", 'Bela');
+    app(HandOffFromAi::class)->handle($conversation, "RESUMO DO ATENDIMENTO\nCliente quer orçamento", 'Zeta');
 
     expect($conversation->stage_id)->toBe($this->atendimento->id)
         ->and($conversation->isPending())->toBeTrue();
 
     $note = $conversation->messages()->where('type', MessageType::Note)->firstOrFail();
-    expect($note->sender_name)->toBe('Bela')
+    expect($note->sender_name)->toBe('Zeta')
         ->and($note->body)->toContain('RESUMO DO ATENDIMENTO')
         ->and($conversation->messages()->where('type', MessageType::Event)->value('body'))
-        ->toBe('Bela transferiu a conversa para ATENDIMENTO');
+        ->toBe('Zeta transferiu a conversa para ATENDIMENTO');
 });
 
 it('refuses to hand off a conversation that is not with the ai', function () {
     $conversation = Conversation::factory()->for($this->atendimento)->create();
 
-    app(HandOffFromAi::class)->handle($conversation, 'Resumo', 'Bela');
+    app(HandOffFromAi::class)->handle($conversation, 'Resumo', 'Zeta');
 })->throws(ConversationActionNotAllowed::class, 'A conversa não está com a IA');
 
 it('hands off to the stage marked to receive the ai handoff, even when it is not the first human stage', function () {
@@ -66,11 +66,11 @@ it('hands off to the stage marked to receive the ai handoff, even when it is not
     Stage::factory()->create(['name' => 'FOLLOW UP', 'position' => 1]);
     $conversation = Conversation::factory()->for($this->sdr)->create();
 
-    app(HandOffFromAi::class)->handle($conversation, 'Resumo', 'Bela');
+    app(HandOffFromAi::class)->handle($conversation, 'Resumo', 'Zeta');
 
     expect($conversation->stage_id)->toBe($this->atendimento->id)
         ->and($conversation->messages()->where('type', MessageType::Event)->value('body'))
-        ->toBe('Bela transferiu a conversa para ATENDIMENTO');
+        ->toBe('Zeta transferiu a conversa para ATENDIMENTO');
 });
 
 it('takes over into the stage marked to receive the ai handoff', function () {

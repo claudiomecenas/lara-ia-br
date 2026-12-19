@@ -199,7 +199,7 @@ Resposta `202`: `{ "message": "Incidente registrado" }`. O Lara Atende grava no 
 
 ## Webhook de simulação (chamado pelo Lara Atende)
 
-Único caminho no sentido contrário: o Simulador da Bela chama o workflow. Ao gravar a mensagem do "lead" simulado, o Lara Atende faz `POST {N8N_SIMULATION_WEBHOOK_URL}` (o webhook `bela-simulacao` do workflow, por exemplo `https://SEU-N8N/webhook/bela-simulacao`) com o header `X-Integration-Secret` (o mesmo `N8N_INTEGRATION_SECRET`) e o corpo:
+Único caminho no sentido contrário: o Simulador da Bela chama o workflow. Ao gravar a mensagem do "lead" simulado, o Lara Atende faz `POST {N8N_SIMULATION_WEBHOOK_URL}` (o webhook `ia-simulacao` do workflow, por exemplo `https://SEU-N8N/webhook/ia-simulacao`) com o header `X-Integration-Secret` (o mesmo `N8N_INTEGRATION_SECRET`) e o corpo:
 
 ```json
 { "conversation_id": 42, "message_id": 1001 }
@@ -225,7 +225,7 @@ Rodar a fila: `vendor/bin/sail artisan queue:work --queue=media,default`.
 | `N8N_AI_NAME` | nome da IA (padrão `Bela`) |
 | `N8N_HISTORY_MAX_MESSAGES` | teto do histórico (padrão 500) |
 | `N8N_AI_MESSAGE_LIMIT` | máximo de mensagens da Bela por conversa (padrão 30) |
-| `N8N_SIMULATION_WEBHOOK_URL` | URL de produção do webhook `bela-simulacao` do workflow (ex.: `https://SEU-N8N/webhook/bela-simulacao`); vazia, o simulador avisa e não deixa começar |
+| `N8N_SIMULATION_WEBHOOK_URL` | URL de produção do webhook `ia-simulacao` do workflow (ex.: `https://SEU-N8N/webhook/ia-simulacao`); vazia, o simulador avisa e não deixa começar |
 | `N8N_SIMULATION_TIMEOUT` | tempo limite da chamada ao webhook de simulação, em segundos (padrão 5) |
 | `BELA_GOOGLE_REVIEWS_URL` | link das avaliações no Google que a Bela manda na objeção de preço; fica só no `.env` |
 | `BELA_BUSINESS_HOURS` | texto do horário do atendimento humano (ex.: `de segunda a sábado, das 8h às 20h`; padrão `em horário comercial`) |

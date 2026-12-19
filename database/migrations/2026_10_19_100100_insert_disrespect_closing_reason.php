@@ -6,7 +6,7 @@ use Illuminate\Database\Migrations\Migration;
 return new class extends Migration
 {
     /**
-     * Adds the "Desrespeito" closing reason the Bela uses. Idempotent.
+     * Adds the "Desrespeito" closing reason the AI uses. Idempotent.
      */
     public function up(): void
     {

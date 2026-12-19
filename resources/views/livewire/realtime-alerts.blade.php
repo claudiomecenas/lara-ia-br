@@ -45,7 +45,7 @@
             channel.listen('.conversation.handed-off', (event) => {
                 if (! this.concernsMe({ ...event, pending: true, assigned_user_id: null })) return
                 this.play('handoff')
-                this.notify(event.contact_name, `Transferida pela ${event.ai_name} para ${event.stage_name}`, event.conversation_id)
+                this.notify(event.contact_name, `Transferida pela IA para ${event.stage_name}`, event.conversation_id)
             })
 
             this.trackConnection()

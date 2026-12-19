@@ -467,7 +467,7 @@
         "options": {}
       },
       "id": "bela-17",
-      "name": "Modelo: prompt da Bela (colar aqui)",
+      "name": "Modelo: prompt da IA (colar aqui)",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
@@ -1056,7 +1056,7 @@
     },
     {
       "parameters": {
-        "content": "## Bela SDR (ponto de partida)\n\nImportado de `docs/ia/workflow.json` do Lara Atende. **Nunca foi executado**: ajuste e teste quando o número da Meta existir. Passo a passo em `docs/ia/workflow.md`.\n\nCredenciais (só pelo nome): Lara Atende, Meta WhatsApp, Anthropic, OpenAI. Configuração sem segredo: edite os campos do nó **\"Configuração\"** (URL do Lara Atende, debounce, modelos, reserva, dados do WhatsApp); `ai:publish-workflow` preserva o que você digitou nele.\n\nO prompt vai no nó \"Modelo: prompt da Bela (colar aqui)\", copiado de `docs/ia/prompt.md`.\n\nSimulação: o Simulador da Bela do Lara Atende chama \"Webhook Simulação\" (`POST /webhook/bela-simulacao`) com a credencial `Lara Atende (X-Integration-Secret)` no próprio nó. O item entra em \"Um por vez\" como uma mensagem da Meta; \"É simulação?\" pula o envio pelo WhatsApp.",
+        "content": "## Bela SDR (ponto de partida)\n\nImportado de `docs/ia/workflow.json` do Lara Atende. **Nunca foi executado**: ajuste e teste quando o número da Meta existir. Passo a passo em `docs/ia/workflow.md`.\n\nCredenciais (só pelo nome): Lara Atende, Meta WhatsApp, Anthropic, OpenAI. Configuração sem segredo: edite os campos do nó **\"Configuração\"** (URL do Lara Atende, debounce, modelos, reserva, dados do WhatsApp); `ai:publish-workflow` preserva o que você digitou nele.\n\nO prompt vai no nó \"Modelo: prompt da IA (colar aqui)\", copiado de `docs/ia/prompt.md`.\n\nSimulação: o Simulador da Bela do Lara Atende chama \"Webhook Simulação\" (`POST /webhook/ia-simulacao`) com a credencial `Lara Atende (X-Integration-Secret)` no próprio nó. O item entra em \"Um por vez\" como uma mensagem da Meta; \"É simulação?\" pula o envio pelo WhatsApp.",
         "width": 640,
         "height": 360
       },
@@ -1072,7 +1072,7 @@
     {
       "parameters": {
         "httpMethod": "POST",
-        "path": "bela-simulacao",
+        "path": "ia-simulacao",
         "responseMode": "onReceived",
         "options": {},
         "authentication": "headerAuth"
@@ -1085,7 +1085,7 @@
         0,
         700
       ],
-      "webhookId": "bela-simulacao-post",
+      "webhookId": "ia-simulacao-post",
       "credentials": {
         "httpHeaderAuth": {
           "name": "Lara Atende (X-Integration-Secret)"
@@ -1247,7 +1247,7 @@
         ],
         [
           {
-            "node": "Modelo: prompt da Bela (colar aqui)",
+            "node": "Modelo: prompt da IA (colar aqui)",
             "type": "main",
             "index": 0
           }
@@ -1309,14 +1309,14 @@
       "main": [
         [
           {
-            "node": "Modelo: prompt da Bela (colar aqui)",
+            "node": "Modelo: prompt da IA (colar aqui)",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Modelo: prompt da Bela (colar aqui)": {
+    "Modelo: prompt da IA (colar aqui)": {
       "main": [
         [
           {

@@ -55,7 +55,7 @@ class ConversationFactory extends Factory
     }
 
     /**
-     * A conversation of the Bela simulator, hidden by the global scope.
+     * A conversation of the AI simulator, hidden by the global scope.
      */
     public function simulation(): static
     {
@@ -84,7 +84,7 @@ class ConversationFactory extends Factory
     }
 
     /**
-     * ai:watch-replies found the lead waiting too long for the Bela.
+     * ai:watch-replies found the lead waiting too long for the AI.
      */
     public function aiReplyFailed(?CarbonImmutable $at = null): static
     {

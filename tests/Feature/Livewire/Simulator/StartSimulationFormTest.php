@@ -109,6 +109,6 @@ it('turns a domain refusal into a notification', function () {
 
     Livewire::test(StartSimulationForm::class)
         ->call('start')
-        ->assertNotified('Nenhuma etapa da Bela ativa')
+        ->assertNotified('Nenhuma etapa da IA ativa')
         ->assertNotDispatched('simulation-started');
 });

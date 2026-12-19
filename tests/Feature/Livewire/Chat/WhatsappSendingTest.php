@@ -171,7 +171,7 @@ it('never shows the WhatsApp bar or the notice for a conversation with the ai or
     $withAi = Conversation::factory()->for(Stage::factory()->handledByAi())->create();
     $closed = Conversation::factory()->closed()->create();
 
-    ($this->thread)($withAi)->assertSee('Com a '.config('services.n8n.ai_name'))->assertDontSee('Enviar retomada');
+    ($this->thread)($withAi)->assertSee('Com a IA')->assertDontSee('Enviar retomada');
     ($this->thread)($closed)->assertSee('Conversa fechada')->assertDontSee('Enviar retomada');
 });
 

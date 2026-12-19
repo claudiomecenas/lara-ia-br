@@ -46,7 +46,7 @@ describe('as messages arrive', function () {
     it('clears the wait on a reply of the ai', function () {
         $withAi = Conversation::factory()->for($this->sdr)->create();
         ($this->inbound)($withAi);
-        app(RecordAiMessage::class)->handle($withAi, 'Olá, aqui é a Bela', 'Bela');
+        app(RecordAiMessage::class)->handle($withAi, 'Olá, aqui é a IA', 'Zeta');
 
         expect($withAi->fresh()->awaiting_reply_since)->toBeNull();
     });
@@ -73,9 +73,9 @@ describe('as messages arrive', function () {
         $withAi = Conversation::factory()->for($this->sdr)->create();
         ($this->inbound)($withAi);
         ($this->at)('12:02:00');
-        app(RecordAiMessage::class)->handle($withAi, 'Vou te passar para a equipe', 'Bela');
+        app(RecordAiMessage::class)->handle($withAi, 'Vou te passar para a equipe', 'Zeta');
         ($this->at)('12:03:00');
-        app(HandOffFromAi::class)->handle($withAi, 'Resumo', 'Bela');
+        app(HandOffFromAi::class)->handle($withAi, 'Resumo', 'Zeta');
 
         expect($withAi->fresh()->awaiting_reply_since?->toDateTimeString())->toBe('2026-11-13 12:03:00');
     });

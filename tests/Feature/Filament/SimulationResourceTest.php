@@ -88,7 +88,7 @@ it('filters by tester and by period', function () {
         ->assertCanNotSeeTableRecords([$old]);
 });
 
-it('views a simulation with the transcript, the comment and the Bela note', function () {
+it('views a simulation with the transcript, the comment and the AI note', function () {
     $conversation = Conversation::factory()->simulation()->closedByAi()
         ->for(Contact::factory()->simulation())
         ->create(['summary' => 'Lead sem interesse no orçamento.']);
@@ -117,7 +117,7 @@ it('views a simulation with the transcript, the comment and the Bela note', func
         ->assertSee('Lead sem interesse no orçamento.');
 });
 
-it('shows the last note as the Bela note when she did not close the conversation', function () {
+it('shows the last note as the AI note when she did not close the conversation', function () {
     $simulation = Simulation::factory()->create(['outcome' => SimulationOutcome::Handoff]);
     Message::factory()->for($simulation->conversation)->note()->create(['body' => 'Lead quer ir ao aeroporto amanhã']);
 
@@ -133,7 +133,7 @@ it('computes the stats over the simulations', function () {
     Livewire::test(SimulationStats::class)
         ->assertSeeInOrder(['Simulações', '3'])
         ->assertSeeInOrder(['Comportou-se bem', '50%'])
-        ->assertSeeInOrder(['Mensagens da Bela por simulação', '2,5']);
+        ->assertSeeInOrder(['Mensagens da IA por simulação', '2,5']);
 });
 
 it('computes the stats over the filtered simulations', function () {
@@ -143,7 +143,7 @@ it('computes the stats over the filtered simulations', function () {
     Livewire::test(SimulationStats::class, ['tableFilters' => ['outcome' => ['value' => SimulationOutcome::Closed->value]]])
         ->assertSeeInOrder(['Simulações', '1'])
         ->assertSeeInOrder(['Comportou-se bem', '0%'])
-        ->assertSeeInOrder(['Mensagens da Bela por simulação', '3,0']);
+        ->assertSeeInOrder(['Mensagens da IA por simulação', '3,0']);
 });
 
 it('shows dashes when nothing was evaluated or finished', function () {
@@ -151,7 +151,7 @@ it('shows dashes when nothing was evaluated or finished', function () {
 
     Livewire::test(SimulationStats::class)
         ->assertSeeInOrder(['Comportou-se bem', '—'])
-        ->assertSeeInOrder(['Mensagens da Bela por simulação', '—']);
+        ->assertSeeInOrder(['Mensagens da IA por simulação', '—']);
 });
 
 it('offers no create, edit or delete', function () {
@@ -171,14 +171,14 @@ it('offers no create, edit or delete', function () {
         ->assertActionDoesNotExist('delete');
 });
 
-it('shows the team notes in the transcript and keeps the Bela note hers', function () {
+it('shows the team notes in the transcript and keeps the AI note hers', function () {
     $simulation = Simulation::factory()->create(['outcome' => SimulationOutcome::Handoff]);
-    Message::factory()->for($simulation->conversation)->note()->create(['body' => 'Resumo da Bela']);
+    Message::factory()->for($simulation->conversation)->note()->create(['body' => 'Resumo da IA']);
     app(AddConversationNote::class)->handle($simulation->conversation, $this->attendant, 'Orientação da equipe');
 
     Livewire::test(ViewSimulation::class, ['record' => $simulation->getRouteKey()])
         ->assertSeeHtml('data-note="team"')
         ->assertSee('Orientação da equipe')
         ->assertDontSeeHtml('data-note="ai"')
-        ->assertSee('Resumo da Bela');
+        ->assertSee('Resumo da IA');
 });

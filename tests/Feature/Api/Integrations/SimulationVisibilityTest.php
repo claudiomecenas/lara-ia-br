@@ -8,7 +8,7 @@ use App\Models\Stage;
 use App\Models\WhatsappNumber;
 
 beforeEach(function () {
-    config(['services.n8n.secret' => 'segredo-n8n', 'services.n8n.ai_name' => 'Bela']);
+    config(['services.n8n.secret' => 'segredo-n8n', 'services.n8n.ai_name' => 'Zeta']);
     $this->sdr = Stage::factory()->handledByAi()->create(['name' => 'SDR', 'position' => 0]);
     Stage::factory()->create(['name' => 'ATENDIMENTO', 'position' => 1]);
 });

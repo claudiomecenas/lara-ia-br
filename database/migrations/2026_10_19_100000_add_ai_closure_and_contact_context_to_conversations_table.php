@@ -9,7 +9,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('conversations', function (Blueprint $table) {
-            // Conversa fechada pela Bela (sem atendente); fica sinalizada até alguém revisar.
+            // Conversa fechada pela IA (sem atendente); fica sinalizada até alguém revisar.
             $table->boolean('closed_by_ai')->default(false)->after('closed_by_user_id');
             $table->timestamp('ai_closure_reviewed_at')->nullable()->after('closed_by_ai');
             // Contexto do contato (histórico anterior), guardado para a IA e a equipe.

@@ -54,7 +54,7 @@ it('does not alert the team while the ai handles the conversation', function () 
     $conversation = Conversation::factory()->for($this->sdr)->for($this->contact)->create();
     Event::fake([MessageReceived::class, ConversationChanged::class]);
 
-    app(RecordInboundMessage::class)->handle($conversation, 'oi, Bela');
+    app(RecordInboundMessage::class)->handle($conversation, 'oi, Zeta');
 
     Event::assertNotDispatched(MessageReceived::class);
     Event::assertDispatched(ConversationChanged::class);
@@ -64,7 +64,7 @@ it('marks the hand-off, clears the ai unread count and alerts the team', functio
     $conversation = Conversation::factory()->for($this->sdr)->for($this->contact)->create(['unread_count' => 3]);
     Event::fake([ConversationHandedOff::class]);
 
-    app(HandOffFromAi::class)->handle($conversation, 'Resumo', 'Bela');
+    app(HandOffFromAi::class)->handle($conversation, 'Resumo', 'Zeta');
 
     expect($conversation->handed_off_at)->not->toBeNull()
         ->and($conversation->unread_count)->toBe(0)
@@ -73,14 +73,14 @@ it('marks the hand-off, clears the ai unread count and alerts the team', functio
         return $event->conversationId === $conversation->id
             && $event->contactName === 'Marina Duarte'
             && $event->stageName === 'ATENDIMENTO'
-            && $event->aiName === 'Bela'
+            && $event->aiName === 'Zeta'
             && $event->broadcastAs() === 'conversation.handed-off';
     });
 });
 
 it('clears the hand-off mark once someone takes the conversation', function (string $how) {
     $conversation = Conversation::factory()->for($this->sdr)->for($this->contact)->create();
-    app(HandOffFromAi::class)->handle($conversation, 'Resumo', 'Bela');
+    app(HandOffFromAi::class)->handle($conversation, 'Resumo', 'Zeta');
     expect($conversation->refresh()->handed_off_at)->not->toBeNull();
     $user = User::factory()->create();
 
@@ -138,7 +138,7 @@ it('sends the destination stage of the hand-off with its people flag', function 
     }
     Event::fake([ConversationHandedOff::class]);
 
-    app(HandOffFromAi::class)->handle($conversation, 'Resumo', 'Bela');
+    app(HandOffFromAi::class)->handle($conversation, 'Resumo', 'Zeta');
 
     Event::assertDispatched(ConversationHandedOff::class, fn (ConversationHandedOff $event): bool => $event->stageId === $this->atendimento->id
         && $event->stageHasPeople === $linked

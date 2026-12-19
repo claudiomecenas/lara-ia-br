@@ -69,12 +69,12 @@ it('records an event and fails when n8n is down', function () {
     $this->n8n->failing();
 
     expect(fn () => $this->action->handle($this->simulation, 'Oi'))
-        ->toThrow(ConversationActionNotAllowed::class, 'Não foi possível acionar a Bela');
+        ->toThrow(ConversationActionNotAllowed::class, 'Não foi possível acionar a IA');
 
     $messages = $this->simulation->conversation->messages();
     expect((clone $messages)->where('type', MessageType::Inbound)->value('body'))->toBe('Oi')
-        ->and((clone $messages)->where('type', MessageType::Event)->where('body', 'like', 'Não foi possível acionar a Bela:%')->value('body'))
-        ->toBe('Não foi possível acionar a Bela: n8n indisponível (fake)');
+        ->and((clone $messages)->where('type', MessageType::Event)->where('body', 'like', 'Não foi possível acionar a IA:%')->value('body'))
+        ->toBe('Não foi possível acionar a IA: n8n indisponível (fake)');
 });
 
 it('refuses an empty or too long message', function (string $body) {

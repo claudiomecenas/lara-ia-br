@@ -35,7 +35,7 @@ class ContactFactory extends Factory
     }
 
     /**
-     * A synthetic contact of the Bela simulator, with a phone from the reserved range.
+     * A synthetic contact of the AI simulator, with a phone from the reserved range.
      */
     public function simulation(): static
     {

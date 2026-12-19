@@ -9,7 +9,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('conversations', function (Blueprint $table) {
-            // Conversa criada pelo simulador da Bela; some de toda consulta pelo escopo global NotSimulated.
+            // Conversa criada pelo simulador da IA; some de toda consulta pelo escopo global NotSimulated.
             $table->boolean('is_simulation')->default(false)->index()->after('contact_context');
         });
 

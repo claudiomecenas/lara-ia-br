@@ -6,7 +6,7 @@ use Illuminate\Database\Migrations\Migration;
 return new class extends Migration
 {
     /**
-     * A permissão "ensinar_ia" (Conhecimento da Bela) para as instalações que já têm os papéis.
+     * A permissão "ensinar_ia" (Conhecimento da IA) para as instalações que já têm os papéis.
      */
     public function up(): void
     {

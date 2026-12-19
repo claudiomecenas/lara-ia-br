@@ -34,7 +34,7 @@ it('closes ai conversations silent for longer than the limit, without review', f
         ->and($conversation->closingReason->name)->toBe('Sem resposta')
         ->and($conversation->closed_by_ai)->toBeTrue()
         ->and($conversation->ai_closure_reviewed_at)->not->toBeNull()
-        ->and($conversation->summary)->toContain('após 1 mensagem da Bela')
+        ->and($conversation->summary)->toContain('após 1 mensagem da IA')
         ->and($conversation->summary)->toContain('Qual a data da viagem?');
 });
 

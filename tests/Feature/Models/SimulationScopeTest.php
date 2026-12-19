@@ -48,7 +48,7 @@ it('locks a simulated conversation inside an action', function () {
     $stage = Stage::factory()->handledByAi()->create();
     $simulated = Conversation::factory()->for($stage)->simulation()->create();
 
-    $message = app(RecordAiMessage::class)->handle($simulated, 'oi', 'Bela');
+    $message = app(RecordAiMessage::class)->handle($simulated, 'oi', 'Zeta');
 
     expect($message->conversation_id)->toBe($simulated->id)
         ->and($message->type)->toBe(MessageType::Ai)

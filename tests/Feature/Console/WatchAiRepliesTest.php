@@ -14,6 +14,7 @@ beforeEach(function () {
     CarbonImmutable::setTestNow('2026-11-23 12:00:00');
     config([
         'services.ai.reply_alert_minutes' => 5,
+        'services.n8n.ai_name' => 'Zeta',
         'services.ai.reply_alert_emails' => 'dono@exemplo.invalido, agenda@exemplo.invalido',
     ]);
     $this->sdr = Stage::factory()->handledByAi()->create();
@@ -42,7 +43,10 @@ it('marks the late conversations and sends one email listing them all', function
         $html = $mail->render();
 
         return $mail->hasTo('dono@exemplo.invalido') && $mail->hasTo('agenda@exemplo.invalido')
-            && $mail->envelope()->subject === 'A Bela não respondeu a 2 leads'
+            && $mail->envelope()->subject === 'Zeta não respondeu a 2 leads'
+            && str_contains($html, 'A IA deixou 2 leads sem resposta')
+            && str_contains($html, 'Fazer a IA responder')
+            && ! str_contains($html, 'Zeta')
             && count($mail->items) === 2
             && $mail->items[0]['name'] === 'Ana Exemplo'
             && $mail->items[0]['since'] === '23/11 08:48'
@@ -56,7 +60,7 @@ it('uses the singular in the subject for one lead', function () {
 
     $this->artisan('ai:watch-replies')->assertSuccessful();
 
-    Mail::assertQueued(AiReplyFailedMail::class, fn (AiReplyFailedMail $mail) => $mail->envelope()->subject === 'A Bela não respondeu a 1 lead');
+    Mail::assertQueued(AiReplyFailedMail::class, fn (AiReplyFailedMail $mail) => $mail->envelope()->subject === 'Zeta não respondeu a 1 lead');
 });
 
 it('does not send again on the next run', function () {

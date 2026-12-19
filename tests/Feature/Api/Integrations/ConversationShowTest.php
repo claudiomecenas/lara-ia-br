@@ -44,8 +44,8 @@ it('returns the state, the full history without events and the previous conversa
     $last = closedConversation($this->contact, $this->noon->subDays(10), 'Contratou', 'Resumo um', 'Mensagem um');
     $current = Conversation::factory()->for($this->contact)->for($this->sdr)->openedAt($this->noon)->create();
     Message::factory()->for($current)->event()->create(['body' => 'Conversa aberta']);
-    $inbound = Message::factory()->for($current)->create(['body' => 'Oi, Bela!']);
-    $ai = Message::factory()->for($current)->ai()->create(['body' => 'Olá! Sou a Bela.']);
+    $inbound = Message::factory()->for($current)->create(['body' => 'Oi, Zeta!']);
+    $ai = Message::factory()->for($current)->ai()->create(['body' => 'Olá! Sou a IA.']);
     $note = Message::factory()->for($current)->note()->create(['body' => 'Nota interna']);
     $audio = Message::factory()->for($current)->audio('media-9')->create();
 
@@ -127,7 +127,7 @@ it('serves the state without the contact snapshot, with the previous conversatio
 
         expect(array_keys($response->json()))->toBe(['conversation', 'history', 'previous', 'has_more_previous', 'ai_messages', 'ai', 'knowledge', 'now'])
             ->and(array_keys($response->json('ai')))->toBe(['name', 'google_reviews_url', 'business_hours']);
-        $response->assertJsonMissingPath('bela');
+        $response->assertJsonMissingPath('be'.'la');
     }
 
     ($this->show)($returning)->assertJsonCount(1, 'previous')->assertJsonPath('previous.0.summary', 'Resumo um')->assertJsonPath('has_more_previous', false);
@@ -162,18 +162,18 @@ it('tells which number the conversation happens by', function () {
 
 it('history carries the guidance of the current conversation with author team and leaves the other team notes out', function () {
     $current = Conversation::factory()->for($this->contact)->for($this->sdr)->openedAt($this->noon)->create();
-    $guidance = Message::factory()->for($current)->note()->create(['body' => 'Orientação para a Bela', 'meta' => ['note' => Message::NOTE_TEAM, 'for_ai' => true]]);
+    $guidance = Message::factory()->for($current)->note()->create(['body' => 'Orientação para a IA', 'meta' => ['note' => Message::NOTE_TEAM, 'for_ai' => true]]);
     Message::factory()->for($current)->note()->create(['body' => 'Nota da equipe fora da IA', 'meta' => ['note' => Message::NOTE_TEAM]]);
     Message::factory()->for($current)->note()->create(['body' => 'Nota de transferência', 'meta' => ['note' => Message::NOTE_TRANSFER]]);
-    $bela = Message::factory()->for($current)->note()->create(['body' => 'Nota da Bela']);
+    $aiNote = Message::factory()->for($current)->note()->create(['body' => 'Nota da IA']);
     $inbound = Message::factory()->for($current)->create(['body' => 'Oi']);
 
     $response = ($this->show)($current)->assertOk();
     $history = collect($response->json('history'))->keyBy('id');
 
-    expect($history->keys()->all())->toBe([$guidance->id, $bela->id, $inbound->id])
+    expect($history->keys()->all())->toBe([$guidance->id, $aiNote->id, $inbound->id])
         ->and($history[$guidance->id]['author'])->toBe('team')
-        ->and($history[$bela->id]['author'])->toBe('ai')
+        ->and($history[$aiNote->id]['author'])->toBe('ai')
         ->and($history[$inbound->id]['author'])->toBeNull();
     $response->assertDontSee('Nota da equipe fora da IA')->assertDontSee('Nota de transferência');
 });
@@ -181,7 +181,7 @@ it('history carries the guidance of the current conversation with author team an
 it('keeps the notes written after the take-over and the transfer note out, also when the conversation returns to the AI', function () {
     $ingrid = User::factory()->create();
     $current = Conversation::factory()->for($this->contact)->for($this->sdr)->openedAt($this->noon)->create();
-    app(AddConversationNote::class)->handle($current, $ingrid, 'Orientação escrita com a Bela');
+    app(AddConversationNote::class)->handle($current, $ingrid, 'Orientação escrita com a IA');
     app(TakeOverFromAi::class)->handle($current, $ingrid);
     app(AddConversationNote::class)->handle($current->refresh(), $ingrid, 'Nota depois de assumir');
     app(TransferConversation::class)->handle($current->refresh(), $ingrid, stage: Stage::factory()->create(['name' => 'LOGÍSTICA']), note: 'Nota da transferência');
@@ -190,7 +190,7 @@ it('keeps the notes written after the take-over and the transfer note out, also 
     $response = ($this->show)($current)->assertOk()->assertJsonPath('conversation.with_ai', true);
     $notes = collect($response->json('history'))->where('type', 'note');
 
-    expect($notes->pluck('body')->all())->toBe(['Orientação escrita com a Bela'])
+    expect($notes->pluck('body')->all())->toBe(['Orientação escrita com a IA'])
         ->and($notes->first()['author'])->toBe('team');
 });
 
@@ -199,12 +199,12 @@ it('the previous conversation leaves every team note out, guidance included, and
     Message::factory()->for($previous)->note()->create(['body' => 'Orientação antiga', 'meta' => ['note' => Message::NOTE_TEAM, 'for_ai' => true]]);
     Message::factory()->for($previous)->note()->create(['body' => 'Nota da equipe', 'meta' => ['note' => Message::NOTE_TEAM]]);
     Message::factory()->for($previous)->note()->create(['body' => 'Nota de transferência', 'meta' => ['note' => Message::NOTE_TRANSFER]]);
-    Message::factory()->for($previous)->note()->create(['body' => 'Nota da Bela']);
+    Message::factory()->for($previous)->note()->create(['body' => 'Nota da IA']);
     $current = Conversation::factory()->for($this->contact)->for($this->sdr)->openedAt($this->noon)->create();
 
     $messages = ($this->show)($current)->assertOk()->json('previous.0.messages');
 
-    expect(collect($messages)->pluck('body')->all())->toBe(['Mensagem anterior', 'Nota da Bela'])
+    expect(collect($messages)->pluck('body')->all())->toBe(['Mensagem anterior', 'Nota da IA'])
         ->and($messages[1]['author'])->toBe('ai');
 });
 
@@ -290,15 +290,15 @@ it('history leaves the phone alert note out', function () {
 
 it('tells what the lead quoted, also inside the previous conversation', function () {
     $previous = closedConversation($this->contact, $this->noon->subDays(30), 'Preço', 'Resumo', 'Mensagem antiga');
-    $quote = Message::factory()->for($previous)->create(['type' => 'ai', 'sender_name' => 'Bela', 'body' => 'Orçamento: R$ 300', 'wamid' => 'wamid.orc']);
+    $quote = Message::factory()->for($previous)->create(['type' => 'ai', 'sender_name' => 'Zeta', 'body' => 'Orçamento: R$ 300', 'wamid' => 'wamid.orc']);
     Message::factory()->for($previous)->create(['type' => 'inbound', 'body' => 'Fechado', 'reply_to_message_id' => $quote->id]);
     $current = Conversation::factory()->for($this->contact)->for($this->sdr)->create();
-    $bela = Message::factory()->for($current)->create(['type' => 'ai', 'sender_name' => 'Bela', 'body' => 'Para qual data?', 'wamid' => 'wamid.data']);
-    Message::factory()->for($current)->create(['type' => 'inbound', 'body' => 'Dia 20', 'reply_to_message_id' => $bela->id]);
+    $aiNote = Message::factory()->for($current)->create(['type' => 'ai', 'sender_name' => 'Zeta', 'body' => 'Para qual data?', 'wamid' => 'wamid.data']);
+    Message::factory()->for($current)->create(['type' => 'inbound', 'body' => 'Dia 20', 'reply_to_message_id' => $aiNote->id]);
 
     $response = ($this->show)($current)->assertOk();
 
-    $expected = ['id' => $bela->id, 'type' => 'ai', 'author' => 'ai', 'excerpt' => 'Para qual data?'];
+    $expected = ['id' => $aiNote->id, 'type' => 'ai', 'author' => 'ai', 'excerpt' => 'Para qual data?'];
     expect($response->json('history.0.reply_to'))->toBeNull()
         ->and($response->json('history.1.reply_to'))->toBe($expected)
         ->and($response->json('previous.0.messages.2.reply_to'))->toBe(['id' => $quote->id, 'type' => 'ai', 'author' => 'ai', 'excerpt' => 'Orçamento: R$ 300'])

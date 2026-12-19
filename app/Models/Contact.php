@@ -132,7 +132,7 @@ class Contact extends Model
     }
 
     /**
-     * Real contacts only, without the synthetic ones of the Bela simulator.
+     * Real contacts only, without the synthetic ones of the AI simulator.
      *
      * @param  Builder<Contact>  $query
      */

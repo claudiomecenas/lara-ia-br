@@ -26,8 +26,8 @@ beforeEach(function () {
 
 afterEach(fn () => CarbonImmutable::setTestNow());
 
-describe('the scope of conversations the Bela left waiting', function () {
-    it('takes a conversation with the Bela waiting longer than the limit', function () {
+describe('the scope of conversations the AI left waiting', function () {
+    it('takes a conversation with the AI waiting longer than the limit', function () {
         $late = ($this->waiting)(6);
         ($this->waiting)(4);
 
@@ -67,8 +67,8 @@ describe('the mark goes away', function () {
             ->awaitingReplySince(now()->subMinutes(10))->aiReplyFailed()->create();
     });
 
-    it('when the Bela answers', function () {
-        app(RecordAiMessage::class)->handle($this->marked, 'Olá!', 'Bela');
+    it('when the AI answers', function () {
+        app(RecordAiMessage::class)->handle($this->marked, 'Olá!', 'Zeta');
 
         expect($this->marked->fresh()->ai_reply_failed_at)->toBeNull();
     });
@@ -91,8 +91,8 @@ describe('the mark goes away', function () {
         expect($this->marked->fresh()->ai_reply_failed_at)->toBeNull();
     });
 
-    it('when the Bela hands it off to the team', function () {
-        app(HandOffFromAi::class)->handle($this->marked, 'Lead pediu atendente', 'Bela');
+    it('when the AI hands it off to the team', function () {
+        app(HandOffFromAi::class)->handle($this->marked, 'Lead pediu atendente', 'Zeta');
 
         expect($this->marked->fresh()->ai_reply_failed_at)->toBeNull();
     });

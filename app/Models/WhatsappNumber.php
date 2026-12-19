@@ -15,7 +15,7 @@ use InvalidArgumentException;
 
 /**
  * A WhatsApp number of the company on the Meta Cloud API. The numbers are equivalent doors:
- * the Bela and the whole team answer on all of them.
+ * the AI and the whole team answer on all of them.
  *
  * @property int $id
  * @property string $label

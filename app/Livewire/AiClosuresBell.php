@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Filament\Pages\Chat;
+use App\Livewire\Chat\ConversationList;
 use App\Support\AiClosureCounter;
 use Illuminate\Contracts\View\View;
 use Livewire\Attributes\On;
@@ -31,8 +32,7 @@ class AiClosuresBell extends Component
     public function render(): View
     {
         return view('livewire.ai-closures-bell', [
-            'chatUrl' => Chat::getUrl(['aba' => 'fechados', 'fechadas' => 'bela']),
-            'aiName' => config('services.n8n.ai_name'),
+            'chatUrl' => Chat::getUrl(['aba' => 'fechados', 'fechadas' => ConversationList::CLOSED_BY_AI]),
         ]);
     }
 }

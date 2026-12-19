@@ -19,7 +19,7 @@ class SendSimulatedLeadMessage
     ) {}
 
     /**
-     * Grava a mensagem que o testador escreveu como se fosse o lead e aciona a Bela pelo n8n.
+     * Grava a mensagem que o testador escreveu como se fosse o lead e aciona a IA pelo n8n.
      * A mensagem fica gravada mesmo quando o n8n falha; a falha vira um evento na conversa.
      */
     public function handle(Simulation $simulation, string $body): Message
@@ -44,9 +44,9 @@ class SendSimulatedLeadMessage
         try {
             $this->n8n->triggerSimulation($conversation->id, $message->id);
         } catch (N8nUnavailable $e) {
-            $this->recordEvent->handle($conversation, 'Não foi possível acionar a Bela: '.$e->getMessage());
+            $this->recordEvent->handle($conversation, 'Não foi possível acionar a IA: '.$e->getMessage());
 
-            throw new ConversationActionNotAllowed('Não foi possível acionar a Bela');
+            throw new ConversationActionNotAllowed('Não foi possível acionar a IA');
         }
 
         return $message;

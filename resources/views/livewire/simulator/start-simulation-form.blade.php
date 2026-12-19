@@ -1,7 +1,7 @@
 <div class="mx-auto w-full max-w-xl rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
     <h2 class="text-base font-semibold text-gray-950 dark:text-white">Nova simulação</h2>
     <p class="mt-1 text-sm text-gray-500">
-        Converse com a Bela como se fosse um lead. Nada vai para o WhatsApp e a equipe não é avisada.
+        Converse com a IA como se fosse um lead. Nada vai para o WhatsApp e a equipe não é avisada.
     </p>
 
     @unless ($configured)
@@ -13,7 +13,7 @@
     <form wire:submit="start" class="mt-4 space-y-4">
         <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
             <input type="checkbox" wire:model.live="isClient" class="rounded text-primary-600" />
-            Simular um cliente ou contato que já existe (sem marcar, a Bela atende um lead novo)
+            Simular um cliente ou contato que já existe (sem marcar, a IA atende um lead novo)
         </label>
 
         @if ($isClient)

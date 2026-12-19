@@ -50,7 +50,7 @@ class CanonicalPhone implements ValidationRule
         $simulated = Contact::query()->where('is_simulation', true)->where('phone', $canonical)->value('id');
 
         if ($simulated !== null && $simulated !== $this->ignoreContactId) {
-            $fail('Este telefone é reservado ao simulador da Bela.');
+            $fail('Este telefone é reservado ao simulador da IA.');
         }
     }
 }

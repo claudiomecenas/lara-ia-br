@@ -33,7 +33,7 @@ class SimulationsTable
                     ->label('Começo')
                     ->state(fn (Simulation $record): string => self::start($record)),
                 TextColumn::make('ai_messages')->visibleFrom('md')
-                    ->label('Mensagens da Bela')
+                    ->label('Mensagens da IA')
                     ->sortable(),
                 TextColumn::make('outcome')
                     ->label('Desfecho')

@@ -8,20 +8,17 @@ use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Url;
-use UnitEnum;
 
 /**
- * Where the team chats with the Bela as if it were a lead, to test her before she answers real leads.
+ * Where the team chats with the AI as if it were a lead, to test her before she answers real leads.
  */
 class AiSimulator extends Page
 {
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBeaker;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Bela';
+    protected static ?string $navigationLabel = 'Simulador da IA';
 
-    protected static ?string $navigationLabel = 'Simulador da Bela';
-
-    protected static ?string $title = 'Simulador da Bela';
+    protected static ?string $title = 'Simulador da IA';
 
     protected static ?string $slug = 'simulador';
 
@@ -29,6 +26,12 @@ class AiSimulator extends Page
 
     #[Url(as: 'simulacao')]
     public ?int $simulationId = null;
+
+    /** The menu group carries the name the AI answers by, the same value the panel registers. */
+    public static function getNavigationGroup(): string
+    {
+        return (string) config('services.n8n.ai_name');
+    }
 
     public static function canAccess(): bool
     {

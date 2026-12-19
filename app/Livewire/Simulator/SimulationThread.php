@@ -25,7 +25,7 @@ use Livewire\Attributes\On;
 use Livewire\Component;
 
 /**
- * The tester's chat with the Bela: the tester writes as the lead, the Bela answers through n8n.
+ * The tester's chat with the AI: the tester writes as the lead, the AI answers through n8n.
  *
  * @property-read Simulation $simulation
  * @property-read Collection<int, Message> $messages
@@ -33,7 +33,7 @@ use Livewire\Component;
  */
 class SimulationThread extends Component
 {
-    /** Seconds the Bela has to answer before the thread says she did not. */
+    /** Seconds the AI has to answer before the thread says she did not. */
     public const int REPLY_TIMEOUT = 60;
 
     #[Locked]
@@ -70,7 +70,7 @@ class SimulationThread extends Component
     }
 
     /**
-     * The chat in order, with the team notes but without the Bela's own notes (hers show in the sidebar).
+     * The chat in order, with the team notes but without the AI's own notes (hers show in the sidebar).
      *
      * @return Collection<int, Message>
      */
@@ -93,7 +93,7 @@ class SimulationThread extends Component
         $conversation = $this->simulation->conversation;
         $budget = AiMessageBudget::for($conversation);
 
-        // The Bela's note: her last internal note (hand-off, closing), or the summary she closed with.
+        // The AI's note: her last internal note (hand-off, closing), or the summary she closed with.
         // The summary of a simulation ended by the tester is not hers.
         $note = $conversation->messages()->where('type', MessageType::Note)->latest('id')->get()
             ->reject(fn (Message $message): bool => $message->isTeamNote() || $message->isAlertNote())->pluck('body')->first()
@@ -108,7 +108,7 @@ class SimulationThread extends Component
     }
 
     /**
-     * The lead spoke last, less than a minute ago, and the Bela has not answered yet.
+     * The lead spoke last, less than a minute ago, and the AI has not answered yet.
      */
     public function isTyping(): bool
     {
@@ -118,7 +118,7 @@ class SimulationThread extends Component
     }
 
     /**
-     * The lead spoke last a minute ago or more and the Bela never answered.
+     * The lead spoke last a minute ago or more and the AI never answered.
      */
     public function timedOut(): bool
     {
@@ -199,7 +199,7 @@ class SimulationThread extends Component
                 'comment' => ['nullable', 'string', 'max:'.EvaluateSimulation::COMMENT_MAX],
             ],
             [
-                'verdict.required' => 'Diga se a Bela se comportou bem.',
+                'verdict.required' => 'Diga se a IA se comportou bem.',
                 'comment.max' => 'O comentário pode ter no máximo '.EvaluateSimulation::COMMENT_MAX.' caracteres.',
             ],
         );

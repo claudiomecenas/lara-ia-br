@@ -15,18 +15,15 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use UnitEnum;
 
 /**
- * The record of every test of the Bela: read only, for everyone in the panel.
+ * The record of every test of the AI: read only, for everyone in the panel.
  */
 class SimulationResource extends Resource
 {
     protected static ?string $model = Simulation::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedClipboardDocumentCheck;
-
-    protected static string|UnitEnum|null $navigationGroup = 'Bela';
 
     protected static ?int $navigationSort = 20;
 
@@ -37,6 +34,12 @@ class SimulationResource extends Resource
     protected static ?string $pluralModelLabel = 'simulações';
 
     protected static ?string $navigationLabel = 'Simulações';
+
+    /** The menu group carries the name the AI answers by, the same value the panel registers. */
+    public static function getNavigationGroup(): string
+    {
+        return (string) config('services.n8n.ai_name');
+    }
 
     public static function canCreate(): bool
     {

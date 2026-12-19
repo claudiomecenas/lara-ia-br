@@ -917,7 +917,7 @@ class ConversationThread extends Component implements HasActions, HasSchemas
      * Who closed the conversation, why and when, for closed conversations.
      */
     /**
-     * Since when the lead waits for the Bela that did not answer: the time today, the day and time before.
+     * Since when the lead waits for the AI that did not answer: the time today, the day and time before.
      */
     #[Computed]
     public function aiReplyFailedSince(): ?string
@@ -943,7 +943,7 @@ class ConversationThread extends Component implements HasActions, HasSchemas
         }
 
         $closer = $conversation->wasClosedByAi()
-            ? 'Fechada pela '.config('services.n8n.ai_name')
+            ? 'Fechada pela IA'
             : 'Fechada por '.($conversation->closedBy->name ?? 'usuário removido');
 
         return collect([$closer, $conversation->closingReason?->name, LocalTime::of($conversation->closed_at)->format('d/m H:i')])
@@ -1178,20 +1178,18 @@ class ConversationThread extends Component implements HasActions, HasSchemas
     }
 
     /**
-     * "Fazer a Bela responder": asks the n8n for a new reply while the lead waits for the Bela inside the window.
+     * "Fazer a IA responder": asks the n8n for a new reply while the lead waits for the AI inside the window.
      */
     public function requestAiReplyAction(): Action
     {
-        $aiName = (string) config('services.n8n.ai_name');
-
         return Action::make('requestAiReply')
-            ->label("Fazer a {$aiName} responder")
+            ->label('Fazer a IA responder')
             ->icon(Heroicon::OutlinedArrowPath)
             ->color('gray')
             ->visible(fn (): bool => $this->canRequestAiReply())
             ->action(fn () => $this->perform(
                 fn (Conversation $conversation, User $user) => app(RequestAiReply::class)->handle($conversation, $user),
-                "A {$aiName} foi chamada",
+                'A IA foi chamada',
             ));
     }
 

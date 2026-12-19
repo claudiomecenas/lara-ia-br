@@ -75,7 +75,7 @@ it('refuses without an active ai stage', function () {
     Stage::factory()->create();
 
     expect(fn () => $this->action->handle($user, SimulationMode::New))
-        ->toThrow(ConversationActionNotAllowed::class, 'Nenhuma etapa da Bela ativa');
+        ->toThrow(ConversationActionNotAllowed::class, 'Nenhuma etapa da IA ativa');
     expect(Simulation::query()->count())->toBe(0)
         ->and(Contact::query()->count())->toBe(0);
 });

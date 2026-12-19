@@ -85,9 +85,9 @@ it('tells the screens only when something changed', function () {
     Event::assertDispatched(ConversationChanged::class);
 });
 
-it('leaves the Bela messages without a delivery status', function (string $reported) {
-    $ai = Message::factory()->create(['type' => 'ai', 'wamid' => 'wamid.bela', 'delivery_status' => null]);
+it('leaves the AI messages without a delivery status', function (string $reported) {
+    $ai = Message::factory()->create(['type' => 'ai', 'wamid' => 'wamid.ia', 'delivery_status' => null]);
 
-    expect(($this->record)(['id' => 'wamid.bela', 'status' => $reported, 'timestamp' => '1794322800']))->toBe(0)
+    expect(($this->record)(['id' => 'wamid.ia', 'status' => $reported, 'timestamp' => '1794322800']))->toBe(0)
         ->and($ai->refresh()->delivery_status)->toBeNull();
 })->with(['delivered', 'read', 'failed']);

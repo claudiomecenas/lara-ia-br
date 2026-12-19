@@ -9,9 +9,9 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('conversations', function (Blueprint $table): void {
-            // Set by ai:watch-replies when the lead waits too long for the Bela; null = nothing to warn about.
+            // Set by ai:watch-replies when the lead waits too long for the AI; null = nothing to warn about.
             $table->timestamp('ai_reply_failed_at')->nullable()->index();
-            // Last "Fazer a Bela responder" of the team.
+            // Last "Fazer a IA responder" of the team.
             $table->timestamp('ai_reply_requested_at')->nullable();
         });
     }

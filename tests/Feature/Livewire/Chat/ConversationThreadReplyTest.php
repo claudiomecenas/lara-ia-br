@@ -146,7 +146,7 @@ it('escapes the quoted text in the bubble and in the reply button', function () 
 it('offers the reply button only on messages that can be quoted', function () {
     $inbound = $this->quoted;
     $outbound = Message::factory()->for($this->conversation)->outbound($this->me)->withWamid('wamid.equipe-1')->create();
-    $ai = Message::factory()->for($this->conversation)->ai()->withWamid('wamid.bela-1')->create();
+    $ai = Message::factory()->for($this->conversation)->ai()->withWamid('wamid.ia-1')->create();
     $note = Message::factory()->for($this->conversation)->note()->create();
     $event = Message::factory()->for($this->conversation)->event()->create();
     $noWamid = Message::factory()->for($this->conversation)->outbound($this->me)->create();

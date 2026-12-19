@@ -47,7 +47,7 @@ class CloseSilentAiConversations extends Command
                 }
 
                 $summary = sprintf(
-                    'Lead parou de responder em %s após %s da Bela. Último assunto: %s',
+                    'Lead parou de responder em %s após %s da IA. Último assunto: %s',
                     $last->created_at->setTimezone($timezone)->format('d/m H:i'),
                     ($count = $conversation->aiMessagesCount()) === 1 ? '1 mensagem' : "{$count} mensagens",
                     $conversation->last_message_preview ?? '-',

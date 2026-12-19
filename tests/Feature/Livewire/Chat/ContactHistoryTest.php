@@ -216,7 +216,7 @@ it('keeps the three note looks in archived history messages', function () {
     $previous = previousConversation($this->contact, $this->noon->subDays(10), 'Contratou', 'Resumo um', 'Mensagem um');
     Message::factory()->for($previous)->note()->create(['body' => 'n1', 'sender_name' => 'Aliah', 'meta' => ['note' => Message::NOTE_TEAM]]);
     Message::factory()->for($previous)->note()->create(['body' => 'n2', 'sender_name' => 'Aliah', 'meta' => ['note' => Message::NOTE_TRANSFER]]);
-    Message::factory()->for($previous)->note()->create(['body' => 'n3', 'sender_name' => 'Bela', 'meta' => null]);
+    Message::factory()->for($previous)->note()->create(['body' => 'n3', 'sender_name' => 'Zeta', 'meta' => null]);
     $current = Conversation::factory()->for($this->contact)->assignedTo($this->me)->openedAt($this->noon)->create();
 
     $html = Livewire::test(ConversationThread::class, ['conversationId' => $current->id])

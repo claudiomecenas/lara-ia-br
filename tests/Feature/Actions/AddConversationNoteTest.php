@@ -69,7 +69,7 @@ it('works whatever the state of an open conversation', function (Closure $make) 
     expect($message->exists)->toBeTrue()
         ->and($message->conversation_id)->toBe($conversation->id);
 })->with([
-    'with the Bela' => fn () => Conversation::factory()->for(Stage::factory()->handledByAi())->create(),
+    'with the AI' => fn () => Conversation::factory()->for(Stage::factory()->handledByAi())->create(),
     'pending' => fn () => Conversation::factory()->create(),
     'with another attendant' => fn () => Conversation::factory()->assignedTo(User::factory()->create())->create(),
     'window closed' => fn () => Conversation::factory()->create(['last_inbound_at' => now()->subDays(3)]),

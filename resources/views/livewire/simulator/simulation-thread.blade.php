@@ -15,7 +15,7 @@
                 <p class="truncate text-sm font-semibold text-gray-950 dark:text-white">
                     Simulação #{{ $simulation->id }}{{ $simulation->client_name ? ' · '.$simulation->client_name : '' }}
                 </p>
-                <p class="truncate text-xs text-gray-500">Você escreve como o lead; a Bela responde pelo n8n.</p>
+                <p class="truncate text-xs text-gray-500">Você escreve como o lead; a IA responde pelo n8n.</p>
             </div>
 
             @if ($simulation->isOpen() && $canAct)
@@ -49,9 +49,9 @@
                 @endforeach
 
                 @if ($typing)
-                    <p class="text-sm italic text-gray-500">Bela está digitando…</p>
+                    <p class="text-sm italic text-gray-500">{{ config('services.n8n.ai_name') }} está digitando…</p>
                 @elseif ($this->timedOut())
-                    <p class="text-sm text-warning-700 dark:text-warning-400">A Bela não respondeu desta vez (veja a execução no n8n)</p>
+                    <p class="text-sm text-warning-700 dark:text-warning-400">A IA não respondeu desta vez (veja a execução no n8n)</p>
                 @endif
             </div>
         </div>
@@ -62,7 +62,7 @@
                     placeholder="Escreva como o lead..."
                     notes
                     :note-mode="$this->noteMode"
-                    :note-hint="'Orientação para a '.config('services.n8n.ai_name')"
+                    :note-hint="'Orientação para a IA'"
                     reply-label="Como o lead"
                 />
             @else
@@ -73,7 +73,7 @@
         @elseif (! $simulation->isEvaluated())
             @if ($canAct)
                 <form wire:submit="evaluate" class="space-y-3 border-t border-gray-200 p-4 dark:border-white/10">
-                    <p class="text-sm font-semibold text-gray-950 dark:text-white">A Bela se comportou bem?</p>
+                    <p class="text-sm font-semibold text-gray-950 dark:text-white">A IA se comportou bem?</p>
                     <div class="flex gap-4 text-sm text-gray-700 dark:text-gray-300">
                         <label class="flex items-center gap-2">
                             <input type="radio" wire:model="verdict" value="{{ \App\Enums\SimulationVerdict::Ok->value }}" class="text-primary-600" />
@@ -127,14 +127,14 @@
         <dl class="space-y-3">
             <div>
                 <dt class="sr-only">Teto de mensagens</dt>
-                <dd class="text-gray-950 dark:text-white">Mensagens da Bela: {{ $context['sent'] }} de {{ $context['limit'] }}</dd>
+                <dd class="text-gray-950 dark:text-white">Mensagens da IA: {{ $context['sent'] }} de {{ $context['limit'] }}</dd>
             </div>
             <div>
                 <dt class="text-xs text-gray-500">Etapa</dt>
                 <dd class="text-gray-950 dark:text-white">{{ $context['stage'] }}</dd>
             </div>
             <div>
-                <dt class="text-xs text-gray-500">Nota da Bela</dt>
+                <dt class="text-xs text-gray-500">Nota da IA</dt>
                 <dd class="whitespace-pre-line break-words text-gray-950 dark:text-white">{{ $context['note'] ?? '—' }}</dd>
             </div>
         </dl>

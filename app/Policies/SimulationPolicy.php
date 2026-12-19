@@ -6,7 +6,7 @@ use App\Models\Simulation;
 use App\Models\User;
 
 /**
- * Anyone in the panel tests the Bela and sees the simulations; only the tester acts on one
+ * Anyone in the panel tests the AI and sees the simulations; only the tester acts on one
  * (sends messages, ends it, evaluates it). Simulations are never deleted from the panel.
  */
 class SimulationPolicy

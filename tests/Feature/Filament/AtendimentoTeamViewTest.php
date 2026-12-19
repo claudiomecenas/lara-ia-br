@@ -60,12 +60,13 @@ it('the team view has a column for the unassigned, the AI and one per person', f
     ($this->card)($this->atendimento, 'Lead Carlos', $this->carlos);
     ($this->card)($this->logistica, 'Lead Bia', $this->bia);
     ($this->card)($this->atendimento, 'Lead Davi Fechado', $davi, ['closed_at' => now()]);
-    ($this->card)($this->sdr, 'Lead Bela');
+    ($this->card)($this->sdr, 'Lead Novo');
+    config(['services.n8n.ai_name' => 'Zeta']);
 
     $columns = ($this->team)()->instance()->teamColumns;
 
     expect($columns->pluck('key')->all())->toBe(['unassigned', 'ai', (string) $this->bia->id, (string) $this->carlos->id, (string) $fabio->id])
-        ->and($columns->pluck('name')->all())->toBe(['Sem responsável', config('services.n8n.ai_name'), 'Bia Souza', 'Carlos Lima', 'Fabio Linked'])
+        ->and($columns->pluck('name')->all())->toBe(['Sem responsável', 'Zeta', 'Bia Souza', 'Carlos Lima', 'Fabio Linked'])
         ->and($columns->pluck('kind')->all())->toBe(['unassigned', 'ai', 'user', 'user', 'user']);
 
     ($this->team)()
@@ -80,7 +81,7 @@ it('keeps the unassigned column and drops the AI one when the AI has nothing', f
 });
 
 it('puts a conversation of the AI stage in the AI column even with an attendant', function () {
-    $withAi = ($this->card)($this->sdr, 'Lead Na Bela', $this->carlos);
+    $withAi = ($this->card)($this->sdr, 'Lead Na IA', $this->carlos);
 
     $columns = ($this->team)()->instance()->teamColumns->keyBy('key');
 
@@ -181,7 +182,7 @@ it('dropping on the same column does nothing', function () {
 });
 
 it('the AI column neither gives nor takes', function () {
-    $withAi = ($this->card)($this->sdr, 'Lead Bela');
+    $withAi = ($this->card)($this->sdr, 'Lead Zeta');
     $human = ($this->card)($this->atendimento, 'Lead Carlos', $this->carlos);
 
     ($this->team)()

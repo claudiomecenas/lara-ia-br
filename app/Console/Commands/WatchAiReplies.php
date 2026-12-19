@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\Mail;
 use Throwable;
 
 #[Signature('ai:watch-replies')]
-#[Description('Marca e avisa por e-mail as conversas em que a Bela deixou o lead sem resposta')]
+#[Description('Marca e avisa por e-mail as conversas em que a IA deixou o lead sem resposta')]
 class WatchAiReplies extends Command
 {
     public function handle(MarkAiReplyFailed $mark): int
@@ -52,7 +52,7 @@ class WatchAiReplies extends Command
             return self::SUCCESS;
         }
 
-        Log::warning('Bela: leads sem resposta', ['conversations' => array_column($items, 'url')]);
+        Log::warning('IA: leads sem resposta', ['conversations' => array_column($items, 'url')]);
 
         $recipients = AiReplyAlertRecipients::all();
 

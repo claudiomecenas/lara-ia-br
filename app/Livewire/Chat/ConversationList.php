@@ -46,7 +46,7 @@ class ConversationList extends Component implements HasActions, HasSchemas
 
     public const int CLOSED_LIMIT = 50;
 
-    public const string CLOSED_BY_AI = 'bela';
+    public const string CLOSED_BY_AI = 'ia';
 
     #[Reactive]
     public ?int $selectedConversationId = null;

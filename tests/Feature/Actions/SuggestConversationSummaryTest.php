@@ -22,8 +22,8 @@ it('returns the suggestion built from the transcript without events', function (
     $conversation = Conversation::factory()->create();
     Message::factory()->for($conversation)->create(['body' => 'Oi, preciso de um orçamento']);
     Message::factory()->for($conversation)->outbound($user)->create(['body' => 'Claro! Para quando?']);
-    Message::factory()->for($conversation)->ai()->create(['body' => 'Sou a Bela']);
-    Message::factory()->for($conversation)->note()->create(['body' => 'Lead quente', 'sender_name' => 'Bela']);
+    Message::factory()->for($conversation)->ai('Zeta')->create(['body' => 'Sou a IA']);
+    Message::factory()->for($conversation)->note()->create(['body' => 'Lead quente', 'sender_name' => 'Zeta']);
     Message::factory()->for($conversation)->event()->create(['body' => 'Ingrid aceitou o atendimento']);
 
     $suggestion = app(SuggestConversationSummary::class)->handle($conversation);
@@ -31,8 +31,8 @@ it('returns the suggestion built from the transcript without events', function (
     expect($suggestion)->toBe('Cliente pediu orçamento e fechou.')
         ->and($fake->lastTranscript)->toContain('Cliente: Oi, preciso de um orçamento')
         ->and($fake->lastTranscript)->toContain('Ingrid: Claro! Para quando?')
-        ->and($fake->lastTranscript)->toContain('Bela (IA): Sou a Bela')
-        ->and($fake->lastTranscript)->toContain('Nota interna (Bela): Lead quente')
+        ->and($fake->lastTranscript)->toContain('Zeta (IA): Sou a IA')
+        ->and($fake->lastTranscript)->toContain('Nota interna (Zeta): Lead quente')
         ->and($fake->lastTranscript)->not->toContain('aceitou o atendimento');
 });
 
