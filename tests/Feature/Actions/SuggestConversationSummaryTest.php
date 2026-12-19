@@ -72,6 +72,6 @@ it('writes the summary prompt for any company, naming the AI from the configurat
     $prompt = ClaudeConversationSummarizer::systemPrompt();
 
     expect($prompt)->toContain('de uma empresa')
-        ->and($prompt)->toContain('a assistente Assistente de Teste (IA)')
+        ->and($prompt)->toContain('a IA de pré-atendimento (que aparece como "Assistente de Teste")')
         ->and(mb_strtolower($prompt))->not->toContain('transfer');
 });

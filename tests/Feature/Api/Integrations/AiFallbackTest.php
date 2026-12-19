@@ -90,7 +90,7 @@ it('names the fallback AI, the system and the AI from the configuration in the e
             && ! str_contains(mb_strtolower($subject.$html), 'reserva')
             && str_contains($html, 'Painel Exemplo')
             && str_contains($html, 'Zeta')
-            && str_contains($html, 'Zeta pode estar sem atender') === $failed
+            && str_contains($html, 'então a IA pode estar sem atender') === $failed
             && str_contains($html, 'Motivo da falha da IA de Fallback:') === $failed;
     });
 })->with(['fallback answered' => false, 'fallback failed too' => true]);

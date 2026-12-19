@@ -13,7 +13,7 @@
 </ul>
 
 @if ($incident->fallbackFailed)
-    <p>Atenção: nenhum provedor respondeu, então {{ $aiName }} pode estar sem atender.</p>
+    <p>Atenção: nenhum provedor respondeu, então a IA pode estar sem atender.</p>
 @endif
 
 <p>Novos avisos deste mesmo tipo só chegam depois da janela de silêncio.</p>

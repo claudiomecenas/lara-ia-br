@@ -119,10 +119,10 @@ it('views a simulation with the transcript, the comment and the AI note', functi
 
 it('shows the last note as the AI note when she did not close the conversation', function () {
     $simulation = Simulation::factory()->create(['outcome' => SimulationOutcome::Handoff]);
-    Message::factory()->for($simulation->conversation)->note()->create(['body' => 'Lead quer ir ao aeroporto amanhã']);
+    Message::factory()->for($simulation->conversation)->note()->create(['body' => 'Lead quer receber o pedido amanhã']);
 
     Livewire::test(ViewSimulation::class, ['record' => $simulation->getRouteKey()])
-        ->assertSee('Lead quer ir ao aeroporto amanhã');
+        ->assertSee('Lead quer receber o pedido amanhã');
 });
 
 it('computes the stats over the simulations', function () {

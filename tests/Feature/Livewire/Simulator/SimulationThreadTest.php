@@ -61,10 +61,10 @@ it('sends a message and shows typing until the ai replies', function () {
     expect($this->n8n->calls())->toBe([['conversation_id' => $conversation->id, 'message_id' => $inbound->id]])
         ->and($component->instance()->isTyping())->toBeTrue();
 
-    app(RecordAiMessage::class)->handle($conversation, 'Olá! Para qual aeroporto?', 'Zeta');
+    app(RecordAiMessage::class)->handle($conversation, 'Olá! Para qual cidade?', 'Zeta');
 
     $component->dispatch('echo-private:atendimento,.conversation.changed', ['conversation_id' => $conversation->id])
-        ->assertSee('Olá! Para qual aeroporto?')
+        ->assertSee('Olá! Para qual cidade?')
         ->assertDontSee('Zeta está digitando…')
         ->assertSee('Mensagens da IA: 1 de 30');
 

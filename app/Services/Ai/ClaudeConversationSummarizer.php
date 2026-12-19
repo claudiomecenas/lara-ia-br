@@ -51,7 +51,7 @@ final class ClaudeConversationSummarizer implements ConversationSummarizer
 
         return <<<PROMPT
 Você resume atendimentos de uma empresa para a equipe comercial.
-Receberá a transcrição de uma conversa de WhatsApp entre o cliente, a assistente {$aiName} (IA) e os atendentes.
+Receberá a transcrição de uma conversa de WhatsApp entre o cliente, a IA de pré-atendimento (que aparece como "{$aiName}") e os atendentes.
 Escreva um resumo em português, em até cinco linhas, cobrindo nesta ordem:
 1. Demanda: o que o cliente pediu, com datas, quantidades e os detalhes que importam.
 2. Situação final: contratou, desistiu, ficou de responder, ou outro desfecho.

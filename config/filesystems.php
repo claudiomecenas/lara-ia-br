@@ -59,7 +59,8 @@ return [
             'endpoint' => env('AWS_ENDPOINT'),
             'use_path_style_endpoint' => env('AWS_USE_PATH_STYLE_ENDPOINT', false),
             // Regra do dono: tudo do sistema fica numa pasta só do bucket, com o nome do produto (app.name).
-            'root' => Str::slug((string) config('app.name')),
+            // Um nome só de símbolos daria uma raiz vazia (a raiz do bucket): aí vale `app`.
+            'root' => Str::slug((string) config('app.name')) ?: 'app',
             'throw' => false,
             'report' => false,
         ],
