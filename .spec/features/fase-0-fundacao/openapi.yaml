@@ -1,0 +1,803 @@
+openapi: 3.1.0
+info:
+  title: API de integração (n8n) — estado depois da Fase 0
+  version: 1.0.0
+  description: >
+    Contrato CT-01 da SPEC fase-0-fundacao. Descreve as seis rotas de `/api/integrations` como ficam
+    depois da fase. Em relação ao ponto de partida (commit c0ef930) há duas exceções declaradas, as duas
+    no estado com histórico: a chave `contact_context` sai (RF-01) e a chave `bela` passa a `ai` (CT-01).
+    Todo o resto (rotas, métodos, corpos de pedido, códigos e campos de resposta) fica igual (RF-18).
+    Fonte do estado atual: `routes/api.php`, `app/Http/Requests/Api/Integrations/`,
+    `app/Http/Resources/Integrations/` e `docs/agents/api_contracts.md`.
+servers:
+  - url: /api/integrations
+security:
+  - integrationSecret: []
+tags:
+  - name: entrada
+    description: Mensagens e situações de entrega vindas da Meta, repassadas pelo n8n
+  - name: conversa
+    description: Estado da conversa e operações da IA
+  - name: incidentes
+    description: Aviso de falha do provedor de IA (IA de Fallback)
+
+paths:
+  /whatsapp/inbound:
+    post:
+      tags: [entrada]
+      operationId: receiveWhatsappInbound
+      summary: Recebe o objeto `value` do webhook da Meta (CT-01, RF-18)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WhatsappInboundRequest'
+      responses:
+        '200':
+          description: Um resultado por mensagem, na ordem, e a quantidade de situações de entrega aplicadas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WhatsappInboundResponse'
+        '401': { $ref: '#/components/responses/InvalidSecret' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /ai-fallback:
+    post:
+      tags: [incidentes]
+      operationId: reportAiFallback
+      summary: Registra que o provedor principal de IA falhou e a IA de Fallback foi acionada (CT-01, RF-14)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AiFallbackRequest'
+            example:
+              feature: ai
+              provider: anthropic
+              reason: HTTP 529 overloaded
+              status: 529
+              paused: true
+              fallback_failed: false
+      responses:
+        '202':
+          description: Incidente registrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+              example:
+                message: Incidente registrado
+        '401': { $ref: '#/components/responses/InvalidSecret' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /conversations/{conversation}:
+    parameters:
+      - $ref: '#/components/parameters/ConversationId'
+    get:
+      tags: [conversa]
+      operationId: showConversation
+      summary: Estado da conversa com histórico (CT-01, RF-01, RF-18)
+      responses:
+        '200':
+          description: Estado com histórico. Sem `contact_context` e sem `bela`; a chave da IA é `ai`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationStateWithHistory'
+        '401': { $ref: '#/components/responses/InvalidSecret' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /conversations/{conversation}/ai-messages:
+    parameters:
+      - $ref: '#/components/parameters/ConversationId'
+    post:
+      tags: [conversa]
+      operationId: storeAiMessage
+      summary: Grava a resposta da IA (CT-01, RF-18)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AiMessageRequest'
+      responses:
+        '201':
+          description: Mensagem nova gravada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiMessageResponse'
+        '200':
+          description: O mesmo `wamid` já é de uma mensagem da IA desta conversa; devolve a existente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiMessageResponse'
+        '401': { $ref: '#/components/responses/InvalidSecret' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/ActionNotAllowed' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /conversations/{conversation}/handoff:
+    parameters:
+      - $ref: '#/components/parameters/ConversationId'
+    post:
+      tags: [conversa]
+      operationId: handoffConversation
+      summary: Entrega a conversa da IA à equipe (CT-01, RF-18)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HandoffRequest'
+      responses:
+        '200':
+          description: Só o resumo da conversa, sem histórico
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationState'
+        '401': { $ref: '#/components/responses/InvalidSecret' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/ActionNotAllowed' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /conversations/{conversation}/close:
+    parameters:
+      - $ref: '#/components/parameters/ConversationId'
+    post:
+      tags: [conversa]
+      operationId: closeConversationByAi
+      summary: Fecha a conversa pela IA (CT-01, RF-18)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CloseByAiRequest'
+      responses:
+        '200':
+          description: Só o resumo da conversa, com `closed` verdadeiro e o nome do motivo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationState'
+        '401': { $ref: '#/components/responses/InvalidSecret' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/ActionNotAllowed' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+components:
+  securitySchemes:
+    integrationSecret:
+      type: apiKey
+      in: header
+      name: X-Integration-Secret
+      description: Igual a `services.n8n.secret`. Segredo vazio na configuração desliga as rotas (404).
+
+  parameters:
+    ConversationId:
+      name: conversation
+      in: path
+      required: true
+      description: Id numérico da conversa; enxerga também as simulações.
+      schema:
+        type: integer
+        minimum: 1
+
+  responses:
+    InvalidSecret:
+      description: Segredo ausente ou errado
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Message'
+          example:
+            message: Segredo de integração inválido.
+    NotFound:
+      description: Rotas desligadas (segredo vazio), conversa inexistente ou rota inexistente
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Message'
+          example:
+            message: Recurso não encontrado
+    ActionNotAllowed:
+      description: >
+        A operação não se aplica ao estado da conversa (`ConversationActionNotAllowed`). Mensagens do
+        ponto de partida: "A conversa não está com a IA", "Nenhuma etapa de atendimento humano ativa",
+        "Motivo de fechamento desconhecido", "Motivo de fechamento inativo".
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Message'
+    ValidationError:
+      description: Validação do FormRequest
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ValidationError'
+    TooManyRequests:
+      description: Limite de 300 requisições por minuto por IP (limiter `integrations`)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Message'
+
+  schemas:
+    Message:
+      type: object
+      required: [message]
+      additionalProperties: false
+      properties:
+        message:
+          type: string
+
+    ValidationError:
+      type: object
+      required: [message, errors]
+      additionalProperties: false
+      properties:
+        message:
+          type: string
+        errors:
+          type: object
+          description: Nome do campo → lista de mensagens em português
+          additionalProperties:
+            type: array
+            items:
+              type: string
+
+    # ---------- Pedidos ----------
+
+    WhatsappInboundRequest:
+      type: object
+      description: >
+        Objeto `value` do webhook da Meta, repassado como veio. O sistema valida só `messages[].id`,
+        `messages[].from` e `messages[].type`; os demais campos são os que a Meta manda e o sistema lê.
+      properties:
+        messaging_product:
+          type: [string, 'null']
+        metadata:
+          oneOf:
+            - $ref: '#/components/schemas/MetaMetadata'
+            - type: 'null'
+        contacts:
+          type: [array, 'null']
+          items:
+            $ref: '#/components/schemas/MetaProfileContact'
+        messages:
+          type: [array, 'null']
+          items:
+            $ref: '#/components/schemas/MetaMessage'
+        statuses:
+          type: [array, 'null']
+          items:
+            $ref: '#/components/schemas/MetaStatus'
+
+    MetaMetadata:
+      type: object
+      properties:
+        display_phone_number:
+          type: string
+        phone_number_id:
+          type: string
+          description: Identifica o número da empresa cadastrado em Números do WhatsApp
+
+    MetaProfileContact:
+      type: object
+      properties:
+        wa_id:
+          type: string
+        profile:
+          type: object
+          properties:
+            name:
+              type: string
+
+    MetaMessage:
+      type: object
+      required: [id, from]
+      properties:
+        id:
+          type: string
+          maxLength: 100
+          description: wamid da mensagem
+        from:
+          type: string
+          maxLength: 30
+        type:
+          type: [string, 'null']
+          maxLength: 30
+          description: text, audio, image, document, sticker, location, contacts, reaction ou outro tipo da Meta
+        timestamp:
+          type: string
+          description: Segundos desde a época, em texto
+        context:
+          type: object
+          description: Presente quando o cliente responde citando uma mensagem
+          properties:
+            id:
+              type: string
+              description: wamid da mensagem citada
+        text:
+          type: object
+          properties:
+            body:
+              type: string
+        audio:
+          $ref: '#/components/schemas/MetaMedia'
+        image:
+          $ref: '#/components/schemas/MetaMedia'
+        document:
+          $ref: '#/components/schemas/MetaMedia'
+        sticker:
+          $ref: '#/components/schemas/MetaMedia'
+        location:
+          type: object
+          properties:
+            latitude:
+              type: number
+            longitude:
+              type: number
+            name:
+              type: string
+            address:
+              type: string
+        reaction:
+          type: object
+          properties:
+            message_id:
+              type: string
+            emoji:
+              type: string
+        contacts:
+          type: array
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/MetaSharedContact'
+
+    MetaMedia:
+      type: object
+      properties:
+        id:
+          type: string
+        mime_type:
+          type: string
+        sha256:
+          type: string
+        caption:
+          type: string
+        filename:
+          type: string
+        voice:
+          type: boolean
+        animated:
+          type: boolean
+
+    MetaSharedContact:
+      type: object
+      properties:
+        name:
+          type: object
+          properties:
+            formatted_name:
+              type: string
+            first_name:
+              type: string
+            last_name:
+              type: string
+        org:
+          type: object
+          properties:
+            company:
+              type: string
+        phones:
+          type: array
+          items:
+            type: object
+            properties:
+              phone:
+                type: string
+              wa_id:
+                type: string
+              type:
+                type: string
+        emails:
+          type: array
+          items:
+            type: object
+            properties:
+              email:
+                type: string
+              type:
+                type: string
+
+    MetaStatus:
+      type: object
+      properties:
+        id:
+          type: string
+          description: wamid da mensagem enviada
+        status:
+          type: string
+          description: sent, delivered, read ou failed
+        timestamp:
+          type: string
+        recipient_id:
+          type: string
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              code:
+                type: integer
+              title:
+                type: string
+              message:
+                type: string
+
+    AiFallbackRequest:
+      type: object
+      required: [feature, provider, reason, paused, fallback_failed]
+      additionalProperties: false
+      properties:
+        feature:
+          type: string
+          maxLength: 60
+          description: Texto livre. O fluxo documentado e os testes mandam `ai` (RF-14); nunca `bela`.
+        provider:
+          type: string
+          maxLength: 60
+        reason:
+          type: string
+          maxLength: 1000
+        status:
+          type: [integer, 'null']
+          minimum: 100
+          maximum: 599
+        paused:
+          type: boolean
+        fallback_failed:
+          type: boolean
+        fallback_reason:
+          type: [string, 'null']
+          maxLength: 1000
+
+    AiMessageRequest:
+      type: object
+      required: [body]
+      additionalProperties: false
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        wamid:
+          type: [string, 'null']
+          maxLength: 100
+
+    HandoffRequest:
+      type: object
+      required: [summary]
+      additionalProperties: false
+      properties:
+        summary:
+          type: string
+          minLength: 1
+          maxLength: 4000
+
+    CloseByAiRequest:
+      type: object
+      required: [reason, summary]
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          enum: [price, disrespect, other]
+          description: Chaves de `AiClosingReasons::apiKeys()` (as de `services.n8n.closing_reasons` menos `no_reply`)
+        summary:
+          type: string
+          minLength: 1
+          maxLength: 2000
+
+    # ---------- Respostas ----------
+
+    WhatsappInboundResponse:
+      type: object
+      required: [results, statuses_applied]
+      additionalProperties: false
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/InboundResult'
+        statuses_applied:
+          type: integer
+          minimum: 0
+
+    InboundResult:
+      type: object
+      description: >
+        `invalid` traz `error`. Conversa aberta e com a IA traz o estado com histórico; fora da IA, só
+        `conversation` e `message`. `ignored` e `invalid` trazem só `wamid`, `status` (e `error`).
+      required: [wamid, status]
+      additionalProperties: false
+      properties:
+        wamid:
+          type: string
+        status:
+          type: string
+          enum: [recorded, duplicate, ignored, invalid]
+        error:
+          type: string
+        conversation:
+          $ref: '#/components/schemas/ConversationSummary'
+        message:
+          $ref: '#/components/schemas/MessageItem'
+        history:
+          type: array
+          items:
+            $ref: '#/components/schemas/MessageItem'
+        previous:
+          type: array
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/PreviousConversation'
+        has_more_previous:
+          type: boolean
+        ai_messages:
+          $ref: '#/components/schemas/AiMessageBudget'
+        ai:
+          $ref: '#/components/schemas/AiSettings'
+        knowledge:
+          type: array
+          items:
+            $ref: '#/components/schemas/KnowledgeItem'
+        now:
+          type: string
+          format: date-time
+
+    ConversationState:
+      type: object
+      required: [conversation]
+      additionalProperties: false
+      properties:
+        conversation:
+          $ref: '#/components/schemas/ConversationSummary'
+
+    ConversationStateWithHistory:
+      type: object
+      description: >
+        Chaves de primeiro nível depois da Fase 0. `contact_context` e `bela` não existem
+        (`additionalProperties: false`).
+      required: [conversation, history, previous, has_more_previous, ai_messages, ai, knowledge, now]
+      additionalProperties: false
+      properties:
+        conversation:
+          $ref: '#/components/schemas/ConversationSummary'
+        history:
+          type: array
+          description: Mensagens sem eventos, mais antigas primeiro, até `services.n8n.history_max_messages`
+          items:
+            $ref: '#/components/schemas/MessageItem'
+        previous:
+          type: array
+          maxItems: 3
+          description: Conversas anteriores fechadas do contato; só a primeira traz `messages`
+          items:
+            $ref: '#/components/schemas/PreviousConversation'
+        has_more_previous:
+          type: boolean
+        ai_messages:
+          $ref: '#/components/schemas/AiMessageBudget'
+        ai:
+          $ref: '#/components/schemas/AiSettings'
+        knowledge:
+          type: array
+          description: Conhecimento em vigor, ordenado por título
+          items:
+            $ref: '#/components/schemas/KnowledgeItem'
+        now:
+          type: string
+          format: date-time
+          description: Hora ISO 8601 no fuso configurado da IA
+
+    AiSettings:
+      type: object
+      description: Substitui a chave `bela` do ponto de partida, com os mesmos três campos (CT-01)
+      required: [name, google_reviews_url, business_hours]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          description: Valor de `services.n8n.ai_name` (padrão `IA`, RF-08)
+        google_reviews_url:
+          type: [string, 'null']
+          description: Dado genérico da empresa, vindo da configuração; vazio por padrão
+        business_hours:
+          type: string
+
+    ConversationSummary:
+      type: object
+      required: [id, with_ai, closed, closing_reason, stage, returning, is_simulation, whatsapp, contact]
+      additionalProperties: false
+      properties:
+        id:
+          type: integer
+        with_ai:
+          type: boolean
+          description: Aberta e na etapa da IA
+        closed:
+          type: boolean
+        closing_reason:
+          type: [string, 'null']
+          description: Nome do motivo de fechamento
+        stage:
+          type: [string, 'null']
+          description: Nome da etapa; nulo em conversa fechada sem etapa
+        returning:
+          type: boolean
+          description: O contato tem conversa anterior
+        is_simulation:
+          type: boolean
+        whatsapp:
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [phone_number_id, label]
+              additionalProperties: false
+              properties:
+                phone_number_id:
+                  type: string
+                label:
+                  type: string
+        contact:
+          type: object
+          required: [id, name, phone]
+          additionalProperties: false
+          properties:
+            id:
+              type: integer
+            name:
+              type: string
+            phone:
+              type: string
+              description: Telefone canônico (E.164 com `+`)
+
+    MessageItem:
+      type: object
+      required: [id, type, kind, body, author, media_id, reply_to, created_at]
+      additionalProperties: false
+      properties:
+        id:
+          type: integer
+        type:
+          type: string
+          enum: [inbound, outbound, ai, note]
+        kind:
+          type: string
+          enum: [text, audio, image, document, sticker, location, contacts, unsupported]
+        body:
+          type: [string, 'null']
+        author:
+          type: [string, 'null']
+          enum: [team, ai, null]
+          description: Só em nota — `team` para a orientação da equipe à IA, `ai` para a nota da IA
+        media_id:
+          type: [string, 'null']
+        reply_to:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/ReplyTo'
+        created_at:
+          type: [string, 'null']
+          format: date-time
+
+    ReplyTo:
+      type: object
+      required: [id, type, author, excerpt]
+      additionalProperties: false
+      properties:
+        id:
+          type: integer
+        type:
+          type: string
+          enum: [inbound, outbound, ai]
+        author:
+          type: string
+          enum: [lead, team, ai]
+        excerpt:
+          type: string
+          maxLength: 140
+
+    PreviousConversation:
+      type: object
+      required: [id, opened_at, closed_at, reason, summary]
+      additionalProperties: false
+      properties:
+        id:
+          type: integer
+        opened_at:
+          type: string
+          format: date-time
+        closed_at:
+          type: [string, 'null']
+          format: date-time
+        reason:
+          type: [string, 'null']
+        summary:
+          type: [string, 'null']
+        messages:
+          type: array
+          description: Só na primeira conversa da lista
+          items:
+            $ref: '#/components/schemas/MessageItem'
+
+    AiMessageBudget:
+      type: object
+      required: [sent, limit, remaining]
+      additionalProperties: false
+      properties:
+        sent:
+          type: integer
+          minimum: 0
+        limit:
+          type: integer
+          minimum: 0
+        remaining:
+          type: integer
+          minimum: 0
+
+    AiMessageBudgetWithFlag:
+      type: object
+      required: [sent, limit, remaining, limit_reached]
+      additionalProperties: false
+      properties:
+        sent:
+          type: integer
+          minimum: 0
+        limit:
+          type: integer
+          minimum: 0
+        remaining:
+          type: integer
+          minimum: 0
+        limit_reached:
+          type: boolean
+
+    AiMessageResponse:
+      type: object
+      required: [message, ai_messages]
+      additionalProperties: false
+      properties:
+        message:
+          $ref: '#/components/schemas/MessageItem'
+        ai_messages:
+          $ref: '#/components/schemas/AiMessageBudgetWithFlag'
+
+    KnowledgeItem:
+      type: object
+      required: [title, keywords, content]
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+        keywords:
+          type: [string, 'null']
+        content:
+          type: string
+          maxLength: 1000
