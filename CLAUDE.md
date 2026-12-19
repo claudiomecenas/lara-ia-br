@@ -36,10 +36,10 @@ Estas regras não admitem exceção, justificativa técnica, "só para verificar
 ## Ambiente
 
 - O PostgreSQL roda só no Docker (Sail). O host não resolve `pgsql`. Tudo que toca o banco vai com `vendor/bin/sail`: `sail artisan migrate`, `sail artisan make:*`, `sail test --compact`, `sail artisan tinker`.
-- Pint, PHPStan, npm e git rodam no host.
+- npm e git rodam no host. Pint e PHPStan rodam pelo Sail (`vendor/bin/sail bin pint`, `vendor/bin/sail bin phpstan`), como todo comando PHP.
 - O painel usa um tema Tailwind customizado (`resources/css/filament/admin/theme.css`). Mudou view Blade ou classe Tailwind em `app/`, `resources/views/filament/`, `resources/views/livewire/` ou `resources/views/components/`? Rode `npm run build`.
 - As migrations são um esquema inicial consolidado (um arquivo por tabela); a última chama `App\Support\InitialContent::install()`, que instala etapas, motivos de fechamento, permissões e papéis de sistema e **não cria usuário**. O `DemoSeeder` (só em `APP_ENV=local`) cria `admin@example.com` (Super Admin, senha `password`), atendentes de exemplo em `example.com` e contatos e conversas inventados.
-- O MCP `laravel-boost` roda `php artisan boost:mcp` no host; ferramentas que tocam o banco (`database-query`, `tinker`) só funcionam se o host enxergar o `pgsql` (hoje não). Para consultar dados, use `sail artisan tinker --execute '...'` só com leitura.
+- O MCP `laravel-boost` roda pelo Sail (`vendor/bin/sail artisan boost:mcp`, em `.mcp.json`), então precisa dos containers de pé. Para consultar dados, use `database-query` do Boost ou `sail artisan tinker --execute '...'`, sempre só com leitura.
 - Fila local: `vendor/bin/sail artisan queue:work --queue=whatsapp,media,default` (envio pela equipe e mídia do WhatsApp). O `.env` local fica sem `WHATSAPP_TOKEN`: nada é enviado de verdade daqui.
 - Agenda (`routes/console.php`): `ai:close-silent` e `ai:abandon-simulations` de hora em hora, `ai:watch-replies` a cada minuto e `contacts:harvest-emails --open` todo dia às 03:00 no fuso de exibição.
 
@@ -47,8 +47,8 @@ Estas regras não admitem exceção, justificativa técnica, "só para verificar
 
 ```bash
 vendor/bin/sail test --compact
-vendor/bin/phpstan analyse --no-progress   # nível 7, zero erros, sem ignores nem baseline
-vendor/bin/pint --dirty --format agent
+vendor/bin/sail bin phpstan analyse --no-progress   # nível 7, zero erros, sem ignores nem baseline
+vendor/bin/sail bin pint --dirty --format agent
 ```
 
 ## Como trabalhamos (fluxo de uma fase)
