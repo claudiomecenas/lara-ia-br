@@ -79,7 +79,7 @@ class MarketingAudience extends Page implements HasTable
                 ->icon(Heroicon::OutlinedArrowDownTray)
                 ->action(fn (): StreamedResponse => response()->streamDownload(
                     MarketingEmailExport::stream($this->getFilteredTableQuery()),
-                    MarketingEmailExport::fileName(null),
+                    MarketingEmailExport::fileName(),
                     ['Content-Type' => 'text/csv; charset=UTF-8'],
                 ))
                 ->visible(fn (): bool => auth()->user()?->can('exportContacts', Contact::class) ?? false),

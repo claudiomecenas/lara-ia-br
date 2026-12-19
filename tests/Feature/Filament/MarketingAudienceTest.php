@@ -264,6 +264,7 @@ it('exports what the table shows: the filter cuts the rows and never names the f
 
     $cut = exportDownload(Livewire::test(MarketingAudience::class)->filterTable('uf', ['SP']));
     expect($cut['lines'])->toHaveCount(2)
+        ->and($cut['lines'][0])->toBe('EMAIL;NOME;SOBRENOME;SMS;UF;CIDADE')
         ->and($cut['lines'][1])->toStartWith('ana@exemplo.com;Ana;Paulista;');
 
     $all = exportDownload(Livewire::test(MarketingAudience::class));

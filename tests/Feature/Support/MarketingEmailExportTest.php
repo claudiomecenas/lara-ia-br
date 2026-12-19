@@ -1,7 +1,6 @@
 <?php
 
 use App\Enums\ContactEmailAlert;
-use App\Enums\LaraTransferClientType;
 use App\Enums\MarketingConsent;
 use App\Models\Contact;
 use App\Models\ContactEmail;
@@ -25,9 +24,6 @@ it('exports one row per active email with the Brevo attributes', function () {
         'SMS' => '+5511987654321',
         'UF' => 'SP',
         'CIDADE' => 'Santos',
-        'CLIENTE' => 'NAO',
-        'TIPO_CLIENTE' => '',
-        'TRANSFERS' => '',
     ]]);
 });
 
@@ -102,45 +98,69 @@ it('strips leading formula characters from name and city', function () {
         ->and($rows['ana@exemplo.com']['SMS'])->toStartWith('+');
 });
 
-it('has the nine columns in order', function () {
-    expect(MarketingEmailExport::HEADER)->toBe(['EMAIL', 'NOME', 'SOBRENOME', 'SMS', 'UF', 'CIDADE', 'CLIENTE', 'TIPO_CLIENTE', 'TRANSFERS']);
+it('has the six columns in order and six fields on every row', function () {
+    $plain = Contact::factory()->create(['name' => 'Ana Souza', 'uf' => 'SP', 'city' => 'Santos']);
+    $bare = Contact::factory()->create(['name' => '', 'uf' => null, 'city' => null]);
+    ContactEmail::factory()->create(['contact_id' => $plain->id, 'email' => 'a@exemplo.com']);
+    ContactEmail::factory()->create(['contact_id' => $plain->id, 'email' => 'a2@exemplo.com']);
+    ContactEmail::factory()->create(['contact_id' => $bare->id, 'email' => 'b@exemplo.com']);
+
+    $rows = exportedRows();
+
+    expect(MarketingEmailExport::HEADER)->toBe(['EMAIL', 'NOME', 'SOBRENOME', 'SMS', 'UF', 'CIDADE'])
+        ->and($rows)->toHaveCount(3);
+
+    foreach ($rows as $row) {
+        expect(array_keys($row))->toBe(MarketingEmailExport::HEADER);
+    }
 });
 
-it('marks clients with type and transfers, and leaves them empty for non clients', function () {
-    $partner = Contact::factory()->laraTransferClient(3, LaraTransferClientType::Partners)->create();
-    $untyped = Contact::factory()->laraTransferClient(0)->create(['laratransfer_client_type' => null]);
-    $plain = Contact::factory()->create();
-    ContactEmail::factory()->create(['contact_id' => $partner->id, 'email' => 'p@exemplo.com']);
-    ContactEmail::factory()->create(['contact_id' => $untyped->id, 'email' => 'u@exemplo.com']);
-    ContactEmail::factory()->create(['contact_id' => $plain->id, 'email' => 'n@exemplo.com']);
+it('writes the BOM, the six column header and six fields on every line', function () {
+    $contact = Contact::factory()->create(['name' => 'Ana Souza', 'uf' => 'SP', 'city' => 'Santos']);
+    ContactEmail::factory()->create(['contact_id' => $contact->id, 'email' => 'a@exemplo.com']);
+    ContactEmail::factory()->create(['contact_id' => $contact->id, 'email' => 'a2@exemplo.com']);
 
-    $rows = collect(exportedRows())->keyBy('EMAIL');
+    ob_start();
+    MarketingEmailExport::stream()();
+    $body = (string) ob_get_clean();
+    $lines = explode("\n", trim(substr($body, 3)));
 
-    expect($rows['p@exemplo.com'])->toMatchArray(['CLIENTE' => 'SIM', 'TIPO_CLIENTE' => 'PARCEIRO', 'TRANSFERS' => '3'])
-        ->and($rows['u@exemplo.com'])->toMatchArray(['CLIENTE' => 'SIM', 'TIPO_CLIENTE' => '', 'TRANSFERS' => '0'])
-        ->and($rows['n@exemplo.com'])->toMatchArray(['CLIENTE' => 'NAO', 'TIPO_CLIENTE' => '', 'TRANSFERS' => '']);
+    expect(str_starts_with($body, "\xEF\xBB\xBF"))->toBeTrue()
+        ->and($lines[0])->toBe('EMAIL;NOME;SOBRENOME;SMS;UF;CIDADE')
+        ->and($lines)->toHaveCount(3);
+
+    foreach ($lines as $line) {
+        expect(str_getcsv($line, ';', '"', ''))->toHaveCount(6);
+    }
 });
 
 it('exports only the given contacts, dedupes inside the cut and still applies the base rules', function () {
-    $plain = Contact::factory()->create(['name' => 'Nao Cliente']);
-    $client = Contact::factory()->laraTransferClient()->create(['name' => 'Cliente Um']);
-    $refusedClient = Contact::factory()->laraTransferClient()->create(['marketing_consent' => MarketingConsent::Refused]);
-    ContactEmail::factory()->create(['contact_id' => $plain->id, 'email' => 'mesmo@exemplo.com']);
-    ContactEmail::factory()->create(['contact_id' => $client->id, 'email' => 'mesmo@exemplo.com']);
-    ContactEmail::factory()->create(['contact_id' => $plain->id, 'email' => 'so-nao-cliente@exemplo.com']);
-    ContactEmail::factory()->create(['contact_id' => $refusedClient->id, 'email' => 'recusou@exemplo.com']);
+    $outside = Contact::factory()->create(['name' => 'Fora Recorte', 'uf' => 'RJ']);
+    $inside = Contact::factory()->create(['name' => 'Dentro Recorte', 'uf' => 'SP']);
+    $refused = Contact::factory()->create(['uf' => 'SP', 'marketing_consent' => MarketingConsent::Refused]);
+    ContactEmail::factory()->create(['contact_id' => $outside->id, 'email' => 'mesmo@exemplo.com']);
+    ContactEmail::factory()->create(['contact_id' => $inside->id, 'email' => 'mesmo@exemplo.com']);
+    ContactEmail::factory()->create(['contact_id' => $outside->id, 'email' => 'so-de-fora@exemplo.com']);
+    ContactEmail::factory()->create(['contact_id' => $refused->id, 'email' => 'recusou@exemplo.com']);
 
-    $rows = exportedRows(Contact::query()->client());
+    $rows = exportedRows(Contact::query()->where('uf', 'SP'));
 
     expect(collect($rows)->pluck('EMAIL')->all())->toBe(['mesmo@exemplo.com'])
-        ->and($rows[0]['NOME'])->toBe('Cliente')
-        ->and($rows[0]['CLIENTE'])->toBe('SIM');
+        ->and($rows[0]['NOME'])->toBe('Dentro')
+        ->and($rows[0]['UF'])->toBe('SP');
 });
 
-it('names the file by the client cut', function () {
+it('names the file by the product name and the day, with no client cut', function () {
     $day = LocalTime::now()->format('Y-m-d');
 
-    expect(MarketingEmailExport::fileName(null))->toBe("emails-lara-atende-{$day}.csv")
-        ->and(MarketingEmailExport::fileName(true))->toBe("emails-lara-atende-clientes-{$day}.csv")
-        ->and(MarketingEmailExport::fileName(false))->toBe("emails-lara-atende-nao-clientes-{$day}.csv");
+    config(['app.name' => 'Lara.IA']);
+    $first = MarketingEmailExport::fileName();
+
+    config(['app.name' => 'Outro Produto']);
+    $second = MarketingEmailExport::fileName();
+
+    expect($first)->toBe("emails-laraia-{$day}.csv")
+        ->and($second)->toBe("emails-outro-produto-{$day}.csv")
+        ->and($first.$second)->not->toContain('lara-atende')
+        ->and($first.$second)->not->toContain('clientes-');
 });
