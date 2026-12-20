@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use RuntimeException;
+use SensitiveParameter;
 use Throwable;
 
 /**
@@ -244,7 +245,7 @@ class CreateTenant
     /**
      * The first person of the started company. The password is stored only as a hash (cast of the model).
      */
-    private function createFirstUser(string $name, string $email, string $password): void
+    private function createFirstUser(string $name, string $email, #[SensitiveParameter] string $password): void
     {
         $user = User::query()->create(['name' => $name, 'email' => $email, 'password' => $password]);
 

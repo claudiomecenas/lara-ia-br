@@ -113,6 +113,12 @@ test('a created company is ready, with the default content and one Super Admin',
     $this->get(tenantUrl($tenant, '/admin/login'))->assertOk();
 });
 
+test('the generated password is kept out of the stack trace of a failure', function () {
+    $password = new ReflectionParameter([CreateTenant::class, 'createFirstUser'], 'password');
+
+    expect($password->getAttributes(SensitiveParameter::class))->toHaveCount(1);
+});
+
 test('a failure at any step leaves no row, no domain and no database', function (string $step) {
     Exceptions::fake();
     forceFailureAt($step);
