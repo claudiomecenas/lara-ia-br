@@ -4,6 +4,7 @@ use App\Services\N8n\HttpN8nClient;
 use App\Services\N8n\N8nClient;
 use App\Services\N8n\N8nUnavailable;
 use App\Services\N8n\UnconfiguredN8nClient;
+use App\Support\TenantUrl;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -14,6 +15,7 @@ beforeEach(function () {
 });
 
 it('binds the unconfigured client without a url and the http client with one', function () {
+    config(['services.n8n.platform_secret' => 'segredo-da-plataforma']);
     config(['services.n8n.simulation_webhook_url' => '']);
     $unconfigured = app(N8nClient::class);
     expect($unconfigured)->toBeInstanceOf(UnconfiguredN8nClient::class)
@@ -26,17 +28,41 @@ it('binds the unconfigured client without a url and the http client with one', f
         ->and($http->isConfigured())->toBeTrue();
 });
 
-it('posts the ids as json with the integration secret', function () {
-    config(['services.n8n.secret' => 'segredo-configurado']);
+it('is not configured and sends nothing with a url and an empty platform secret', function (mixed $emptySecret) {
+    config(['services.n8n.simulation_webhook_url' => 'https://n8n.test/webhook/simulacao']);
+    config(['services.n8n.secret' => 'segredo-da-api']);
+    config(['services.n8n.platform_secret' => $emptySecret]);
+    Http::fake();
+
+    $client = app(N8nClient::class);
+
+    expect($client)->toBeInstanceOf(UnconfiguredN8nClient::class)
+        ->and($client->isConfigured())->toBeFalse()
+        ->and(fn () => $client->triggerSimulation(1, 2))->toThrow(N8nUnavailable::class, 'Webhook do n8n não configurado')
+        ->and(fn () => $client->triggerReply(1, 2))->toThrow(N8nUnavailable::class, 'Webhook do n8n não configurado');
+
+    Http::assertNothingSent();
+})->with(['empty string' => '', 'null' => null]);
+
+it('posts the ids and the company address as json with the platform secret, never the api secret', function () {
+    config(['services.n8n.secret' => 'segredo-da-api']);
+    config(['services.n8n.platform_secret' => 'segredo-da-plataforma']);
     config(['services.n8n.simulation_webhook_url' => 'https://n8n.test/webhook/simulacao']);
     Http::fake(['n8n.test/*' => Http::response(['ok' => true])]);
 
-    app(N8nClient::class)->triggerSimulation(12, 34);
+    $client = app(N8nClient::class);
+    $client->triggerSimulation(12, 34);
 
+    expect($client->isConfigured())->toBeTrue()
+        ->and(TenantUrl::base())->toMatch('#^https?://[a-z0-9-]+(\.[a-z0-9-]+)*(:[0-9]{1,5})?$#');
+
+    Http::assertSentCount(1);
     Http::assertSent(fn (Request $request) => $request->url() === 'https://n8n.test/webhook/simulacao'
         && $request->method() === 'POST'
-        && $request->data() === ['conversation_id' => 12, 'message_id' => 34]
-        && $request->hasHeader('X-Integration-Secret', 'segredo-configurado')
+        && $request->data() === ['conversation_id' => 12, 'message_id' => 34, 'company_url' => TenantUrl::base()]
+        && $request->hasHeader('X-Platform-Secret', 'segredo-da-plataforma')
+        && ! $request->hasHeader('X-Integration-Secret')
+        && ! str_contains($request->body().json_encode($request->headers()), 'segredo-da-api')
         && $request->hasHeader('Accept', 'application/json'));
 });
 
@@ -67,7 +93,7 @@ it('asks the AI to answer a real conversation through the same webhook', functio
     $this->client->triggerReply(56, 78);
 
     Http::assertSent(fn (Request $request) => $request->url() === 'https://n8n.test/webhook/simulacao'
-        && $request->data() === ['conversation_id' => 56, 'message_id' => 78]
-        && $request->hasHeader('X-Integration-Secret', 'segredo-de-teste'));
+        && $request->data() === ['conversation_id' => 56, 'message_id' => 78, 'company_url' => TenantUrl::base()]
+        && $request->hasHeader('X-Platform-Secret', 'segredo-de-teste'));
     expect(fn () => (new UnconfiguredN8nClient)->triggerReply(1, 2))->toThrow(N8nUnavailable::class);
 });

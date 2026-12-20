@@ -27,6 +27,7 @@ A comparação de cada fase usa a duração informada pelo Pest (`duration_ms`),
 | 3 — Migrations de empresa e suíte dentro de uma empresa de teste | 2026-12-19 | 2.345 (2.308 + 37 novos) | 365,1 s em `tests/Feature` e `tests/Unit` + 7,6 s em `tests/Tenancy` = cerca de 373 s (6 min 13 s) | Sim (1,11 vez a linha de base); a conferir no portão do `ralph.sh` |
 | 4 — Identificação pelo domínio e página central | 2026-12-19 | 2.392 (2.345 + 47 novos) | não medida inteira na sessão (ver nota); 315,6 s nos 1.433 testes que tangem a fase | a conferir no portão do `ralph.sh` |
 | 5 — Sessão e login por empresa | 2026-12-19 | 2.411 (2.392 + 19 novos) | não medida inteira na sessão (ver nota); 43,5 s nos 233 testes que tangem a fase | a conferir no portão do `ralph.sh` |
+| 6 — Chamada ao n8n com o segredo da plataforma | 2026-12-19 | 2.427 (2.411 + 16 novos) | não medida inteira na sessão (ver nota); 44,2 s nos 268 testes que tangem a fase | a conferir no portão do `ralph.sh` |
 
 Fase 1: 0 falhas, 8.366 asserções. Os 11 testes a mais são `CacheStoreTest` (7) e `CiWorkflowTest` (4). Depois da rodada, os bancos 0 e 1 do Redis (desenvolvimento) seguiam com as mesmas chaves de antes e o banco 15 (cache de teste) ficou vazio.
 
@@ -62,6 +63,18 @@ Fase 5: a suíte completa fica para o portão 2 do `ralph.sh` (instrução da se
 - A suíte continua com `SESSION_DRIVER=array`: num teste, as requisições dividem uma sessão só, como um navegador que mandasse o mesmo cookie aos dois hosts. É o pior caso do RF-16 e o que os testes exercitam; com `SESSION_DRIVER=database` a tabela `sessions` de cada empresa já separa antes.
 - Policies e `Gate::before` não mudaram.
 
+Fase 6: a suíte completa fica para o portão 2 do `ralph.sh` (instrução da sessão); a duração desta linha sai desse portão e deve ser copiada para cá. Na sessão rodaram juntos `tests/Tenancy`, `tests/Feature/Docs`, `tests/Feature/Config`, `tests/Feature/Services/N8nClientTest.php`, `PublishAiWorkflowTest`, `WatchAiRepliesTest`, `SecretTest` e os testes do Simulador e de "Fazer a IA responder" (`RequestAiReplyTest`, `SendSimulatedLeadMessageTest`, `RequestAiReplyButtonTest`, `ConversationThreadReplyTest`, `SimulationThreadTest`, `StartSimulationFormTest`, `AiSimulatorPageTest`): 268 testes, 0 falhas, 1.448 asserções, 44,2 s. PHPStan nível 7 com 0 erros e Pint limpo.
+
+- Os 16 testes novos são `tests/Tenancy/N8nCallTest.php` (5), dois a mais em `tests/Feature/Services/N8nClientTest.php` e nove em `tests/Feature/Docs/AiWorkflowJsonTest.php`.
+- Nomes usados, os do plano: chave `N8N_PLATFORM_SECRET` (`services.n8n.platform_secret`), cabeçalho `X-Platform-Secret`, campo `company_url`. No `workflow.json` a credencial nova do nó "Webhook Simulação" chama-se `Plataforma (X-Platform-Secret)`.
+- A interface `N8nClient`, o `FakeN8nClient` e as Actions não mudaram. Os testes do Simulador e de `RequestAiReply` passaram sem nenhuma edição: usam o `FakeN8nClient`.
+- `company_url` é lido por `TenantUrl::base()` dentro da chamada, não na construção do cliente: um cliente resolvido na empresa `a` e usado na `b` manda a base de `b` (provado em `N8nCallTest`).
+- **Regra de URL do `workflow.json`, mais estreita que o texto do plano.** Os dez nós que chamam `/api/integrations/*` fora o "Inbound" usam `company_url` do corpo com queda para `Configuração.app_url`, mas o endereço do corpo só é lido do nó "Webhook Simulação" (`$('Webhook Simulação').isExecuted && …body?.company_url || …app_url`), que confere o segredo da plataforma. O webhook da Meta não tem segredo conferido pelo n8n e o nó "Entrada?" manda para o caminho da simulação qualquer corpo com `conversation_id`: se o endereço fosse lido de qualquer corpo, quem conhecesse a URL do webhook da Meta faria o n8n mandar o `X-Integration-Secret` da empresa a um endereço à escolha. O teste "reads the address of the body only from the webhook that checks the platform secret" trava isso.
+- A expressão usa `$('Nó').isExecuted`, do n8n. Como o resto do `workflow.json`, não foi executada num n8n real (RF-50: nada foi lido, publicado nem alterado lá; `ai:publish-workflow` não foi rodado). O dono confere ao publicar.
+- Para o passo 6 dos passos do dono: o `ai:publish-workflow` copia para cada nó a credencial que o nó já tem no n8n, então depois de publicar a credencial do nó "Webhook Simulação" precisa ser trocada à mão para `Plataforma (X-Platform-Secret)`; sem isso o n8n continua esperando o cabeçalho antigo e responde 403. Está escrito em `docs/ia/workflow.md`, seção "Simulação".
+- `AGENTS.md` e `docs/agents/` são gerados pelo `/ai-context` e não foram tocados; se citarem o cabeçalho antigo na chamada ao n8n, a próxima rodada do `/ai-context` corrige.
+- `sail artisan migrate`, `tenants:*` e o `DemoSeeder` não foram rodados no ambiente local; o `.env` não foi lido.
+
 ## Testes alterados ou removidos
 
 Nenhum teste removido até aqui.
@@ -81,6 +94,8 @@ Nenhum teste removido até aqui.
 | 4 | `tests/Pest.php` | Ganhou o helper `centralUrl()`. | Nenhum. |
 | 4 | `tests/Support/InTestTenant.php`, `tests/Support/TwoTenants.php` | Só o comentário do trait (as requisições relativas saem no host da empresa; em `tests/Tenancy` usa-se `tenantUrl()` e `centralUrl()`). | Nenhum: o código dos dois traits não mudou; a raiz de URL é forçada pelo `TenancyServiceProvider` quando a empresa é iniciada. |
 | 5 | `tests/Tenancy/HostRoutingTest.php` | O helper `signInAt()` passou a esvaziar a sessão (`session()->flush()`) antes de entrar na empresa. Nenhuma afirmação mudou. | Nenhum que o produto tivesse: os testes trocavam de empresa dentro da mesma sessão da suíte, o que agora encerra o login (RF-16). O helper representa o navegador de cada empresa, que tem o seu próprio cookie de sessão. |
+| 6 | `tests/Feature/Services/N8nClientTest.php` | "posts the ids as json with the integration secret" virou "posts the ids and the company address as json with the platform secret, never the api secret": o corpo afirmado ganhou `company_url` e o cabeçalho afirmado passou de `X-Integration-Secret` para `X-Platform-Secret`. O mesmo no teste "asks the AI to answer a real conversation through the same webhook". O teste "binds the unconfigured client without a url and the http client with one" passou a preencher o segredo da plataforma no preparo. | A chamada ao n8n levava o segredo da API em `X-Integration-Secret` e só os dois ids; bastava a URL para o cliente ficar configurado. Agora leva o segredo da plataforma e o endereço da empresa, e precisa dos dois (URL e segredo) para ficar configurado (RF-47, RF-48, RF-66). |
+| 6 | `tests/Feature/Docs/AiWorkflowJsonTest.php` | No teste "has the simulation entry feeding \"Um por vez\" like the Filtro does", a credencial afirmada do nó "Webhook Simulação" passou de `Atendimento (X-Integration-Secret)` para `Plataforma (X-Platform-Secret)`. Ganhou nove testes (credenciais, regra de URL, fuso, os dois `.md`). | O webhook de simulação conferia o mesmo segredo da API (RF-47). |
 
 ## Passos do dono
 

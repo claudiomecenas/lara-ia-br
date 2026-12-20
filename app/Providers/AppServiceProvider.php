@@ -68,14 +68,15 @@ class AppServiceProvider extends ServiceProvider
 
         $this->app->bind(N8nClient::class, function (): N8nClient {
             $url = (string) config('services.n8n.simulation_webhook_url');
+            $platformSecret = (string) config('services.n8n.platform_secret');
 
-            if ($url === '') {
+            if ($url === '' || $platformSecret === '') {
                 return new UnconfiguredN8nClient;
             }
 
             return new HttpN8nClient(
                 $url,
-                (string) config('services.n8n.secret'),
+                $platformSecret,
                 (int) config('services.n8n.simulation_timeout'),
             );
         });
