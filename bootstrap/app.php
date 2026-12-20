@@ -2,12 +2,17 @@
 
 use App\Exceptions\Atendimento\ConversationActionNotAllowed;
 use App\Http\Middleware\EnsureIntegrationSecret;
+use App\Http\Middleware\EnsureTenant;
+use App\Http\Middleware\IdentifyTenantByHost;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -17,11 +22,27 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         channels: __DIR__.'/../routes/channels.php',
         health: '/up',
+        then: function (): void {
+            // Fora do grupo `web`: o domínio central não tem sessão. Com empresa iniciada segue para o
+            // painel no mesmo host; no domínio central mostra a página simples do produto.
+            Route::get('/', fn (): RedirectResponse|View => tenancy()->initialized
+                ? redirect('/admin')
+                : view('central'))->name('home');
+        },
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->alias(['integration.secret' => EnsureIntegrationSecret::class]);
+        // A empresa é decidida pelo host antes de tudo: host desconhecido responde 404 em qualquer caminho.
+        $middleware->prepend(IdentifyTenantByHost::class);
+        $middleware->alias([
+            'integration.secret' => EnsureIntegrationSecret::class,
+            'tenant' => EnsureTenant::class,
+        ]);
+        // Rotas de empresa respondem 404 no domínio central, antes de a sessão começar (o banco central não tem `sessions`).
+        $middleware->web(prepend: [EnsureTenant::class]);
+        $middleware->api(prepend: [EnsureTenant::class]);
         $middleware->throttleApi('integrations');
-        // Não há rota `login` fora do painel: visitante em rota web autenticada vai para o login do Filament.
+        // Não há rota `login` fora do painel: visitante em rota web autenticada vai para o login do Filament,
+        // no host da empresa em que a requisição chegou.
         $middleware->redirectGuestsTo(fn (): string => route('filament.admin.auth.login'));
     })
     ->withExceptions(function (Exceptions $exceptions): void {

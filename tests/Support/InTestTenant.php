@@ -13,6 +13,10 @@ use Illuminate\Foundation\Testing\DatabaseTransactionsManager;
  * company, opens a transaction on the central connection and on the company one, and at the end rolls both
  * back and ends the company: nothing a test writes reaches the next one, and no database is created per test.
  *
+ * Starting the company outside of a request forces the root of the generated URLs to the base of the company, so
+ * a relative call (`$this->get('/admin')`) leaves on the host of `principal` and goes through the identification
+ * by host like any real request.
+ *
  * A test about the central database alone calls `tenancy()->end()` in its preparation: the company connection
  * is closed (its transaction is discarded) and the central transaction keeps protecting the test.
  */

@@ -25,6 +25,7 @@ A comparação de cada fase usa a duração informada pelo Pest (`duration_ms`),
 | 1 — Linha de base e cache no Redis | 2026-12-19 | 2.250 | 361,6 s (6 min 2 s) | Sim (1,08 vez a linha de base) |
 | 2 — Pacote de empresas e banco central | 2026-12-19 | 2.308 (esperado: 2.250 + 58 novos) | não medida na sessão (ver nota) | a conferir no portão do `ralph.sh` |
 | 3 — Migrations de empresa e suíte dentro de uma empresa de teste | 2026-12-19 | 2.345 (2.308 + 37 novos) | 365,1 s em `tests/Feature` e `tests/Unit` + 7,6 s em `tests/Tenancy` = cerca de 373 s (6 min 13 s) | Sim (1,11 vez a linha de base); a conferir no portão do `ralph.sh` |
+| 4 — Identificação pelo domínio e página central | 2026-12-19 | 2.392 (2.345 + 47 novos) | não medida inteira na sessão (ver nota); 315,6 s nos 1.433 testes que tangem a fase | a conferir no portão do `ralph.sh` |
 
 Fase 1: 0 falhas, 8.366 asserções. Os 11 testes a mais são `CacheStoreTest` (7) e `CiWorkflowTest` (4). Depois da rodada, os bancos 0 e 1 do Redis (desenvolvimento) seguiam com as mesmas chaves de antes e o banco 15 (cache de teste) ficou vazio.
 
@@ -38,6 +39,18 @@ Fase 3: a suíte completa num comando só fica para o portão 2 do `ralph.sh` (i
 - Depois de cada rodada da sessão, a lista de bancos do PostgreSQL não tinha nenhum banco com `teste_empresa_` (conferido por leitura em `pg_database`). Nenhum banco de prefixo `empresa_` existia antes nem foi criado: `sail artisan migrate`, `tenants:*` e o `DemoSeeder` não foram rodados no ambiente local.
 - `tests/TestCase.php` estava na lista de arquivos de T08 e não precisou mudar: o Laravel chama `setUpInTestTenant()` e `setUpTwoTenants()` sozinho, pelo nome do trait.
 - Para a fase 4 em diante: um teste de `tests/Feature` que precisa do banco central puro chama `tenancy()->end()` no preparo; em `tests/Tenancy` a limpeza só esvazia as empresas do arranjo que o teste iniciou (pelo evento do pacote), então `Event::fake()` sem lista de eventos desliga também o início da empresa.
+
+Fase 4: a suíte completa fica para o portão 2 do `ralph.sh` (instrução da sessão); a duração desta linha sai desse portão e deve ser copiada para cá. Como a fase põe um middleware global na frente de toda requisição e muda a raiz de toda URL gerada na suíte, a sessão rodou num comando só todos os arquivos de `tests/Feature` e `tests/Unit` que fazem requisição, usam Livewire, geram URL ou e-mail (91 arquivos, achados por busca), mais `tests/Feature/Console`, `tests/Feature/Seeders` e `tests/Tenancy`: 1.433 testes, 0 falhas, 5.794 asserções, 315,6 s. Esse recorte reúne os testes mais lentos da suíte (painel e Livewire); o que ficou de fora (Actions, Models, Policies e outros sem requisição) não passa pelo código alterado. PHPStan nível 7 com 0 erros, Pint limpo e `npm run build` concluído.
+
+- Os 47 testes novos são `tests/Tenancy/HostRoutingTest.php` (41), cinco casos em `tests/Feature/Support/TenantUrlTest.php` e um em `tests/Feature/Http/HomeRouteTest.php`.
+- Nenhum teste existente precisou mudar de afirmação: com a raiz de URL forçada ao iniciar a empresa fora de requisição, as chamadas relativas da suíte (`$this->get('/admin')`) já saem no host da empresa `principal` e atravessam `IdentifyTenantByHost`.
+- A empresa é achada pelo subdomínio do host, que é o `id` dela (`Tenant::ready()->find()`), sob `config('tenancy.product_domain')`; a tabela `domains` não é consultada na identificação. Assim, trocar o domínio do produto na configuração muda os hosts aceitos sem tocar em dado (RF-08), o que o teste "changing the product domain changes the hosts that answer" prova. O domínio central é só o valor de `tenancy.product_domain` (a lista `tenancy.central_domains`, montada com o mesmo valor quando a configuração é carregada, não é lida pelo middleware).
+- O middleware não exige o formato do RF-05 no host (3 a 40 caracteres): só um rótulo de `a-z`, `0-9` e hífen. As empresas de teste fixadas pelo plano são `a` e `b`, de um caractere; o formato continua sendo exigido na criação da empresa (T30).
+- Fora de requisição, além da raiz, o esquema do gerador de URL também é forçado para o de `APP_URL` (`TenantUrl::forceAsRoot`), e os dois voltam ao encerrar a empresa (`TenantUrl::releaseRoot`). Nada no código da aplicação forçava raiz ou esquema antes, então "devolver a raiz original" é tirar a força.
+- A rota `/` está em `bootstrap/app.php` (`then:` do `withRouting`), fora do grupo `web`. `EnsureTenant` é o primeiro middleware dos grupos `web` e `api` e o primeiro, persistente, do painel; a rota de atualização do Livewire e `broadcasting/auth` usam o grupo `web` e respondem 404 no domínio central (provado em `HostRoutingTest`).
+- Nesta fase os arquivos, o cache e a sessão ainda não são por empresa (T15, T22, T24): os testes das rotas de arquivo provam a separação pelo banco (mesmo id nas duas empresas, cada host lê o seu registro), e a suíte usa `SESSION_DRIVER=array`.
+- Para as fases seguintes: em `tests/Tenancy`, uma requisição no host de uma empresa deixa essa empresa iniciada (e a raiz de URL forçada para ela) até o fim do teste ou até outra requisição; uma requisição no domínio central ou em host desconhecido encerra a empresa. Helpers novos em `tests/Pest.php`: `centralUrl($path)`; em `HostRoutingTest.php`: `signInAt($tenant)`, `subdomainUrl()`, `refreshBoardOf()`.
+- `sail artisan migrate`, `tenants:*` e o `DemoSeeder` não foram rodados no ambiente local; só `route:list` (leitura, sem banco) para conferir as rotas do Livewire e de `broadcasting/auth`.
 
 ## Testes alterados ou removidos
 
@@ -53,6 +66,10 @@ Nenhum teste removido até aqui.
 | 3 | `tests/Feature/Tenancy/CentralTablesTest.php` | Ganhou `beforeEach(fn () => tenancy()->end())` (preparo: os testes são sobre o banco central). No teste "the ready scope and isReady follow the ready date", a consulta afirmada ganhou `->whereKey(['pronta', 'pendente'])`. | Nenhum: o escopo `ready()` continua devolvendo só a empresa pronta; o banco central de teste agora já tem a empresa `principal` (pronta), que o filtro tira da comparação. |
 | 3 | `tests/Feature/Tenancy/PackageSetupTest.php` | Ganhou `beforeEach(fn () => tenancy()->end())`. | Nenhum: preparo. Com a empresa de teste iniciada a conexão padrão é a da empresa; a afirmação "a conexão central é a padrão" vale fora de empresa, como antes. |
 | 3 | `tests/Feature/Support/TenantUrlTest.php` | O teste "without a company given or started there is no base to build" encerra a empresa de teste antes de afirmar. | Nenhum: preparo. |
+| 4 | `tests/Feature/Http/HomeRouteTest.php` | Ganhou o teste "home redirects to the panel on the same host of the company". Os três testes que já existiam não mudaram. | Nenhum: `/` continua redirecionando para `/admin` no host da empresa; a rota só saiu do grupo `web`. |
+| 4 | `tests/Feature/Support/TenantUrlTest.php` | Ganhou cinco testes (base do domínio central, raiz forçada dentro da empresa, esquema e porta de `APP_URL`, volta à raiz de `APP_URL` ao encerrar, chamadas relativas no host da empresa). Os que já existiam não mudaram. | Nenhum. |
+| 4 | `tests/Pest.php` | Ganhou o helper `centralUrl()`. | Nenhum. |
+| 4 | `tests/Support/InTestTenant.php`, `tests/Support/TwoTenants.php` | Só o comentário do trait (as requisições relativas saem no host da empresa; em `tests/Tenancy` usa-se `tenantUrl()` e `centralUrl()`). | Nenhum: o código dos dois traits não mudou; a raiz de URL é forçada pelo `TenancyServiceProvider` quando a empresa é iniciada. |
 
 ## Passos do dono
 

@@ -118,6 +118,14 @@ function tenantUrl(Tenant $tenant, string $path = '/'): string
 }
 
 /**
+ * The absolute URL of a path on the central domain (the bare product domain), built from the configuration.
+ */
+function centralUrl(string $path = '/'): string
+{
+    return TenantUrl::central().'/'.ltrim($path, '/');
+}
+
+/**
  * Headers the n8n sends to the integrations API. Pair with config(['services.n8n.secret' => 'segredo-n8n']).
  *
  * @return array<string, string>

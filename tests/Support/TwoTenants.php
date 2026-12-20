@@ -15,6 +15,10 @@ use Stancl\Tenancy\Events\TenancyInitialized;
  * arrangement the test started are emptied, and the central database goes back to the arrangement: the rows
  * and the company databases the test created are removed. All of it goes through the guard of `TestTenants`
  * and only reaches databases with the test prefix.
+ *
+ * With no company started, a relative call leaves on the host of APP_URL, which is no company: requests are
+ * made with `tenantUrl($this->a, '/path')` and `centralUrl('/path')`. A request on the host of a company
+ * leaves that company started; `inTenant()` goes back to where the test was.
  */
 trait TwoTenants
 {
