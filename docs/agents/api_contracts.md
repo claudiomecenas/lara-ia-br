@@ -8,7 +8,17 @@
 
 Sem esquema OpenAPI nem GraphQL servido pela aplicação. Contrato lido de `routes/api.php`, `app/Http/Requests/Api/Integrations/`, `app/Http/Resources/Integrations/` e `tests/Feature/Api/Integrations/`.
 
-Família `/api/integrations` (servidor-a-servidor, cliente: n8n):
+Contratos da fase de empresas: `.spec/features/fase-1-empresas/openapi.yaml` (webhook de saída) e `asyncapi.yaml` (canal por empresa).
+
+Hosts (`IdentifyTenantByHost`; domínio do produto em `PRODUCT_DOMAIN`):
+
+| Host | Answer |
+|---|---|
+| `subdominio.dominio-do-produto` de empresa pronta (no Sail, `exemplo.localhost`, `exemplo2.localhost`) | rotas de empresa, dentro do banco dela |
+| domínio do produto (domínio central; banco central) | `GET /` 200 com a página do produto; `/up` 200; `/admin`, rotas de arquivo, Livewire, `broadcasting/auth` e `/api/integrations/*` 404 |
+| subdomínio desconhecido ou de empresa não pronta | 404 em qualquer caminho |
+
+Família `/api/integrations` (servidor-a-servidor, cliente: n8n; sempre no host da empresa):
 
 | Method | Path | Handler | Success |
 |---|---|---|---|
@@ -21,16 +31,16 @@ Família `/api/integrations` (servidor-a-servidor, cliente: n8n):
 
 Regras comuns:
 
-- Auth: header `X-Integration-Secret` igual a `services.n8n.secret` (`EnsureIntegrationSecret`, comparação `hash_equals`). Sem usuário logado.
-- Limite: limiter `integrations`, 300 requisições por minuto por IP (`AppServiceProvider`); resposta traz `X-RateLimit-Limit: 300`.
+- Auth: header `X-Integration-Secret` igual ao segredo da API da empresa do host (`TenantSettings::integrationSecret()`, cifrado na tabela `settings`; `EnsureIntegrationSecret`, comparação `hash_equals`). Sem usuário logado. O segredo nasce em `tenants:create` e é trocado por `tenants:settings <empresa> --new-secret`.
+- Limite: limiter `integrations`, 300 requisições por minuto por IP, contado por empresa (chave `integrations:<empresa>:<ip>`, `AppServiceProvider`); resposta traz `X-RateLimit-Limit: 300`.
 - `{conversation}` numérico; resolvido com `Conversation::withSimulations()` (enxerga simulações).
 
 Erros comuns:
 
 | Status | When | Body |
 |---|---|---|
-| 401 | segredo ausente ou errado | `{"message": "Segredo de integração inválido."}` |
-| 404 | `services.n8n.secret` vazio (rotas desligadas), conversa inexistente, rota inexistente | `{"message": "Recurso não encontrado"}` |
+| 401 | segredo ausente, errado ou de outra empresa | `{"message": "Segredo de integração inválido."}` |
+| 404 | empresa sem segredo gravado (rotas desligadas), conversa inexistente nesta empresa (mesmo que o id exista em outra), rota inexistente, host sem empresa pronta | `{"message": "Recurso não encontrado"}` |
 | 409 | `ConversationActionNotAllowed` | `{"message": "A conversa não está com a IA"}`, `"Nenhuma etapa de atendimento humano ativa"`, `"Motivo de fechamento desconhecido"`, `"Motivo de fechamento inativo"` |
 | 422 | validação do FormRequest | `message` em português + `errors` |
 | 429 | limite de requisições | padrão do framework |
@@ -96,7 +106,7 @@ Campos do estado (`ConversationStateResource`):
 | `previous[]` | `id`, `opened_at`, `closed_at`, `reason`, `summary`; só o primeiro traz `messages` |
 | `ai` | exatamente `name` (`services.n8n.ai_name`; `N8N_AI_NAME` ausente ou vazio vale `IA`), `google_reviews_url` (`services.ai.google_reviews_url`, nulo por padrão) e `business_hours` (`services.ai.business_hours`) |
 | `knowledge[]` | `title`, `keywords`, `content` |
-| `now` | hora ISO 8601 no fuso de exibição (`services.ai.timezone`, que segue `APP_DISPLAY_TIMEZONE`; padrão `America/Sao_Paulo`) |
+| `now` | hora ISO 8601 no fuso de exibição da empresa (`LocalTime::timezone()`; padrão `America/Sao_Paulo`) |
 
 Campos da mensagem (`MessageResource`):
 
@@ -183,11 +193,11 @@ Response 202:
 
 - Efeito: log de erro e `AiFallbackAlertMail` (alerta "IA de Fallback") em fila para usuários com papel de nível ≥ Administrador, no máximo 1 a cada `services.ai_fallback.alert_every_minutes` (padrão 60) (`AiFallbackAlerter`).
 
-Família web (sessão do painel, middleware `auth`; visitante é redirecionado ao login do Filament):
+Família web (no host da empresa; sessão do painel, middleware `auth`; visitante é redirecionado ao login do Filament no mesmo host):
 
 | Method | Path | Name | Notes |
 |---|---|---|---|
-| GET | `/` | `home` | redireciona para `/admin` |
+| GET | `/` | `home` | no host da empresa redireciona para `/admin`; no domínio central mostra `central.blade.php` |
 | GET | `/media/{message}` | `media.show` | mídia de uma mensagem |
 | GET | `/media/{message}/preview` | `media.preview` | bytes do PDF para a miniatura |
 | GET | `/quick-messages/{quickMessage}/images/{index}` | `quick-messages.image` | imagem de mensagem rápida |
@@ -197,7 +207,7 @@ Família web (sessão do painel, middleware `auth`; visitante é redirecionado a
 
 ### Message formats
 
-Filas (`config/queue.php`: conexão padrão `database`; falhas em `failed_jobs` via `database-uuids`; sem fila de mensagens mortas separada):
+Filas (`config/queue.php`: conexão padrão `database`, com `jobs`, `job_batches` e `failed_jobs` no banco central; falhas via `database-uuids`; sem fila de mensagens mortas separada). O payload de todo job despachado dentro de uma empresa leva o id dela (`QueueTenancyBootstrapper`) e o worker roda o job nessa empresa:
 
 | Job | Queue | Payload | Tries | Backoff (s) | On final failure |
 |---|---|---|---|---|---|
@@ -207,7 +217,7 @@ Filas (`config/queue.php`: conexão padrão `database`; falhas em `failed_jobs` 
 
 - `DeliverWhatsappMessage`: timeout de 90 s; só retenta falha que comprovadamente não chegou à Meta; recusa ou envio sem confirmação marca `failed` sem reenviar.
 
-Broadcast (Reverb, canal privado `atendimento`, autorizado por `AtendimentoChannel::join` — quem acessa o painel `admin`):
+Broadcast (Reverb, um canal privado por empresa, `atendimento.{tenant}` — `App\Support\TenantChannel`; autorizado por `AtendimentoChannel::join` só quando o canal é o da empresa do host e a pessoa acessa o painel `admin`; canal de outra empresa responde 403):
 
 | Event name | Class | Payload |
 |---|---|---|
@@ -219,11 +229,22 @@ Broadcast (Reverb, canal privado `atendimento`, autorizado por `AtendimentoChann
 
 - Envio: `App\Support\Realtime`, depois do commit; falha de broadcast é reportada e não interrompe a operação.
 
-Webhook de saída para o n8n (`HttpN8nClient`, `N8nClient::triggerReply` e `triggerSimulation`): `POST services.n8n.simulation_webhook_url`, header `X-Integration-Secret`.
+Webhook de saída para o n8n (`HttpN8nClient`, `N8nClient::triggerReply` e `triggerSimulation`): `POST services.n8n.simulation_webhook_url`, header `X-Platform-Secret` com o segredo da plataforma (`N8N_PLATFORM_SECRET`, um só para todas as empresas; o segredo da API de uma empresa nunca é enviado). `company_url` é a base da URL da empresa (`TenantUrl::base()`: esquema e porta de `APP_URL`, host da empresa). URL ou segredo da plataforma vazio: nada é enviado.
 
 ```json
-{ "conversation_id": 12, "message_id": 31 }
+{ "conversation_id": 12, "message_id": 31, "company_url": "https://exemplo.produto.test" }
 ```
+
+Comandos artisan (contrato de terminal):
+
+| Command | Input | Output |
+|---|---|---|
+| `tenants:create {name} {subdomain} {admin_name} {admin_email}` | nome da empresa, subdomínio, nome e e-mail da primeira pessoa | código 0: endereço, e-mail, senha gerada e segredo da API (uma única vez); senão o campo recusado, o banco pré-existente, ou o passo que falhou e o estado final (`desfeita`, `não pronta`) |
+| `tenants:settings {subdomain} {--new-secret} {--timezone=}` | empresa e uma ou as duas operações | segredo novo (uma única vez) e confirmação do fuso; código diferente de 0 para empresa ou fuso inexistente, sem mudar nada |
+| `tenants:each {comando} {--local-time=HH:MM}` | comando a rodar em cada empresa pronta | código 1 quando alguma empresa falhou; a falha vai ao log com o subdomínio |
+| `tenants:migrate` | — | aplica `database/migrations/tenant` em cada empresa pronta; informa a que falhou e segue |
+
+Na suíte os mesmos contratos rodam na empresa `principal` e, em `tests/Tenancy`, nas empresas `a` e `b` (bancos `teste_empresa_`).
 
 ## Related documents
 

@@ -138,7 +138,7 @@ Segredos ficam em **credenciais** do n8n (tipo *Header Auth*), nunca em nó de c
 
 | Credencial (nome no JSON) | Header | Valor |
 |---|---|---|
-| `Atendimento (X-Integration-Secret)` | `X-Integration-Secret` | o segredo da API da empresa (hoje o `N8N_INTEGRATION_SECRET` do `.env` do sistema); vai nos nós que chamam `/api/integrations/*` |
+| `Atendimento (X-Integration-Secret)` | `X-Integration-Secret` | o segredo da API da empresa (o que `tenants:create` ou `tenants:settings <empresa> --new-secret` mostra uma única vez); vai nos nós que chamam `/api/integrations/*` |
 | `Plataforma (X-Platform-Secret)` | `X-Platform-Secret` | o `N8N_PLATFORM_SECRET` do `.env` do sistema; só no nó "Webhook Simulação", que confere o que o sistema manda |
 | `Meta WhatsApp (Bearer)` | `Authorization` | `Bearer <WHATSAPP_TOKEN>` (token permanente do usuário de sistema da Meta) |
 | `Anthropic (x-api-key)` | `x-api-key` | `ANTHROPIC_API_KEY` |

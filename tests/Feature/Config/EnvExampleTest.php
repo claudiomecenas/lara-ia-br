@@ -100,7 +100,11 @@ test('the suite keeps the cache in Redis, never in memory, and knows no API secr
 
 test('the suite runs on the central database testing, with the test prefix and its own product domain', function () {
     expect(phpunitXml())
-        ->toContain('<env name="DB_DATABASE" value="testing"/>')
+        // Forced, and written in the server variables too (the ones Laravel reads first): where DB_DATABASE is
+        // already set in the environment (the CI job points it at the database `composer setup` migrates),
+        // PHPUnit would otherwise keep that value and the suite would leave `testing`.
+        ->toContain('<env name="DB_DATABASE" value="testing" force="true"/>')
+        ->toContain('<server name="DB_DATABASE" value="testing"/>')
         ->toContain('<env name="TENANT_DB_PREFIX" value="teste_empresa_"/>')
         ->toContain('<env name="PRODUCT_DOMAIN" value="produto.test"/>')
         ->toContain('<directory>tests/Tenancy</directory>');

@@ -28,14 +28,17 @@ A comparação de cada fase usa a duração informada pelo Pest (`duration_ms`),
 | 4 — Identificação pelo domínio e página central | 2026-12-19 | 2.392 (2.345 + 47 novos) | não medida inteira na sessão (ver nota); 315,6 s nos 1.433 testes que tangem a fase | a conferir no portão do `ralph.sh` |
 | 5 — Sessão e login por empresa | 2026-12-19 | 2.411 (2.392 + 19 novos) | não medida inteira na sessão (ver nota); 43,5 s nos 233 testes que tangem a fase | a conferir no portão do `ralph.sh` |
 | 6 — Chamada ao n8n com o segredo da plataforma | 2026-12-19 | 2.427 (2.411 + 16 novos) | não medida inteira na sessão (ver nota); 44,2 s nos 268 testes que tangem a fase | a conferir no portão do `ralph.sh` |
+| 7 — Configurações da empresa e segredo da API | 2026-12-19 | 26 novos (casos executados) | não medida inteira na sessão (ver nota); 43,7 s nos 290 testes que tangem a fase | a conferir no portão do `ralph.sh` |
 | 8 — Fuso de exibição por empresa | 2026-12-19 | 2.462 (2.461 no portão + 1 novo da correção) | 414,6 s (6 min 55 s) no portão 2 do `ralph.sh`, com 2.461 testes e 1 falha, antes da correção (ver nota) | Sim (1,24 vez a linha de base); a conferir de novo no portão do `ralph.sh` |
 | 9 — Arquivos por empresa | 2026-12-20 | 2.462 + 45 novos (casos executados) | não medida inteira na sessão (ver nota); 89,5 s nos 476 testes que tangem a fase | a conferir no portão do `ralph.sh` |
 | 10 — Cache por empresa | 2026-12-20 | 14 novos (casos executados) | não medida inteira na sessão (ver nota); 155,2 s nos 530 testes que tangem a fase | a conferir no portão do `ralph.sh` |
 | 11 — Tempo real por empresa | 2026-12-20 | 15 novos (casos executados) | não medida inteira na sessão (ver nota); 349,4 s nos 2.124 testes que tangem a fase | a conferir no portão do `ralph.sh` |
 | 12 — Filas por empresa | 2026-12-20 | 8 novos (casos executados) | não medida inteira na sessão (ver nota); 167,2 s nos 1.141 testes que tangem a fase | a conferir no portão do `ralph.sh` |
+| 13 — Agenda por empresa | 2026-12-20 | 22 novos (casos executados) | não medida inteira na sessão (ver nota); 102,5 s nos 449 testes que tangem a fase | a conferir no portão do `ralph.sh` |
 | 14 — Comando que cria uma empresa | 2026-12-20 | 31 novos (casos executados) | não medida inteira na sessão (ver nota); 94,9 s nos 260 testes que tangem a fase, dos quais 11,5 s nos 31 novos | a conferir no portão do `ralph.sh` |
 | 15 — Comando de configurações e migrations por empresa | 2026-12-20 | 14 novos (casos executados) | não medida inteira na sessão (ver nota); 99,8 s nos 274 testes que tangem a fase, dos quais cerca de 10 s nos 14 novos | a conferir no portão do `ralph.sh` |
 | 16 — Ambiente local, seeder e CI | 2026-12-20 | 19 a mais (33 casos novos ou reescritos executados, 14 antigos do seeder substituídos) | não medida inteira na sessão (ver nota); 111,9 s nos 336 testes que tangem a fase, dos quais 12,6 s nos 23 do `DemoSeederTest` | a conferir no portão do `ralph.sh` |
+| **17 — Documentação e entrega (final)** | 2026-12-20 | 2.674 (45 novos na fase) | **438,3 s (7 min 18 s), suíte inteira num comando só** | **Sim (1,31 vez a linha de base; teto de 670,1 s)** |
 
 Fase 1: 0 falhas, 8.366 asserções. Os 11 testes a mais são `CacheStoreTest` (7) e `CiWorkflowTest` (4). Depois da rodada, os bancos 0 e 1 do Redis (desenvolvimento) seguiam com as mesmas chaves de antes e o banco 15 (cache de teste) ficou vazio.
 
@@ -190,9 +193,51 @@ Fase 16: a suíte completa fica para o portão 2 do `ralph.sh` (instrução da s
 - `.env.example`: `DB_CONNECTION=pgsql` com as linhas `DB_*` do Sail (`pgsql`, `5432`, `laravel`, `sail`, `password`), `PRODUCT_DOMAIN=localhost` e `REDIS_HOST=redis` (era `127.0.0.1`; no Sail o cache e o banco ficam nos serviços `redis` e `pgsql`). `N8N_PLATFORM_SECRET=` sem valor, `CACHE_STORE=redis` e `SESSION_DOMAIN` vazio já estavam; `N8N_INTEGRATION_SECRET` e `APP_DISPLAY_TIMEZONE` já tinham saído. No CI o `composer setup` copia esse arquivo para `.env`, mas as variáveis do job (`DB_HOST`, `REDIS_HOST` em `127.0.0.1`) valem sobre ele.
 - `composer.json` e `phpunit.xml` foram revisados e não precisaram mudar: o `setup` já roda só `migrate --force` (banco central, nenhuma empresa) e o `phpunit.xml` já estava sem cache em memória e sem o segredo antigo. Os testes novos travam esse estado. No workflow só mudaram comentários: o usuário `sail` é o `POSTGRES_USER` do serviço (superusuário da imagem), então pode criar os bancos de empresa da suíte; o passo que cria o `testing` continua antes do `composer setup`. O resultado real do CI só aparece no pull request aberto pelo dono.
 
+Fase 17: última fase. Por ser a tarefa de entrega (T38: "rodar os três portões uma última vez" e registrar a duração final), a sessão rodou a suíte completa uma vez, num comando só, depois de todas as mudanças da fase: `vendor/bin/sail test --compact`, 2.674 testes, 0 falhas, 11.786 asserções, 438,3 s pelo Pest (7 min 20 s de relógio). Depois da rodada, a lista de bancos do PostgreSQL não tinha nenhum banco com o prefixo `teste_empresa_` nem com o prefixo `empresa_` (conferido por leitura em `pg_database`). PHPStan nível 7 com 0 erros, Pint limpo e `npm run build` concluído.
+
+- Testes novos (casos executados): `tests/Tenancy/IsolationMatrixTest.php` (14), `tests/Feature/Config/RepositoryAuditTest.php` (12) e `tests/Feature/Docs/AgentDocsTest.php` (19). Um teste existente mudou (`EnvExampleTest`, na lista abaixo), nenhum foi removido, e nenhum código de aplicação mudou: a fase acrescenta testes e documentos e acerta o `phpunit.xml`.
+- `IsolationMatrixTest` fixa, para cada um dos 11 pontos do RF-60, o arquivo e o nome dos testes de duas empresas que o provam (e, nos pontos 1 a 5, a linha do conjunto de dados). Renomear ou remover um deles, ou marcá-lo como `skip`/`todo`, quebra a matriz. O teste confere que a prova existe; quem a mantém verde é a suíte.
+- `RepositoryAuditTest` faz as buscas da SPEC com os termos montados por concatenação: `N8N_INTEGRATION_SECRET` e `APP_DISPLAY_TIMEZONE` com zero ocorrências em `app/`, `config/`, `routes/`, `bootstrap/`, `database/`, `phpunit.xml` e `.env.example` (e as três chaves de configuração que os carregavam, ausentes); o domínio do produto configurado na suíte e o domínio de exemplo dos contratos com zero ocorrências em `app/`, `routes/`, `resources/`, `bootstrap/` e `database/`; `PRODUCT_DOMAIN` lido só em `config/tenancy.php`; nenhum `handle()` de `app/Actions/Atendimento` e `app/Actions/Contacts` recebe empresa (por reflexão) e nenhum arquivo dessas duas pastas cita a empresa; o painel tem as mesmas 5 páginas e os mesmos 11 Resources de antes da fase (`git diff dev -- app/Filament` não mostra arquivo novo nem removido); `phpstan.neon` no nível 7, sem `ignoreErrors` e sem baseline.
+- A busca do domínio (RF-08) usa o valor de `tenancy.product_domain` na suíte (`produto.test`, definido só no `phpunit.xml`). O valor local `localhost` fica fora, como a SPEC prevê. O domínio de produção ainda não existe em nenhum arquivo do repositório: quando o dono o escolher, ele entra só no `.env` do servidor (`PRODUCT_DOMAIN`).
+- Documentos atualizados à mão: `CLAUDE.md`, `AGENTS.md` e os oito arquivos de `docs/agents/` (que mantêm o aviso do `/ai-context`; a próxima rodada do `/ai-context` os regenera a partir do código). No `CLAUDE.md` entrou a seção "Empresas", depois das regras absolutas, e mudaram a primeira frase, "Ambiente", os padrões 4, 5 e 7 e "Fora de escopo".
+- **Regras absolutas do `CLAUDE.md`:** o `git diff` da seção mostra uma linha só alterada, a do "Permitido" na regra 1 (banco). A frase "O Pest usa `RefreshDatabase` no banco `testing` do `phpunit.xml`; esse é o **único** lugar onde o esquema é recriado." virou "O Pest recria o esquema no banco `testing` do `phpunit.xml` e nos bancos de empresa que a própria suíte cria e apaga (prefixo `teste_empresa_`); esses são os **únicos** lugares onde o esquema é recriado." As quatro regras (banco, produção, git, n8n) estão como estavam; `AgentDocsTest` confere os quatro títulos e as frases principais.
+- Fora da lista de arquivos da T37, e corrigidos porque afirmavam o que deixou de ser verdade: `docs/dominio.md` (uma frase: fuso de `app.display_timezone` e canal `atendimento`), `docs/api-n8n.md` (três trechos e uma linha da tabela de variáveis diziam que o segredo da API é o `N8N_INTEGRATION_SECRET` do `.env`) e `docs/ia/workflow.md` (a mesma afirmação na tabela de credenciais). Agora dizem que o segredo da API é uma configuração da empresa, gerada por `tenants:create` e trocada por `tenants:settings`. O `workflow.json` não foi tocado.
+- **`AGENTS.md` não é versionado** (`/AGENTS.md` está no `.gitignore`): a atualização dele vale só nesta máquina e não entra no commit. Por isso o `AgentDocsTest` pula as afirmações sobre o `AGENTS.md` quando o arquivo não existe (checkout limpo, CI) e as faz quando existe. `CLAUDE.md` e `docs/agents/` são versionados e sempre conferidos.
+- Acertado de passagem: `docs/agents/tech_stack.md` e o `AGENTS.md` diziam que o CI usa PHP 8.3; o workflow usa 8.5 desde antes desta fase.
+- **Revisão fresca (passo 6 do fluxo do `CLAUDE.md`).** Um subagente sem o contexto da implementação, só com leitura, revisou o que esta fase mudou (documentos, os três testes novos e este registro) contra o código. Confirmou a seção de regras absolutas, os nomes da matriz, os "Passos do dono" e as contagens; os desvios que achou foram corrigidos antes do commit (duas frases antigas em `docs/api-n8n.md`, três números em `docs/agents/`, uma contradição no `AGENTS.md` e quatro afirmações frouxas nos testes novos). A revisão cobriu só esta fase, não o código das fases 1 a 16.
+- **Defeito do CI achado pela revisão e corrigido aqui (vinha de antes).** O job do GitHub define `DB_DATABASE: laravel` no ambiente, e o PHPUnit não troca uma variável que já existe: na suíte do CI o banco central seria `laravel`, e a guarda de `TestTenants` recusaria todos os testes. Reproduzido nesta máquina com a variável apontada para um nome de banco que não existe (nada foi tocado): 15 de 15 testes recusados pela guarda. Correção em `phpunit.xml`: `DB_DATABASE=testing` passou a `<env ... force="true"/>` mais `<server name="DB_DATABASE" value="testing"/>` (o Laravel lê primeiro as variáveis de servidor; só o `force` não bastou). Com a correção, a mesma experiência passa (15 de 15). No Sail nada muda: o container não recebe `DB_DATABASE` do ambiente. **O CI de verdade continua sem ter rodado**: só o pull request do dono mostra.
+- **Lacuna de regra para o dono decidir (não é erro de texto).** A regra 1 do `CLAUDE.md` permite ao agente "`migrate` para frente quando a tarefa pede uma migration nova". Depois desta fase, `migrate` só alcança o banco central; uma migration de tabela de negócio vai em `database/migrations/tenant/` e é aplicada por `tenants:migrate`, que esta entrega trata como comando do dono. Enquanto o dono não disser outra coisa, o agente escreve a migration de empresa, prova pela suíte e entrega o `tenants:migrate` para o dono rodar. A regra não foi alterada.
+- Para a próxima rodada do `/ai-context`: `AgentDocsTest` confere textos de arquivos que o `/ai-context` regenera (`docs/agents/`, `AGENTS.md`). Se a regeneração trocar as palavras (por exemplo, deixar de citar `tenants:each` ou o prefixo `teste_empresa_`), o teste acusa e precisa ser acertado junto.
+
+## Fechamento
+
+| Portão | Comando | Resultado |
+| --- | --- | --- |
+| 1 — suíte | `vendor/bin/sail test --compact` | passou: 2.674 testes, 0 falhas, 11.786 asserções, 438,3 s (rodada inteira feita antes dos acertos da revisão; depois deles rodaram de novo, verdes, os arquivos tocados e os de `tests/Feature/Config`, `tests/Feature/Docs` e o arranjo de `tests/Tenancy`; o portão 2 do `ralph.sh` roda a suíte inteira outra vez) |
+| 2 — PHPStan | `vendor/bin/sail bin phpstan analyse --no-progress` | passou: 0 erros, nível 7, sem `ignoreErrors` nem baseline |
+| 3 — Pint | `vendor/bin/sail bin pint --dirty --format agent` | passou: nenhum arquivo apontado |
+| Build | `npm run build` (no host) | concluiu com código 0 |
+
+- **Duração final contra o teto (RNF-04):** 438,3 s (7 min 18 s) com 2.674 testes, contra a linha de base de 335,1 s com 2.239 testes e o teto de 670,1 s (11 min 10 s). É 1,31 vez a linha de base, com 435 testes a mais (19%). Os bancos de empresa do arranjo (`principal`, `a`, `b`) são criados uma vez por rodada; só os testes de `tenants:create` e do `DemoSeeder` criam banco de propósito. Esta medida foi feita na sessão; o portão 2 do `ralph.sh` mede de novo depois dela.
+- **Nada foi publicado no n8n (RF-50).** Em nenhuma das 17 fases foi rodado `ai:publish-workflow`, nem chamada a API do n8n, nem lido, editado ou ativado workflow algum. O contrato novo está só em `docs/api-n8n.md`, `docs/ia/workflow.md` e `docs/ia/workflow.json`; criar as credenciais e publicar o fluxo é o passo 6 dos "Passos do dono".
+- **Nenhum dos "Passos do dono" foi executado.** No ambiente local não foram rodados `migrate`, `migrate:fresh`, `db:seed`, `tenants:create`, `tenants:settings`, `tenants:migrate`, `cache:clear` nem `DROP DATABASE`; os bancos `empresa_exemplo` e `empresa_exemplo2` não foram criados nem apagados por quem executou. Os únicos bancos criados e apagados foram os de prefixo `teste_empresa_`, pela suíte. O `.env` não foi lido e produção não foi acessada.
+- **Git:** todos os commits estão na branch `feature/fase-1-empresas`; nenhum `merge`, nenhum `push`, nada na `main`. Como nas fases 2 a 16, a sessão deixa as mudanças da fase 17 na árvore de trabalho e o `ralph.sh` faz o commit da fase depois de rodar a suíte inteira no portão 2 (assim o commit só nasce com os portões verdes). A execução para nesse último commit local; merge na `dev` e push ficam para o dono autorizar por escrito.
+- **Pendências que ficam com o dono** (nenhuma impede o merge): o resultado real do CI só aparece no pull request (o workflow ganhou o serviço Redis, a suíte cria bancos de empresa e o `phpunit.xml` foi acertado nesta fase para o banco `testing` valer no job, ver "Fase 17"); `cache:prune-stale-tags` não está agendado (nota da fase 10: sem ele nada vaza, a lista de cada etiqueta só cresce devagar); o disco de temporários de upload precisa ser um dos discos de `tenancy.filesystem.disks` (nota da fase 9); trocar a `APP_KEY` desliga a API de todas as empresas até cada segredo ser gerado de novo (nota da fase 7); os arquivos que já estivessem direto na raiz do produto no bucket não são alcançados de dentro de uma empresa (nota da fase 9; não há instalação com dados).
+
 ## Testes alterados ou removidos
 
-Nenhum arquivo de teste removido até aqui; na fase 16 o `DemoSeederTest` mudou de pasta e perdeu dois casos (linhas abaixo).
+Lista completa da fase 1 (empresas), fechada na fase 17. Um arquivo de teste saiu do lugar e nenhum foi apagado: `tests/Feature/Seeders/DemoSeederTest.php` foi movido para `tests/Tenancy/DemoSeederTest.php` (`git diff --name-status dev..HEAD -- tests` mostra só essa remoção). Casos removidos: um, "is idempotent", do `DemoSeederTest` (o seeder deixou de completar uma segunda rodada, RF-68); dois outros casos do mesmo arquivo foram fundidos em casos novos. Toda linha abaixo com "Nenhum" na última coluna é mudança de preparo ou acréscimo: o teste continua afirmando o mesmo.
+
+Comportamentos que deixaram de existir, e por isso mudaram afirmações:
+
+- o banco único (tabelas de fila e de empresas junto das de negócio) e as tabelas `cache` e `cache_locks`;
+- o segredo da API vindo do `.env` (`services.n8n.secret`) e o mesmo segredo enviado ao n8n em `X-Integration-Secret`, com o corpo só de dois ids;
+- o fuso de exibição vindo do `.env` (`app.display_timezone`, `services.ai.timezone`);
+- a raiz do `s3` igual para todos, só a pasta do produto;
+- o cache, os arquivos e a fila iguais para todas as empresas (lista de bootstrappers);
+- o canal único `atendimento`;
+- a agenda única, com os comandos agendados direto e a colheita numa entrada diária às 03:00 de um fuso só;
+- o `DemoSeeder` gravando no banco único, podendo ser rodado duas vezes e gravando fora de `local` quando chamado direto.
 
 | Fase | Arquivo | O que mudou | Comportamento que deixou de existir |
 | --- | --- | --- | --- |
@@ -240,7 +285,41 @@ Nenhum arquivo de teste removido até aqui; na fase 16 o `DemoSeederTest` mudou 
 | 16 | `tests/Tenancy/DemoSeederTest.php` | "does not run from the database seeder outside the local environment" (afirmava 0 usuários) virou "outside the local environment the seeders create no company" (nenhuma empresa e nenhum banco de exemplo, pelo `DatabaseSeeder` e pelo `DemoSeeder` chamado direto). "runs from the database seeder in the local environment" foi absorvido por "in the local environment the seeder creates exactly the two example companies, ready". | Chamado direto fora de `local`, o `DemoSeeder` gravava os dados de exemplo; agora não cria nada em nenhum ambiente que não seja `local`. |
 | 16 | `tests/Feature/Config/CiWorkflowTest.php` | Só ganhou três testes (ordem dos passos, usuário do PostgreSQL, `composer setup` sem seeder nem empresa). Os quatro que já existiam não mudaram. | Nenhum. |
 | 16 | `tests/Support/TestTenants.php`, `tests/Support/TwoTenants.php` | `TestTenants` ganhou `keep()`, `release()` e `kept()`; `cleanCentral()` poupa as empresas pedidas e `forget()` as esquece. `TwoTenants` não esvazia as tabelas de empresa poupada. | Nenhum: sem `keep()` a limpeza entre testes é a mesma de antes. |
+| 17 | `tests/Tenancy/IsolationMatrixTest.php`, `tests/Feature/Config/RepositoryAuditTest.php`, `tests/Feature/Docs/AgentDocsTest.php` | Arquivos novos. | Nenhum. |
+| 17 | `tests/Feature/Config/EnvExampleTest.php` | No teste "the suite runs on the central database testing, with the test prefix and its own product domain", a linha afirmada do `phpunit.xml` passou de `<env name="DB_DATABASE" value="testing"/>` para a mesma com `force="true"`, e ganhou a afirmação da linha `<server name="DB_DATABASE" value="testing"/>`. | Nenhum: a suíte continua no banco central `testing`; agora também onde `DB_DATABASE` já vem definida no ambiente (o caso do CI). |
 
 ## Passos do dono
 
-A lista completa é copiada do `PLAN.md` na última tarefa do plano (T38). Quem executa não roda nenhum destes comandos.
+Copiados da seção "Passos do dono" do `PLAN.md`. **Quem executou a fase não rodou nenhum destes comandos**: eles estão aqui para o dono rodar, nesta ordem, depois de aprovar o merge.
+
+1. Ajustar o `.env` local: `PRODUCT_DOMAIN=localhost`; `CACHE_STORE=redis`; `REDIS_HOST=redis`; `SESSION_DOMAIN` vazio; acrescentar `N8N_PLATFORM_SECRET=` (um valor novo, só seu); remover `N8N_INTEGRATION_SECRET` e `APP_DISPLAY_TIMEZONE`.
+2. Apagar os bancos das duas empresas de exemplo, se existirem de uma rodada anterior. O `vendor/bin/sail psql` não repassa `-c`: abra o prompt e digite as duas linhas.
+
+   ```
+   vendor/bin/sail psql
+   DROP DATABASE IF EXISTS empresa_exemplo;
+   DROP DATABASE IF EXISTS empresa_exemplo2;
+   \q
+   ```
+
+3. Recriar o banco central e as duas empresas de exemplo, e limpar o cache:
+
+   ```
+   vendor/bin/sail artisan migrate:fresh --seed
+   vendor/bin/sail artisan cache:clear
+   ```
+
+4. Abrir `http://exemplo.localhost` e `http://exemplo2.localhost` (com a porta de `APP_URL`), entrar com `admin@example.com` e `password` em cada uma.
+5. Para usar a API e a IA na empresa de exemplo: `vendor/bin/sail artisan tenants:settings exemplo --new-secret` mostra o segredo da API uma vez.
+6. No n8n (só o dono): criar a credencial de cabeçalho `X-Platform-Secret` com o valor de `N8N_PLATFORM_SECRET`, atualizar a credencial `X-Integration-Secret` com o segredo da empresa, pôr em `Configuração.app_url` o endereço da empresa com WhatsApp e publicar o fluxo de `docs/ia/workflow.json`.
+7. Em produção (só o dono): DNS e certificado curinga; `php artisan migrate --force`, depois `php artisan tenants:migrate`; criar a primeira empresa com `php artisan tenants:create`.
+
+Notas de quem executou, para os passos acima (nada aqui foi rodado):
+
+- Passo 1: `SESSION_DOMAIN` precisa ficar vazio de verdade; com valor, o cookie de sessão passa a valer para outros subdomínios e o teste do cookie falha (nota da fase 5). `DB_CONNECTION` precisa ser `pgsql`: o banco central é PostgreSQL.
+- Passo 2: são só esses dois bancos. O `DemoSeeder` nunca apaga banco: se um dos dois existir, ele para com uma mensagem que traz o nome do banco e não altera nada (RF-68).
+- Passo 3: o `migrate:fresh` recria só o banco central (as tabelas de negócio do banco único antigo somem com ele); o `--seed` cria as duas empresas pelo `CreateTenant`, cada uma com o seu banco, já migrado. Depois dele não é preciso rodar `tenants:migrate`.
+- Passo 4: no Sail os subdomínios de `localhost` resolvem sozinhos no navegador. `http://localhost` (domínio central) mostra só a página do produto; `/admin` responde 404 ali, de propósito.
+- Passo 5: até esse comando, as rotas `/api/integrations/*` da empresa `exemplo` respondem com o segredo gerado na criação, que o seeder não mostra; por isso o `--new-secret`.
+- Passo 6: o `ai:publish-workflow` copia para cada nó a credencial que o nó já tem no n8n; depois de publicar, trocar à mão a credencial do nó "Webhook Simulação" para `Plataforma (X-Platform-Secret)`, senão o n8n continua esperando o cabeçalho antigo e responde 403 (nota da fase 6; está em `docs/ia/workflow.md`, seção "Simulação"). A expressão de URL dos nós usa `$('Webhook Simulação').isExecuted` e nunca rodou num n8n real: conferir numa simulação depois de publicar.
+- Passo 7: em produção, `PRODUCT_DOMAIN` com o domínio do produto e `N8N_PLATFORM_SECRET` no `.env` do servidor; `tenants:create` mostra a senha da primeira pessoa e o segredo da API uma única vez, no terminal.

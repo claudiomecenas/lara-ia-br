@@ -35,7 +35,8 @@
         <env name="REDIS_CACHE_CONNECTION" value="cache"/>
         <env name="REDIS_CACHE_LOCK_CONNECTION" value="cache"/>
         <env name="REDIS_URL" value=""/>
-        <env name="DB_DATABASE" value="testing"/>
+        <env name="DB_DATABASE" value="testing" force="true"/>
+        <server name="DB_DATABASE" value="testing"/>
         <env name="DB_URL" value=""/>
         <env name="TENANT_DB_PREFIX" value="teste_empresa_"/>
         <env name="PRODUCT_DOMAIN" value="produto.test"/>

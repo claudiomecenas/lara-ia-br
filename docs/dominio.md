@@ -129,4 +129,4 @@ Uma simulação é um teste da IA feito por alguém da equipe, pelo "Simulador d
 
 ## Tempo e tempo real
 
-O banco e a aplicação ficam em UTC; o que a pessoa lê está no fuso de `app.display_timezone` (padrão São Paulo), sempre por `App\Support\LocalTime`. As telas se atualizam pelo canal privado `atendimento` (Reverb): toda gravação de conversa ou etapa avisa depois do commit (`App\Support\Realtime`), e falha do tempo real nunca quebra a operação.
+O banco e a aplicação ficam em UTC; o que a pessoa lê está no fuso de exibição da empresa (configuração da empresa, padrão São Paulo), sempre por `App\Support\LocalTime`. As telas se atualizam pelo canal privado da empresa, `atendimento.{id da empresa}` (Reverb): toda gravação de conversa ou etapa avisa depois do commit (`App\Support\Realtime`), e falha do tempo real nunca quebra a operação.

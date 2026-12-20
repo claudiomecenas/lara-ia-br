@@ -17,12 +17,12 @@ São seis rotas, e nenhuma outra:
 
 ## Autenticação, limite e erros
 
-Todas exigem o header `X-Integration-Secret` com o segredo da API, hoje o valor de `N8N_INTEGRATION_SECRET` (middleware `integration.secret`). Esse segredo vale só neste sentido, do n8n para a API: o sistema nunca o manda ao n8n (ver "Dois segredos distintos"). Sem o segredo configurado no servidor, as rotas respondem 404. Limite: 300 requisições por minuto por IP. Respostas sempre em JSON; erros trazem `message` em português.
+Todas exigem o header `X-Integration-Secret` com o segredo da API da empresa do host, que é uma configuração da empresa, guardada cifrada no banco dela (middleware `integration.secret`; `App\Support\TenantSettings`). Esse segredo vale só neste sentido, do n8n para a API: o sistema nunca o manda ao n8n (ver "Dois segredos distintos"). Empresa sem segredo gravado responde 404 nas rotas; o segredo de uma empresa no subdomínio de outra responde 401. Limite: 300 requisições por minuto por IP, contado por empresa. Respostas sempre em JSON; erros trazem `message` em português.
 
 | Código | Quando |
 |---|---|
 | 401 | header ausente ou segredo errado (`Segredo de integração inválido.`) |
-| 404 | segredo não configurado no servidor, ou conversa inexistente |
+| 404 | empresa sem segredo gravado, conversa inexistente nesta empresa, ou host sem empresa pronta |
 | 409 | a operação não se aplica ao estado da conversa (fechada, com humano, sem etapa humana ativa, motivo indisponível) |
 | 422 | corpo inválido (`message` + `errors`, por campo) |
 | 429 | limite de requisições |
@@ -32,7 +32,7 @@ Todas exigem o header `X-Integration-Secret` com o segredo da API, hoje o valor 
 | Segredo | Header | Sentido | Onde fica |
 |---|---|---|---|
 | da plataforma, um só para todas as empresas | `X-Platform-Secret` | o sistema chama o webhook do n8n | `N8N_PLATFORM_SECRET` no `.env` do sistema; no n8n, a credencial `Plataforma (X-Platform-Secret)` |
-| da API da empresa | `X-Integration-Secret` | o n8n chama `/api/integrations/*` no subdomínio da empresa | no sistema (`N8N_INTEGRATION_SECRET`); no n8n, a credencial `Atendimento (X-Integration-Secret)` |
+| da API da empresa | `X-Integration-Secret` | o n8n chama `/api/integrations/*` no subdomínio da empresa | no sistema, nas configurações da empresa (gerado por `tenants:create`, trocado por `tenants:settings <empresa> --new-secret`, mostrado uma única vez); no n8n, a credencial `Atendimento (X-Integration-Secret)` |
 
 Um não serve no lugar do outro, e os dois devem ter valores diferentes. Quem conhece o segredo da plataforma só consegue pedir uma resposta da IA; não consegue ler nem gravar nada pela API.
 
@@ -144,7 +144,7 @@ Vêm em todo item do inbound com `with_ai = true` e sempre no `GET /conversation
 - `ai_messages`: `sent` conta as mensagens `ai` da conversa atual; `limit` é `N8N_AI_MESSAGE_LIMIT` (padrão 30); `remaining` = `limit - sent`, nunca negativo.
 - `ai`: configuração da IA vinda do `.env`: `name` (`N8N_AI_NAME`, padrão `IA`), `google_reviews_url` (`AI_GOOGLE_REVIEWS_URL`, `null` se vazio) e `business_hours` (`AI_BUSINESS_HOURS`, padrão `em horário comercial`). O prompt não tem nada disso fixo.
 - `knowledge`: o que a equipe ensinou em Cadastros → Conhecimento da IA e está em vigor (situação "Ativo" e dentro do "vale até", contado no dia de São Paulo), em ordem de título: `title`, `keywords` (como os clientes chamam o assunto; `null` se vazio) e `content`. Lista vazia quando não há nada. Conversa do Simulador recebe também os registros "Em teste"; conversa de verdade, nunca. No máximo 30 registros de até 1.000 caracteres. O workflow preenche com ela o `{{knowledge}}` do prompt.
-- `now`: data e hora atuais em São Paulo (ISO 8601 com o deslocamento), para a IA entender "amanhã" e datas sem ano.
+- `now`: data e hora atuais no fuso de exibição da empresa, padrão São Paulo (ISO 8601 com o deslocamento), para a IA entender "amanhã" e datas sem ano.
 - `message.id` é o que o n8n compara no agrupamento das mensagens picadas.
 
 Respostas 5xx ou 409 no inbound são seguras de repetir: a gravação é idempotente pelo `wamid`.
@@ -266,9 +266,10 @@ Rodar as filas: `vendor/bin/sail artisan queue:work --queue=whatsapp,media,defau
 
 ## Variáveis do `.env`
 
+O segredo da API (`X-Integration-Secret`) e o fuso de exibição não são variáveis do `.env`: são configurações de cada empresa, trocadas por `tenants:settings`.
+
 | Variável | Uso |
 |---|---|
-| `N8N_INTEGRATION_SECRET` | segredo da API, que o n8n manda no header `X-Integration-Secret`; vazio desliga as rotas. Nunca é enviado ao n8n |
 | `N8N_PLATFORM_SECRET` | segredo da plataforma, um só para todas as empresas, que o sistema manda ao n8n no header `X-Platform-Secret`; vazio, o simulador avisa e não deixa começar, e o botão "Fazer a IA responder" não aparece |
 | `N8N_AI_NAME` | nome da IA (padrão `IA`) |
 | `N8N_HISTORY_MAX_MESSAGES` | teto do histórico (padrão 500) |

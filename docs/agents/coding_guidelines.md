@@ -19,9 +19,10 @@
 
 ### 4. Uma Action por operação, método `handle()`
 
-- Regra de negócio fica em `app/Actions/<Assunto>/`, uma classe por operação; 51 classes expõem `public function handle(`.
+- Regra de negócio fica em `app/Actions/<Assunto>/`, uma classe por operação; 54 classes expõem `public function handle(` (`Atendimento/`, `Contacts/` e `Tenants/`).
 - Exemplos: `App\Actions\Atendimento\TransferConversation`, `App\Actions\Atendimento\RecordAiMessage`, `App\Actions\Contacts\MergeContacts`.
-- Controllers, páginas Filament e componentes Livewire só chamam Actions (`ConversationController` injeta `RecordAiMessage`, `HandOffFromAi`, `CloseConversationByAi`).
+- Controllers, páginas Filament e componentes Livewire só chamam Actions (`ConversationController` injeta `RecordAiMessage`, `HandOffFromAi`, `CloseConversationByAi`); os comandos `tenants:create` e `tenants:settings` são casca fina sobre `CreateTenant`, `RotateIntegrationSecret` e `SetDisplayTimezone`.
+- Nenhum `handle()` de `Atendimento/` ou `Contacts/` recebe empresa. Garantido por `tests/Feature/Config/RepositoryAuditTest.php`.
 
 ### 5. Mudança de estado: transação + trava de linha + exceção de domínio
 
@@ -31,7 +32,7 @@
 
 ### 6. Models com atributos PHP e modo estrito
 
-- Os 15 models declaram `#[Fillable([...])]`; escopos usam `#[Scope]` em método `protected` (`Conversation::pending`, `Stage::active`, `AiKnowledge::inForce`).
+- Os 17 models declaram `#[Fillable([...])]` (`App\Models\Tenant`, o único do banco central, estende o model do pacote); escopos usam `#[Scope]` em método `protected` (`Conversation::pending`, `Stage::active`, `AiKnowledge::inForce`).
 - `config/essentials.php` liga `ShouldBeStrict` (sem lazy loading, sem atributo inexistente), `ImmutableDates` e `AutomaticallyEagerLoadRelationships`; `AppServiceProvider` chama `Date::use(CarbonImmutable::class)`.
 - Criação de registro passa todas as colunas lidas depois (`RecordAiMessage`, `HandOffFromAi` passam `wamid`, `media_path`, `meta` como `null` explícito).
 
@@ -59,13 +60,14 @@
 
 ### 11. Banco em UTC, exibição pelo `LocalTime`
 
-- `app.timezone` = `UTC`; data mostrada passa por `App\Support\LocalTime` (25 arquivos em `app/` e `resources/views/`); `FilamentTimezone::set(LocalTime::timezone())` no `AppServiceProvider`.
-- Agenda diária usa `->timezone(config('app.display_timezone'))` (`routes/console.php`).
+- `app.timezone` = `UTC`; data mostrada passa por `App\Support\LocalTime` (29 arquivos em `app/` e `resources/views/`), que lê o fuso da empresa (`TenantSettings::displayTimezone()`, padrão `America/Sao_Paulo`); `FilamentTimezone::set(...)` é chamado no `TenancyServiceProvider` quando a empresa é iniciada.
+- A colheita diária roda às 03:00 do fuso de cada empresa: `tenants:each ... --local-time=03:00`, a cada 15 minutos (`routes/console.php`).
 
 ### 12. Tempo real por uma porta só
 
 - Mudança de `Conversation` e `Stage` avisa as telas pelos observers, que chamam `App\Support\Realtime`; o envio acontece em `DB::afterCommit`, 1 evento por conversa por transação, com `rescue(..., report: true)` para falha de broadcast não quebrar a operação.
 - Alertas à equipe saem por `Realtime::send(...)` dentro das Actions (`HandOffFromAi`, `CloseConversationByAi`).
+- O canal é o da empresa, `atendimento.{id da empresa}`: os eventos e as views leem `App\Support\TenantChannel::name()`, os componentes Livewire usam o trait `ListensOnTenantChannel`; fora de uma empresa nada é enviado.
 
 ### 13. Código em inglês, textos em português
 
@@ -73,9 +75,19 @@
 
 ### 14. Testes Feature com Pest, factories e helpers de login
 
-- `tests/Pest.php` aplica `RefreshDatabase` à suíte `Feature` e define `loginAs(UserRole)`, `loginAsAttendant()`, `loginAsManager()`, `loginAsAdministrator()`, `loginAsSuperAdmin()`, `integrationHeaders()`, `pngBytes()`, `fakeWhatsapp()`.
+- `tests/Pest.php` aplica `InTestTenant` à suíte `Feature` (cada teste roda dentro da empresa `principal`, numa transação) e `TwoTenants` a `tests/Tenancy` (empresas `a` e `b`), e define `loginAs(UserRole)`, `loginAsAttendant()`, `loginAsManager()`, `loginAsAdministrator()`, `loginAsSuperAdmin()`, `integrationHeaders()`, `useIntegrationSecret()`, `useDisplayTimezone()`, `inTenant()`, `tenantUrl()`, `centralUrl()`, `pngBytes()`, `fakeWhatsapp()`.
 - Dados montados por factory com estados (`Stage::factory()->handledByAi()`, `Conversation::factory()->closed()`, `Message::factory()->ai()`).
 - Cada endpoint da API tem suíte cobrindo sucesso, `404`, `409` e validação (`tests/Feature/Api/Integrations/`).
+
+### 15. Empresas: nada escrito à mão, tudo provado com duas
+
+- Banco central só com `tenants`, `domains` e as tabelas de fila; tabela de negócio nasce em `database/migrations/tenant/` e é aplicada por `tenants:migrate`. Garantido por `tests/Tenancy/CentralSchemaTest.php` e `tests/Feature/Database/ConsolidatedSchemaTest.php`.
+- Domínio do produto só em `config('tenancy.product_domain')` (`PRODUCT_DOMAIN`); nome do canal só por `TenantChannel`; URL da empresa só por `TenantUrl`. Garantido por `tests/Feature/Config/RepositoryAuditTest.php` e pelos testes "no domain is written by hand" de `tests/Tenancy/`.
+- Segredo da API e fuso são configurações da empresa (`TenantSettings`), nunca variáveis de ambiente; o segredo é cifrado em repouso e mostrado uma única vez, por `tenants:create` ou `tenants:settings`.
+- Dentro de uma empresa, cache apenas pela fachada `Cache` ou pelo helper `cache()` (etiqueta por empresa); o que usa o store direto leva a empresa na chave (limitador `integrations`, cache de permissões).
+- Saída de comando, página e mensagem dizem "empresa".
+- Cada separação tem teste com duas empresas em `tests/Tenancy/`; os 11 pontos estão fixados em `tests/Tenancy/IsolationMatrixTest.php`.
+- Bancos de empresa da suíte: prefixo `teste_empresa_`, criados e apagados só por `Tests\Support\TestTenants`, atrás da guarda (`APP_ENV=testing`, banco central `testing`). Empresas de exemplo do `DemoSeeder`: `exemplo` e `exemplo2`; o seeder nunca apaga banco.
 
 ## Related documents
 

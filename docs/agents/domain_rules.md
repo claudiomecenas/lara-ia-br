@@ -6,12 +6,36 @@
 
 ### Overview
 
+- **Empresa** (`App\Models\Tenant`, banco central): unidade isolada, com subdomínio, banco próprio e configurações próprias; tudo abaixo vive dentro de uma empresa e nenhuma regra de conversa ou contato sabe em qual está.
 - **Contato** (`Contact`): pessoa identificada por telefone canônico único; tem lista de e-mails e outros números.
 - **Conversa** (`Conversation`): atendimento de 1 contato; aberta (`closed_at` nulo) ou fechada; fica numa **etapa** (`Stage`) do quadro e pode ter atendente (`assigned_user_id`).
 - **Mensagem** (`Message`): tipo `inbound` (cliente), `outbound` (equipe), `ai` (IA), `note` (nota interna), `event` (evento do sistema); espécie `text`, `audio`, `image`, `document`, `sticker`, `location`, `contacts`, `unsupported`.
 - **IA**: atende a etapa com `stages.handled_by_ai = true`; o nome visível vem de `services.n8n.ai_name` (`N8N_AI_NAME`; ausente ou vazio vale `IA`); frases com artigo usam o texto fixo "a IA" / "da IA".
 - **Simulação** (`Simulation`, `is_simulation`): conversa de teste da IA, escondida pelo escopo global `NotSimulated`.
 - **Papel e permissão**: papéis são dados (`roles` com `label`, `level`, `is_system`); permissões são código (`App\Enums\Permission`).
+
+### Empresas
+
+Implementação: `App\Support\Subdomain`, `App\Actions\Tenants\CreateTenant`, `RotateIntegrationSecret`, `SetDisplayTimezone`, `App\Support\TenantSettings`, comandos `tenants:create`, `tenants:settings`, `tenants:each`, `tenants:migrate`.
+
+- Subdomínio: só `a-z`, `0-9` e hífen, 3 a 40 caracteres, sem hífen nas pontas, único, fora dos reservados (`www`, `app`, `admin`, `api`, `suporte`, `painel`; `tenancy.reserved_subdomains`). O subdomínio é o `id` da empresa e não muda.
+- Empresa pronta: `tenants.ready_at` preenchido. Só empresa pronta responde no subdomínio, entra na agenda (`tenants:each`) e recebe migrations (`tenants:migrate`).
+- Criar (`tenants:create`): valida; recusa se o banco que usaria já existe sem empresa; cria registro e domínio, banco, migrations de empresa, `InitialContent`, configurações (segredo gerado, fuso `America/Sao_Paulo`) e a primeira pessoa com senha gerada e papel Super Admin; marca pronta. Senha e segredo aparecem uma única vez, no terminal.
+- Falha num passo: desfaz o que a própria execução criou (estado `desfeita`); se o desfazer falha, a empresa fica `não pronta` e a próxima execução com o mesmo subdomínio limpa e cria do zero. Banco que já existia nunca é apagado.
+
+| Recusa de `tenants:create` | Quando |
+|---|---|
+| subdomínio | formato inválido, reservado ou de empresa pronta |
+| e-mail | inválido |
+| nome da empresa / nome da pessoa | vazio ou acima de 255 |
+| banco | já existe um banco com o nome que a empresa usaria |
+
+- Segredo da API: um por empresa, cifrado na tabela `settings`; sem segredo (ou ilegível pela chave da aplicação) a API daquela empresa responde 404; `tenants:settings <empresa> --new-secret` gera outro e o antigo deixa de valer na hora.
+- Fuso de exibição: um por empresa (`display_timezone`), padrão `America/Sao_Paulo`; `tenants:settings <empresa> --timezone=` aceita só identificador IANA exato. Vale para `LocalTime`, o Filament, o campo `now` da API, `ai:close-silent` e a colheita das 03:00.
+- Sessão: a pessoa pertence a uma empresa e só entra pelo subdomínio dela; a sessão de uma empresa apresentada em outra é invalidada (`BindSessionToTenant`).
+- Agenda: cada comando roda dentro de cada empresa pronta; a falha numa empresa vai ao log com o subdomínio e não para as outras.
+- Exemplos: o `DemoSeeder` (só `local`) cria `exemplo` e `exemplo2`; a suíte usa `principal`, `a` e `b`, em bancos de prefixo `teste_empresa_`; o banco central guarda só empresas, domínios e filas.
+- Iguais para todas as empresas, do `.env`: `WHATSAPP_TOKEN`, chaves de IA, `N8N_AI_NAME`, `AI_*`, `N8N_SIMULATION_WEBHOOK_URL`, `N8N_PLATFORM_SECRET`, `PRODUCT_DOMAIN`, `AI_REPLY_ALERT_EMAILS`.
 
 ### Estados derivados da conversa
 
@@ -98,7 +122,8 @@ Implementação: `App\Models\AiKnowledge`, `App\Enums\AiKnowledgeStatus`.
 Implementação: `Conversation::awaitingAiReplyTooLong`, `MarkAiReplyFailed`, `RequestAiReply`, comando `ai:watch-replies`.
 
 - Marca quando: aberta, etapa da IA, `awaiting_reply_since` mais antigo que `services.ai.reply_alert_minutes` (padrão 5) e mais novo que 1 dia, sem `ai_reply_failed_at`, sem `ai_reply_requested_at` dentro do mesmo limite.
-- A conversa continua na IA; `AiReplyFailedMail` vai para `AI_REPLY_ALERT_EMAILS` (`App\Support\AiReplyAlertRecipients`; vazio = só o sino).
+- A conversa continua na IA; `AiReplyFailedMail` vai para `AI_REPLY_ALERT_EMAILS` (`App\Support\AiReplyAlertRecipients`; vazio = só o sino), a mesma lista para todas as empresas; o link "abrir no Chat" aponta para o host da empresa.
+- `RequestAiReply` e o Simulador chamam o n8n com o segredo da plataforma e o endereço da empresa; com `N8N_PLATFORM_SECRET` ou a URL vazios ficam desligados.
 
 ### Envio pela equipe e situação de entrega
 
@@ -156,6 +181,7 @@ Implementação: `App\Enums\UserRole`, `App\Enums\Permission`, `App\Support\Role
 | `unir_contatos` | — | sim | sim | sim |
 
 - Tabela = permissões iniciais dos papéis de sistema (`UserRole::permissions`); papéis são editáveis no painel.
+- Papéis, permissões e usuários são de cada empresa (tabelas no banco dela; cache de permissões com chave por empresa). Super Admin é papel da empresa: não abre nada em outra.
 - Hierarquia: `outranks` exige nível do alvo ≤ nível de quem age; `canAssign` exige nível do papel ≤ nível de quem age; super admin ignora (`Gate::before`).
 - Estender: novo caso em `Permission` com `label()`, concessão em `UserRole::permissions` (instalada por `InitialContent`) e checagem numa policy.
 
