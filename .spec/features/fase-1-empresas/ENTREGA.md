@@ -26,6 +26,7 @@ A comparação de cada fase usa a duração informada pelo Pest (`duration_ms`),
 | 2 — Pacote de empresas e banco central | 2026-12-19 | 2.308 (esperado: 2.250 + 58 novos) | não medida na sessão (ver nota) | a conferir no portão do `ralph.sh` |
 | 3 — Migrations de empresa e suíte dentro de uma empresa de teste | 2026-12-19 | 2.345 (2.308 + 37 novos) | 365,1 s em `tests/Feature` e `tests/Unit` + 7,6 s em `tests/Tenancy` = cerca de 373 s (6 min 13 s) | Sim (1,11 vez a linha de base); a conferir no portão do `ralph.sh` |
 | 4 — Identificação pelo domínio e página central | 2026-12-19 | 2.392 (2.345 + 47 novos) | não medida inteira na sessão (ver nota); 315,6 s nos 1.433 testes que tangem a fase | a conferir no portão do `ralph.sh` |
+| 5 — Sessão e login por empresa | 2026-12-19 | 2.411 (2.392 + 19 novos) | não medida inteira na sessão (ver nota); 43,5 s nos 233 testes que tangem a fase | a conferir no portão do `ralph.sh` |
 
 Fase 1: 0 falhas, 8.366 asserções. Os 11 testes a mais são `CacheStoreTest` (7) e `CiWorkflowTest` (4). Depois da rodada, os bancos 0 e 1 do Redis (desenvolvimento) seguiam com as mesmas chaves de antes e o banco 15 (cache de teste) ficou vazio.
 
@@ -52,6 +53,15 @@ Fase 4: a suíte completa fica para o portão 2 do `ralph.sh` (instrução da se
 - Para as fases seguintes: em `tests/Tenancy`, uma requisição no host de uma empresa deixa essa empresa iniciada (e a raiz de URL forçada para ela) até o fim do teste ou até outra requisição; uma requisição no domínio central ou em host desconhecido encerra a empresa. Helpers novos em `tests/Pest.php`: `centralUrl($path)`; em `HostRoutingTest.php`: `signInAt($tenant)`, `subdomainUrl()`, `refreshBoardOf()`.
 - `sail artisan migrate`, `tenants:*` e o `DemoSeeder` não foram rodados no ambiente local; só `route:list` (leitura, sem banco) para conferir as rotas do Livewire e de `broadcasting/auth`.
 
+Fase 5: a suíte completa fica para o portão 2 do `ralph.sh` (instrução da sessão); a duração desta linha sai desse portão e deve ser copiada para cá. Na sessão rodaram juntos `tests/Tenancy`, `tests/Feature/Http`, `tests/Feature/Config`, `tests/Feature/Broadcasting`, `tests/Feature/Support/TenantUrlTest.php` e os testes de `tests/Feature/Filament` que passam por login ou sessão (`ChatPageTest`, `AdminPanelLayoutTest`, `AiSimulatorPageTest`, `PasswordResetTest`, `AtendimentoPageTest`): 233 testes, 0 falhas, 844 asserções, 43,5 s. PHPStan nível 7 com 0 erros e Pint limpo.
+
+- Os 19 testes novos são `tests/Tenancy/SessionIsolationTest.php`. Antes do middleware, com a mesma pessoa (mesmo id, e-mail e senha gravada) nas duas empresas, a sessão de `a` abria o painel de `b` na suíte; esse é o caso que o teste prova.
+- `BindSessionToTenant` grava na sessão a chave `tenant_id` (constante `SESSION_KEY`) com o id da empresa do host. Sessão sem a chave é marcada; sessão com a chave de outra empresa é invalidada (dados apagados, id e token CSRF novos) e marcada com a empresa do host, e a requisição segue como de visitante, o que leva ao login do host. O login é encerrado pela sessão, não por `Auth::logout()`: o `logout()` procuraria o id da sessão no banco da empresa do host e trocaria o `remember_token` de uma pessoa que não tem nada com isso.
+- No painel o middleware está escrito logo depois de `StartSession` na lista do `AdminPanelProvider`. No grupo `web` ele é acrescentado ao fim e levado para logo depois de `StartSession` pela lista de prioridade (`appendToPriorityList` em `bootstrap/app.php`); o teste "the session is bound to the company right after it starts..." confere a posição em cinco rotas (login, Atendimento, atualização do Livewire, `media.show`, `marketing.export-emails`).
+- `SESSION_DOMAIN` ficou sem valor no `.env.example` (era `null`, que o Laravel também lê como vazio); `config/session.php` não mudou, o padrão já era `env('SESSION_DOMAIN')` sem valor. O teste do cookie lê a configuração efetiva: se o `.env` local tiver `SESSION_DOMAIN` preenchido, ele falha (o passo 1 dos passos do dono manda deixar vazio).
+- A suíte continua com `SESSION_DRIVER=array`: num teste, as requisições dividem uma sessão só, como um navegador que mandasse o mesmo cookie aos dois hosts. É o pior caso do RF-16 e o que os testes exercitam; com `SESSION_DRIVER=database` a tabela `sessions` de cada empresa já separa antes.
+- Policies e `Gate::before` não mudaram.
+
 ## Testes alterados ou removidos
 
 Nenhum teste removido até aqui.
@@ -70,6 +80,7 @@ Nenhum teste removido até aqui.
 | 4 | `tests/Feature/Support/TenantUrlTest.php` | Ganhou cinco testes (base do domínio central, raiz forçada dentro da empresa, esquema e porta de `APP_URL`, volta à raiz de `APP_URL` ao encerrar, chamadas relativas no host da empresa). Os que já existiam não mudaram. | Nenhum. |
 | 4 | `tests/Pest.php` | Ganhou o helper `centralUrl()`. | Nenhum. |
 | 4 | `tests/Support/InTestTenant.php`, `tests/Support/TwoTenants.php` | Só o comentário do trait (as requisições relativas saem no host da empresa; em `tests/Tenancy` usa-se `tenantUrl()` e `centralUrl()`). | Nenhum: o código dos dois traits não mudou; a raiz de URL é forçada pelo `TenancyServiceProvider` quando a empresa é iniciada. |
+| 5 | `tests/Tenancy/HostRoutingTest.php` | O helper `signInAt()` passou a esvaziar a sessão (`session()->flush()`) antes de entrar na empresa. Nenhuma afirmação mudou. | Nenhum que o produto tivesse: os testes trocavam de empresa dentro da mesma sessão da suíte, o que agora encerra o login (RF-16). O helper representa o navegador de cada empresa, que tem o seu próprio cookie de sessão. |
 
 ## Passos do dono
 

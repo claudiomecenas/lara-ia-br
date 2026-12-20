@@ -1,6 +1,7 @@
 <?php
 
 use App\Exceptions\Atendimento\ConversationActionNotAllowed;
+use App\Http\Middleware\BindSessionToTenant;
 use App\Http\Middleware\EnsureIntegrationSecret;
 use App\Http\Middleware\EnsureTenant;
 use App\Http\Middleware\IdentifyTenantByHost;
@@ -12,6 +13,7 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -38,7 +40,10 @@ return Application::configure(basePath: dirname(__DIR__))
             'tenant' => EnsureTenant::class,
         ]);
         // Rotas de empresa respondem 404 no domínio central, antes de a sessão começar (o banco central não tem `sessions`).
-        $middleware->web(prepend: [EnsureTenant::class]);
+        // A sessão é presa à empresa do host logo depois de começar (a lista de prioridade põe o middleware
+        // nesse lugar): a sessão de uma empresa apresentada no host de outra perde o login.
+        $middleware->web(prepend: [EnsureTenant::class], append: [BindSessionToTenant::class]);
+        $middleware->appendToPriorityList(StartSession::class, BindSessionToTenant::class);
         $middleware->api(prepend: [EnsureTenant::class]);
         $middleware->throttleApi('integrations');
         // Não há rota `login` fora do painel: visitante em rota web autenticada vai para o login do Filament,

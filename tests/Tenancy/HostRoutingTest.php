@@ -15,11 +15,13 @@ use Illuminate\Testing\TestResponse;
 use Livewire\Livewire;
 
 /**
- * Starts the given company and signs a new Super Admin of it in, as the browser of that company would be.
+ * Starts the given company and signs a new Super Admin of it in, as the browser of that company would be:
+ * with a session of its own (the cookie is of the host only), not the one left by the company before.
  */
 function signInAt(Tenant $tenant): User
 {
     auth()->forgetGuards();
+    session()->flush();
     tenancy()->initialize($tenant);
 
     return loginAsSuperAdmin();
