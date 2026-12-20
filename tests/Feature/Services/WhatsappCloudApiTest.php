@@ -1,7 +1,7 @@
 <?php
 
 use App\Services\Whatsapp\GraphWhatsappCloudApi;
-use App\Services\Whatsapp\UnconfiguredWhatsappCloudApi;
+use App\Services\Whatsapp\TenantWhatsappCloudApi;
 use App\Services\Whatsapp\WhatsappCloudApi;
 use App\Services\Whatsapp\WhatsappMediaUnavailable;
 use Illuminate\Http\Client\ConnectionException;
@@ -9,24 +9,32 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(function () {
-    config(['services.whatsapp.token' => 'meta-token', 'services.whatsapp.graph_version' => 'v23.0']);
+    config(['services.whatsapp.graph_version' => 'v23.0']);
     $this->api = new GraphWhatsappCloudApi('meta-token', 'v23.0');
 });
 
-it('binds the unconfigured client without a token and the graph client with one', function () {
-    config(['services.whatsapp.token' => '']);
-    $unconfigured = app(WhatsappCloudApi::class);
-    expect($unconfigured)->toBeInstanceOf(UnconfiguredWhatsappCloudApi::class);
+it('binds the client of the company: unconfigured without a token and the graph one with a token', function () {
+    Http::fake(['graph.facebook.com/v23.0/media-1' => Http::response(['error' => ['message' => 'Media expired']], 404)]);
+    $client = app(WhatsappCloudApi::class);
+    expect($client)->toBeInstanceOf(TenantWhatsappCloudApi::class)
+        ->and($client->isConfigured())->toBeFalse();
 
     try {
-        $unconfigured->downloadMedia('media-1');
+        $client->downloadMedia('media-1');
         $this->fail('Deveria lançar');
     } catch (WhatsappMediaUnavailable $e) {
         expect($e->permanent)->toBeTrue();
     }
 
-    config(['services.whatsapp.token' => 'meta-token']);
-    expect(app(WhatsappCloudApi::class))->toBeInstanceOf(GraphWhatsappCloudApi::class);
+    Http::assertNothingSent();
+
+    useWhatsappToken('meta-token');
+
+    expect(app(WhatsappCloudApi::class))->toBeInstanceOf(TenantWhatsappCloudApi::class)
+        ->and($client->isConfigured())->toBeTrue()
+        ->and(fn () => $client->downloadMedia('media-1'))->toThrow(WhatsappMediaUnavailable::class, 'Media expired');
+
+    Http::assertSent(fn (Request $request): bool => $request->hasHeader('Authorization', 'Bearer meta-token'));
 });
 
 it('downloads media in two calls with the bearer token', function () {

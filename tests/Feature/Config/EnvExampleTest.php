@@ -63,7 +63,6 @@ test('no integration key of the env example has a value', function () {
         'APP_KEY',
         'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_BUCKET',
         'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY',
-        'WHATSAPP_TOKEN',
         'N8N_PLATFORM_SECRET', 'N8N_SIMULATION_WEBHOOK_URL', 'N8N_API_KEY', 'N8N_WORKFLOW_ID', 'N8N_WORKFLOW_NAME',
         'REVERB_APP_ID', 'REVERB_APP_KEY', 'REVERB_APP_SECRET',
     ];

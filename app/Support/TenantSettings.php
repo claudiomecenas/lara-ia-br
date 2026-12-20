@@ -26,7 +26,7 @@ final class TenantSettings
 
     public const string WHATSAPP_BUSINESS_ACCOUNT_ID = 'whatsapp_business_account_id';
 
-    public const string WHATSAPP_TOKEN = 'whatsapp_token';
+    public const string WHATSAPP_ACCESS_TOKEN = 'whatsapp_token';
 
     public const string WHATSAPP_APP_SECRET = 'whatsapp_app_secret';
 
@@ -92,7 +92,7 @@ final class TenantSettings
      */
     public static function whatsappToken(): ?string
     {
-        return self::readEncrypted(self::WHATSAPP_TOKEN);
+        return self::readEncrypted(self::WHATSAPP_ACCESS_TOKEN);
     }
 
     /**
@@ -101,7 +101,7 @@ final class TenantSettings
      */
     public static function setWhatsappToken(#[SensitiveParameter] string $token): void
     {
-        self::writeFilled(self::WHATSAPP_TOKEN, $token, encrypted: true);
+        self::writeFilled(self::WHATSAPP_ACCESS_TOKEN, $token, encrypted: true);
     }
 
     /**

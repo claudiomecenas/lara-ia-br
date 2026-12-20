@@ -9,13 +9,16 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
+use SensitiveParameter;
 
 /**
  * Thin client of Meta's Graph API for the WhatsApp numbers: media download and message sending.
  */
 final class GraphWhatsappCloudApi implements WhatsappCloudApi
 {
-    public function __construct(private string $token, private string $graphVersion) {}
+    public const string TOKEN_REFUSED = 'A Meta recusou o token de acesso desta empresa (Configurações → WhatsApp)';
+
+    public function __construct(#[SensitiveParameter] private string $token, private string $graphVersion) {}
 
     public function isConfigured(): bool
     {
@@ -137,16 +140,15 @@ final class GraphWhatsappCloudApi implements WhatsappCloudApi
             // (the answer timed out, the connection dropped) may have reached Meta.
             $neverReached = $safeToRepeat || preg_match('/cURL error (6|7)\b|Could not resolve|Failed to connect|Connection timed out|Connection refused/i', $e->getMessage()) === 1;
 
-            throw new WhatsappSendFailed($e->getMessage(), transient: $neverReached, previous: $e, unconfirmed: ! $neverReached);
+            throw new WhatsappSendFailed($this->withoutToken($e->getMessage()), transient: $neverReached, previous: $this->safePrevious($e), unconfirmed: ! $neverReached);
         }
 
         if ($response->failed()) {
             $status = $response->status();
-            $message = $response->json('error.message');
             $code = $response->json('error.code');
 
             throw new WhatsappSendFailed(
-                is_string($message) && $message !== '' ? $message : "HTTP {$status}",
+                $this->refusal($response),
                 transient: $status >= 500 || in_array($status, [408, 429], true),
                 metaCode: is_numeric($code) ? (int) $code : null,
             );
@@ -192,18 +194,46 @@ final class GraphWhatsappCloudApi implements WhatsappCloudApi
         try {
             $response = $call();
         } catch (ConnectionException $e) {
-            throw new WhatsappMediaUnavailable($e->getMessage(), permanent: false, previous: $e);
+            throw new WhatsappMediaUnavailable($this->withoutToken($e->getMessage()), permanent: false, previous: $this->safePrevious($e));
         }
 
         if ($response->failed()) {
             $status = $response->status();
             $permanent = $status >= 400 && $status < 500 && ! in_array($status, [408, 429], true);
-            $message = $response->json('error.message');
 
-            throw new WhatsappMediaUnavailable(is_string($message) && $message !== '' ? $message : "HTTP {$status}", $permanent);
+            throw new WhatsappMediaUnavailable($this->refusal($response), $permanent);
         }
 
         return $response;
+    }
+
+    /**
+     * Why Meta refused the call, in the text that becomes the exception: Meta's own reason, or the HTTP status
+     * when it gave none. A refusal of the token (401) says so in Portuguese and points to the screen that fixes it.
+     */
+    private function refusal(Response $response): string
+    {
+        $status = $response->status();
+        $message = $response->json('error.message');
+        $reason = $this->withoutToken(is_string($message) && $message !== '' ? $message : "HTTP {$status}");
+
+        return $status === 401 ? self::TOKEN_REFUSED.': '.$reason : $reason;
+    }
+
+    /**
+     * The text with every occurrence of the token replaced, so that no reason stored and no log line carries it.
+     */
+    private function withoutToken(string $text): string
+    {
+        return $this->token === '' ? $text : str_replace($this->token, '***', $text);
+    }
+
+    /**
+     * The original failure rides along only when its own text does not carry the token.
+     */
+    private function safePrevious(ConnectionException $e): ?ConnectionException
+    {
+        return $this->withoutToken($e->getMessage()) === $e->getMessage() ? $e : null;
     }
 
     private function client(): PendingRequest

@@ -7,7 +7,9 @@ use App\Models\Message;
 use App\Services\Speech\SpeechToText;
 use App\Services\Whatsapp\WhatsappCloudApi;
 use App\Services\Whatsapp\WhatsappMediaUnavailable;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\FakeSpeechToText;
 use Tests\Support\FakeWhatsappCloudApi;
@@ -211,4 +213,26 @@ it('tells the screens when it gives up on the media', function () {
     ProcessInboundMedia::dispatchSync($message->id);
 
     Event::assertDispatched(ConversationChanged::class, fn (ConversationChanged $event) => $event->conversationId === $this->conversation->id);
+});
+
+it('downloads with the bearer token of the company, read when the job runs', function () {
+    app()->forgetInstance(WhatsappCloudApi::class);
+    Http::fake([
+        'graph.facebook.com/*' => Http::response(['url' => 'https://lookaside.test/arquivo-1', 'mime_type' => 'audio/ogg', 'file_size' => 5]),
+        'lookaside.test/*' => Http::response('OGG12', 200, ['Content-Type' => 'audio/ogg']),
+    ]);
+    useWhatsappToken('tok-teste-123');
+
+    $message = Message::factory()->for($this->conversation)->audio('media-1')->create();
+    $job = new ProcessInboundMedia($message->id);
+
+    // The token changes after the job exists: what leaves is what the company has when it runs.
+    useWhatsappToken('tok-teste-novo');
+    app()->call([$job, 'handle']);
+
+    Http::assertSentCount(2);
+    Http::assertNotSent(fn (Request $request): bool => ! $request->hasHeader('Authorization', 'Bearer tok-teste-novo'));
+
+    expect($message->fresh()->media_path)->not->toBeNull()
+        ->and(Storage::disk('s3')->get((string) $message->fresh()->media_path))->toBe('OGG12');
 });

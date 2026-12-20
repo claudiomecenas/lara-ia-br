@@ -30,5 +30,5 @@
         @endswitch
     </span>
 @elseif ($isTeam && $whatsappOff)
-    <span data-delivery="off" class="text-[11px] text-gray-500 dark:text-gray-400">Não enviada: WhatsApp desligado neste ambiente</span>
+    <span data-delivery="off" class="text-[11px] text-gray-500 dark:text-gray-400">Não enviada: WhatsApp não configurado nesta empresa</span>
 @endif

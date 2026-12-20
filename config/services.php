@@ -34,9 +34,8 @@ return [
     ],
 
     'whatsapp' => [
-        // Cloud API da Meta. Token vazio desliga o download de mídia e o envio pela equipe.
+        // Cloud API da Meta. O token de acesso é de cada empresa (Configurações → WhatsApp), não vem daqui.
         // Os números da empresa são dados (tabela whatsapp_numbers), cadastrados pelo painel.
-        'token' => env('WHATSAPP_TOKEN'),
         // Quantas vezes uma mensagem de Marketing custa mais que uma de Utilidade, para o aviso do Chat.
         // Brasil, 2026: cerca de R$ 0,32 contra R$ 0,035 por mensagem. Zero = aviso sem número.
         'marketing_cost_factor' => (int) env('WHATSAPP_MARKETING_COST_FACTOR', 9),
