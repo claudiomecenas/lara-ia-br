@@ -1,0 +1,67 @@
+<?php
+
+use App\Models\Tenant;
+use App\Support\TenantUrl;
+use Symfony\Component\Finder\Finder;
+
+test('the host of a company is the subdomain under the product domain', function () {
+    expect(TenantUrl::host('acme'))->toBe('acme.'.config('tenancy.product_domain'));
+});
+
+test('changing the product domain changes the host', function () {
+    config(['tenancy.product_domain' => 'primeiro.example']);
+    $before = TenantUrl::host('acme');
+
+    config(['tenancy.product_domain' => 'segundo.example']);
+
+    expect($before)->toBe('acme.primeiro.example')
+        ->and(TenantUrl::host('acme'))->toBe('acme.segundo.example')
+        ->and(TenantUrl::productDomain())->toBe('segundo.example');
+});
+
+test('with localhost as the product domain the host is the subdomain dot localhost', function () {
+    config(['tenancy.product_domain' => 'localhost', 'app.url' => 'http://localhost']);
+
+    $tenant = new Tenant(['id' => 'exemplo', 'name' => 'Exemplo']);
+
+    expect(TenantUrl::host('exemplo'))->toBe('exemplo.localhost')
+        ->and(TenantUrl::base($tenant))->toBe('http://exemplo.localhost');
+});
+
+test('the base carries the scheme and the port of APP_URL', function () {
+    config(['tenancy.product_domain' => 'produto.example', 'app.url' => 'http://localhost:8000']);
+
+    $tenant = new Tenant(['id' => 'minha-empresa', 'name' => 'Minha Empresa']);
+
+    expect(TenantUrl::base($tenant))->toBe('http://minha-empresa.produto.example:8000');
+});
+
+test('the base follows https and leaves the default port out', function () {
+    config(['tenancy.product_domain' => 'produto.example', 'app.url' => 'https://produto.example/']);
+
+    expect(TenantUrl::base(new Tenant(['id' => 'acme', 'name' => 'Acme'])))->toBe('https://acme.produto.example');
+});
+
+test('the base takes the host from the product domain, never from APP_URL', function () {
+    config(['tenancy.product_domain' => 'produto.example', 'app.url' => 'http://outro.example:8000']);
+
+    expect(TenantUrl::base(new Tenant(['id' => 'acme', 'name' => 'Acme'])))->toBe('http://acme.produto.example:8000');
+});
+
+test('without a company given or started there is no base to build', function () {
+    expect(fn () => TenantUrl::base())->toThrow(RuntimeException::class);
+});
+
+test('no product domain is written by hand in the application code', function () {
+    $offenders = [];
+    $pattern = '/[a-z0-9-]+\.(?:com\.br|com|app|io|net|dev|test)\b/i';
+
+    foreach (Finder::create()->files()->in([app_path('Support'), app_path('Models'), app_path('Providers')])->name(['Subdomain.php', 'TenantUrl.php', 'Tenant.php', 'TenancyServiceProvider.php']) as $file) {
+        if (preg_match($pattern, $file->getContents()) === 1) {
+            $offenders[] = $file->getRelativePathname();
+        }
+    }
+
+    expect($offenders)->toBe([])
+        ->and(file_get_contents(config_path('tenancy.php')))->not->toMatch($pattern);
+});
