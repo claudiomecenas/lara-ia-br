@@ -1,0 +1,83 @@
+openapi: 3.1.0
+info:
+  title: Chamada do sistema ao n8n (CT-03) - fase-1-empresas
+  version: 1.1.0
+  description: >
+    Contrato de saída: o sistema chama o webhook do n8n para pedir uma resposta da IA
+    (Simulador e "Fazer a IA responder"). Cobre RF-47, RF-48, RF-66 e RF-67 da SPEC
+    fase-1-empresas. As seis rotas de entrada /api/integrations/* (CT-02) não constam
+    aqui de propósito: o formato delas não muda nesta fase (RF-46) e continua descrito
+    em docs/api-n8n.md.
+    Nomes fixados pelo plano (a SPEC deixa a escolha a quem constrói): cabeçalho
+    X-Platform-Secret, campo company_url, chave de ambiente N8N_PLATFORM_SECRET.
+paths: {}
+webhooks:
+  aiReplyRequested:
+    post:
+      operationId: triggerAiReply
+      summary: Pede ao n8n que a IA responda a uma conversa de uma empresa
+      description: >
+        Enviado por N8nClient::triggerReply e N8nClient::triggerSimulation para o endereço
+        de N8N_SIMULATION_WEBHOOK_URL, com o tempo limite de N8N_SIMULATION_TIMEOUT.
+        Com a URL ou o segredo da plataforma vazio, a chamada é "não configurada" e
+        nenhuma requisição é enviada (RF-66). O segredo da API de uma empresa nunca
+        aparece nesta requisição (RF-47).
+      security:
+        - platformSecret: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AiReplyRequest'
+            examples:
+              empresaDeExemplo:
+                value:
+                  conversation_id: 42
+                  message_id: 1337
+                  company_url: https://acme.exemplo.test
+      responses:
+        '200':
+          description: O n8n aceitou o disparo. Qualquer código 2xx vale como aceito; o corpo é ignorado.
+        '401':
+          description: O n8n recusou o segredo da plataforma. O sistema trata como n8n indisponível (N8nUnavailable).
+        '500':
+          description: Falha no n8n. O sistema trata como n8n indisponível (N8nUnavailable).
+components:
+  securitySchemes:
+    platformSecret:
+      type: apiKey
+      in: header
+      name: X-Platform-Secret
+      description: >
+        Segredo da plataforma, um só para todas as empresas, lido de N8N_PLATFORM_SECRET
+        (RF-47). É diferente do X-Integration-Secret da API de cada empresa.
+  schemas:
+    AiReplyRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - conversation_id
+        - message_id
+        - company_url
+      properties:
+        conversation_id:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Id da conversa no banco da empresa (inalterado, RF-48).
+        message_id:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Id da mensagem que pede a resposta, no banco da empresa (inalterado, RF-48).
+        company_url:
+          type: string
+          format: uri
+          pattern: '^https?://[a-z0-9-]+(\.[a-z0-9-]+)*(:[0-9]{1,5})?$'
+          description: >
+            Base da URL do subdomínio da empresa, com esquema e host e sem barra final
+            (RF-48). O esquema e a porta vêm de APP_URL e o host é o subdomínio mais o
+            domínio do produto, também quando a chamada parte de job ou comando (RF-67).
+            No fluxo documentado, é a base das chamadas a /api/integrations/* quando a
+            execução veio do sistema (RF-49).
