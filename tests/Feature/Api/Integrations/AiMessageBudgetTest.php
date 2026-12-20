@@ -8,7 +8,7 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 
 beforeEach(function () {
-    config(['services.n8n.secret' => 'segredo-n8n']);
+    useIntegrationSecret();
     $this->sdr = Stage::factory()->handledByAi()->create(['name' => 'SDR', 'position' => 0]);
     Stage::factory()->create(['name' => 'ATENDIMENTO', 'position' => 1]);
 });

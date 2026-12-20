@@ -30,7 +30,7 @@ it('binds the unconfigured client without a url and the http client with one', f
 
 it('is not configured and sends nothing with a url and an empty platform secret', function (mixed $emptySecret) {
     config(['services.n8n.simulation_webhook_url' => 'https://n8n.test/webhook/simulacao']);
-    config(['services.n8n.secret' => 'segredo-da-api']);
+    useIntegrationSecret('segredo-da-api');
     config(['services.n8n.platform_secret' => $emptySecret]);
     Http::fake();
 
@@ -45,7 +45,7 @@ it('is not configured and sends nothing with a url and an empty platform secret'
 })->with(['empty string' => '', 'null' => null]);
 
 it('posts the ids and the company address as json with the platform secret, never the api secret', function () {
-    config(['services.n8n.secret' => 'segredo-da-api']);
+    useIntegrationSecret('segredo-da-api');
     config(['services.n8n.platform_secret' => 'segredo-da-plataforma']);
     config(['services.n8n.simulation_webhook_url' => 'https://n8n.test/webhook/simulacao']);
     Http::fake(['n8n.test/*' => Http::response(['ok' => true])]);

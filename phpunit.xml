@@ -49,7 +49,6 @@
         <env name="WHATSAPP_TOKEN" value=""/>
         <env name="OPENAI_API_KEY" value=""/>
         <env name="GEMINI_API_KEY" value=""/>
-        <env name="N8N_INTEGRATION_SECRET" value=""/>
         <env name="N8N_PLATFORM_SECRET" value=""/>
     </php>
 </phpunit>

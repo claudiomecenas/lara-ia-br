@@ -88,7 +88,7 @@ it('keeps every table of the parts that stay', function () {
     $expected = [
         'ai_knowledge', 'closing_reasons', 'contact_emails', 'contact_merges', 'contact_phones', 'contacts',
         'conversations', 'messages', 'migrations', 'model_has_permissions', 'model_has_roles',
-        'password_reset_tokens', 'permissions', 'quick_messages', 'role_has_permissions', 'roles', 'sessions',
+        'password_reset_tokens', 'permissions', 'quick_messages', 'role_has_permissions', 'roles', 'sessions', 'settings',
         'simulations', 'stage_user', 'stages', 'team_board_columns', 'users', 'whatsapp_numbers',
         'whatsapp_templates',
     ];

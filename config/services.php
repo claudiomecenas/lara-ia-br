@@ -56,11 +56,10 @@ return [
     ],
 
     'n8n' => [
-        // Segredo que o n8n manda no header X-Integration-Secret. Vazio desliga /api/integrations/* (404).
-        // Nunca é enviado ao n8n: a chamada do sistema ao n8n usa só o segredo da plataforma, abaixo.
-        'secret' => env('N8N_INTEGRATION_SECRET'),
         // Segredo da plataforma, um só para todas as empresas, que o sistema manda ao n8n no header
         // X-Platform-Secret. Vazio desliga o simulador e o botão "Fazer a IA responder", como a URL vazia.
+        // O segredo que o n8n manda à API (X-Integration-Secret) não fica aqui: é uma configuração de cada
+        // empresa, cifrada no banco dela (App\Support\TenantSettings).
         'platform_secret' => env('N8N_PLATFORM_SECRET'),
         // Nome da IA gravado nas mensagens e notas que o n8n manda. Linha vazia no .env vale o padrão:
         // sem nome, o grupo da IA perde o rótulo e as páginas dela sobem para o topo do menu.

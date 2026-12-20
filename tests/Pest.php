@@ -5,6 +5,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Whatsapp\WhatsappCloudApi;
 use App\Support\InitialContent;
+use App\Support\TenantSettings;
 use App\Support\TenantUrl;
 use Filament\Facades\Filament;
 use Tests\Support\FakeWhatsappCloudApi;
@@ -126,7 +127,16 @@ function centralUrl(string $path = '/'): string
 }
 
 /**
- * Headers the n8n sends to the integrations API. Pair with config(['services.n8n.secret' => 'segredo-n8n']).
+ * Stores the API secret of the started company (`principal` in `tests/Feature`), the one `integrationHeaders()`
+ * sends by default. In `tests/Tenancy`, call it inside `inTenant()`.
+ */
+function useIntegrationSecret(string $secret = 'segredo-n8n'): void
+{
+    TenantSettings::setIntegrationSecret($secret);
+}
+
+/**
+ * Headers the n8n sends to the integrations API. Pair with useIntegrationSecret().
  *
  * @return array<string, string>
  */

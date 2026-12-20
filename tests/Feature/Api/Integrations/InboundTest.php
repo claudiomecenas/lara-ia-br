@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
     Queue::fake();
-    config(['services.n8n.secret' => 'segredo-n8n']);
+    useIntegrationSecret();
     $this->sdr = Stage::factory()->handledByAi()->create(['name' => 'SDR', 'position' => 0]);
     $this->atendimento = Stage::factory()->create(['name' => 'ATENDIMENTO', 'position' => 1]);
     $this->inbound = fn (array $value) => $this->postJson('/api/integrations/whatsapp/inbound', $value, integrationHeaders());

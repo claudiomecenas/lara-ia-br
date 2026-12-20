@@ -37,8 +37,11 @@ beforeEach(function () {
     config([
         'services.n8n.simulation_webhook_url' => N8N_TEST_WEBHOOK,
         'services.n8n.platform_secret' => 'segredo-da-plataforma',
-        'services.n8n.secret' => 'segredo-da-api-de-uma-empresa',
     ]);
+
+    foreach ([$this->a, $this->b] as $tenant) {
+        inTenant($tenant, fn () => useIntegrationSecret('segredo-da-api-de-uma-empresa'));
+    }
 
     Http::fake(['n8n.test/*' => Http::response(['ok' => true])]);
 });

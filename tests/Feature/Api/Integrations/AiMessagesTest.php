@@ -6,7 +6,8 @@ use App\Models\Message;
 use App\Models\Stage;
 
 beforeEach(function () {
-    config(['services.n8n.secret' => 'segredo-n8n', 'services.n8n.ai_name' => 'Zeta']);
+    useIntegrationSecret();
+    config(['services.n8n.ai_name' => 'Zeta']);
     $this->sdr = Stage::factory()->handledByAi()->create(['name' => 'SDR', 'position' => 0]);
     $this->atendimento = Stage::factory()->create(['name' => 'ATENDIMENTO', 'position' => 1]);
     $this->post = fn (int $id, array $data) => $this->postJson("/api/integrations/conversations/{$id}/ai-messages", $data, integrationHeaders());
