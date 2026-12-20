@@ -6,69 +6,69 @@
 
 ### External services
 
-| Service | Purpose | Client | Config keys / env |
-|---|---|---|---|
-| Meta WhatsApp Cloud API (`graph.facebook.com`) | Enviar texto, mídia e modelo; subir e baixar mídia | `App\Services\Whatsapp\GraphWhatsappCloudApi` | `services.whatsapp.token` (`WHATSAPP_TOKEN`), `graph_version` (padrão `v23.0`), `WHATSAPP_MARKETING_COST_FACTOR` |
-| n8n (webhook de resposta) | Disparar a resposta da IA no Simulador e no botão do Chat | `App\Services\N8n\HttpN8nClient` | `N8N_SIMULATION_WEBHOOK_URL`, `N8N_SIMULATION_TIMEOUT` (padrão 5 s), `N8N_PLATFORM_SECRET` (cabeçalho `X-Platform-Secret`) |
-| n8n (chamador da API) | Encaminhar o webhook da Meta e operar a IA | `routes/api.php` + `EnsureIntegrationSecret` | segredo da API de cada empresa (tabela `settings`, por `tenants:create` / `tenants:settings`), `N8N_AI_MESSAGE_LIMIT` |
-| n8n (API pública) | Publicar `docs/ia/workflow.json` no workflow da IA (só local) | comando `ai:publish-workflow` | `N8N_API_URL`, `N8N_API_KEY`, `N8N_WORKFLOW_ID`, `N8N_WORKFLOW_NAME` (lidas direto do ambiente) |
-| Anthropic API | Sugestão de resumo ao fechar conversa | `anthropic-ai/sdk` ^0.59.0, `ClaudeConversationSummarizer` | `ANTHROPIC_API_KEY`, `ANTHROPIC_SUMMARY_MODEL` |
-| Google Gemini (`generativelanguage.googleapis.com`) | Transcrição de áudio (principal) | `GeminiSpeechToText` | `GEMINI_API_KEY` |
-| OpenAI (`api.openai.com/v1/audio/transcriptions`) | Transcrição de áudio (reserva) | `OpenAiSpeechToText` | `OPENAI_API_KEY` |
-| S3 (AWS) | Mídia das mensagens e imagens de mensagens rápidas | disco `s3`, `league/flysystem-aws-s3-v3` | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, `AWS_BUCKET`, `AWS_USE_PATH_STYLE_ENDPOINT` |
-| SMTP | E-mails de alerta | mailables em `app/Mail/` | `MAIL_MAILER`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` |
-| Bunny Fonts | Fonte "Instrument Sans" no build | `laravel-vite-plugin` (`vite.config.js`) | — |
+| Service | Purpose |
+|---|---|
+| n8n | Orquestra a IA de pré-atendimento: chama a API `integrations/*` de cada empresa e recebe o webhook de simulação e de "Fazer a IA responder" (`HttpN8nClient`, cabeçalho `X-Platform-Secret`, `N8N_PLATFORM_SECRET`) |
+| Meta WhatsApp Cloud API | Envio de texto, mídia e modelo; download de mídia recebida (`GraphWhatsappCloudApi`, `WHATSAPP_TOKEN`, versão `WHATSAPP_GRAPH_VERSION`, padrão `v23.0`) |
+| Anthropic API | Sugestão de resumo da conversa (`ClaudeConversationSummarizer`, `ANTHROPIC_API_KEY`, `ANTHROPIC_SUMMARY_MODEL`) |
+| Google Gemini | Transcrição principal de áudio (`GeminiSpeechToText`, `GEMINI_API_KEY`) |
+| OpenAI | Reserva da transcrição (`OpenAiSpeechToText`, `OPENAI_API_KEY`) |
+| AWS S3 | Mídia das mensagens e imagens de mensagens rápidas (disco `s3`, `AWS_*`) |
+| Servidor de e-mail | Alertas (`AiFallbackAlertMail`, `AiReplyFailedMail`, `RefusedWhatsappNumberMail`), `MAIL_*` |
+| API do n8n | Só local, comando `ai:publish-workflow` (`N8N_API_URL`, `N8N_API_KEY`, `N8N_WORKFLOW_ID`, `N8N_WORKFLOW_NAME`) |
+| Bunny Fonts | Fonte Instrument Sans pelo `laravel-vite-plugin` (`vite.config.js`) |
 
-- Serviço sem chave configurada cai na implementação desligada (`Unconfigured*`, `Null*`, `Unavailable*`) ligada no `AppServiceProvider`; nada é chamado.
+- Cada integração sem chave cai numa implementação "não configurada" e o sistema segue de pé (`AppServiceProvider::register()`).
+- `WHATSAPP_TOKEN`, chaves de IA, `N8N_AI_NAME`, `AI_*` e `N8N_SIMULATION_WEBHOOK_URL` vêm do ambiente e valem para todas as empresas (`config/services.php`).
 
 ### Internal libraries
 
-- Nenhum pacote privado ou first-party: `composer.json` não declara `repositories` nem pacotes de organização própria; `package.json` idem.
+Nenhum pacote privado ou de primeira parte: `composer.json` e `package.json` só trazem pacotes públicos. Pacotes públicos de que o código depende:
 
-Pacotes públicos que estruturam o código:
-
-| Package | Version | Role |
-|---|---|---|
-| `laravel/framework` | ^13.17 (v13.48.0) | framework web |
-| `filament/filament` | ^5.0 (v5.12.7) | painel `admin` |
-| `livewire/livewire` | ^4.1 (v4.4.13) | componentes de tela |
-| `livewire/blaze` | ^1.0 (v1.0.21) | componentes Blade |
-| `laravel/reverb` | ^1.12 | servidor WebSocket |
-| `stancl/tenancy` | ^3.10 | empresas: um banco por empresa, bootstrappers de banco, cache, arquivos e fila; comando `tenants:migrate` (estendido por `MigrateTenants`) |
-| `spatie/laravel-permission` | ^8.3 | papéis e permissões, por empresa |
-| `nunomaduro/essentials` | ^1.2 | padrões estritos (`config/essentials.php`) |
-| `anthropic-ai/sdk` | ^0.59.0 | cliente da Anthropic |
-| `league/flysystem-aws-s3-v3` | ^3.0 | disco S3 |
-| `laravel/tinker` | ^3.0 | REPL |
-| `emoji-picker-element` / `emoji-picker-element-data` | 1.29.1 / 1.8.0 | seletor de emoji (`resources/js/chat-emoji.js`) |
-| `opus-recorder` | 8.0.5 | gravação de áudio no navegador (`resources/js/chat-recorder.js`) |
-| `pdfjs-dist` | 6.5.438 | miniatura de PDF (`resources/js/chat-pdf.js`) |
-| `tailwindcss`, `@tailwindcss/vite` | ^4.3.3 | CSS |
-| `vite-plus` | 0.3.3 | build |
-
-Desenvolvimento: `pestphp/pest` ^4.7, `pestphp/pest-plugin-laravel` ^4.1, `mockery/mockery` ^1.6, `fakerphp/faker` ^1.24, `larastan/larastan` ^3.9, `laravel/pint` ^1.27, `laravel/sail` ^1.69, `laravel/boost` ^2.2 (v2.11.2; servidor MCP `laravel-boost` em `.mcp.json`, skills em `.claude/skills/`, `boost.json`), `laravel/pail` ^1.2.5, `laravel/pao` ^1.0.6, `nunomaduro/collision` ^8.9.3.
+| Package | Role |
+|---|---|
+| `laravel/framework ^13.17` | framework |
+| `filament/filament ^5.0` | painel `admin` (Resources, Pages, login) |
+| `livewire/livewire ^4.1`, `livewire/blaze ^1.0` | componentes do Chat, simulador e sinos; otimização de Blade |
+| `stancl/tenancy ^3.10` | empresas: banco por empresa, bootstrappers de banco, cache, arquivos e fila |
+| `spatie/laravel-permission ^8.3` | papéis e permissões (`App\Models\Role`) |
+| `laravel/reverb ^1.12` | servidor WebSocket |
+| `anthropic-ai/sdk ^0.59.0` | cliente da API da Anthropic |
+| `league/flysystem-aws-s3-v3 ^3.0` | disco S3 |
+| `nunomaduro/essentials ^1.2` | padrões estritos (`config/essentials.php`) |
+| `laravel/tinker ^3.0` | REPL |
+| `pestphp/pest ^4.7`, `pestphp/pest-plugin-laravel ^4.1`, `mockery/mockery ^1.6`, `fakerphp/faker ^1.24` | testes (dev) |
+| `larastan/larastan ^3.9`, `laravel/pint ^1.27` | análise estática e formatação (dev) |
+| `laravel/sail ^1.69`, `laravel/boost ^2.2`, `laravel/pail ^1.2.5`, `nunomaduro/collision ^8.9.3` | ambiente Docker, diretrizes e MCP, log, erros de CLI (dev) |
+| `laravel/pao ^1.0.6` | dev; papel não confirmado nos arquivos do repositório |
+| `vite-plus 0.3.3`, `laravel-vite-plugin ^3.1`, `tailwindcss ^4.3.3`, `@tailwindcss/vite ^4.3.3` | build de assets e CSS |
+| `emoji-picker-element 1.29.1`, `emoji-picker-element-data 1.8.0` | emojis do campo do Chat, servidos do próprio build |
+| `opus-recorder 8.0.5` | gravação de voz no Chat |
+| `pdfjs-dist 6.5.438` | primeira página de PDF no Chat |
+| `fontaine ^0.8.2`, `concurrently ^10.0.3` | métricas de fonte; processos de dev em paralelo |
 
 ### Shared infrastructure
 
-| Item | Use | Evidence |
+| Item | Uso | Config |
 |---|---|---|
-| PostgreSQL 18 | Banco central (empresas, domínios, filas) e um banco por empresa (dados e sessão); travas consultivas por telefone | `compose.yaml`, `config/tenancy.php`, `config/queue.php`, `config/session.php`, `database/migrations/tenant`, `ReceiveWhatsappMessage` |
-| Filas `whatsapp`, `media`, `default` | Entrega à Meta, mídia recebida e e-mails de alerta; um worker atende todas as empresas | `app/Jobs/`, `app/Mail/`, `config/tenancy.php` |
-| Tabela `failed_jobs` | Jobs esgotados (`database-uuids`), no banco central | `config/queue.php` |
-| Agendador do Laravel | 4 comandos (`ai:close-silent`, `ai:abandon-simulations`, `ai:watch-replies`, `contacts:harvest-emails --open`), cada um por `tenants:each`, dentro de cada empresa pronta | `routes/console.php`, `RunForEachTenant` |
-| Reverb | Broadcast num canal privado por empresa, `atendimento.{tenant}` (porta 8080 no Sail) | `config/reverb.php`, `routes/channels.php`, `compose.yaml` |
-| Redis | Cache da aplicação, com etiqueta por empresa; limitador da API e cache de permissões com a empresa na chave; na suíte, um banco só de teste | `compose.yaml`, `config/cache.php`, `config/tenancy.php`, `phpunit.xml` |
-| Bucket S3 | Pasta raiz derivada do nome do produto, `Str::slug(config('app.name'))`, com uma pasta por empresa abaixo dela (`empresas/<empresa>`) | `config/filesystems.php`, `config/tenancy.php` |
-| DNS e certificado curinga | `*.dominio-do-produto` aponta para a instalação (`PRODUCT_DOMAIN`); no Sail, `*.localhost` | `config/tenancy.php` |
-| Logs | Canal definido por `LOG_CHANNEL` / `LOG_STACK`; incidentes de IA em `Log::error` | `.env.example`, `AiFallbackAlerter` |
-| GitHub Actions + Dependabot | CI `tests`, com serviços PostgreSQL e Redis; atualização semanal de actions | `.github/workflows/tests.yml`, `.github/dependabot.yml` |
+| PostgreSQL 18 | banco central (`tenants`, `domains`, `jobs`, `job_batches`, `failed_jobs`) e 1 banco por empresa; o usuário do banco precisa criar bancos | `config/database.php`, `config/tenancy.php`, `compose.yaml` |
+| Redis | cache (store padrão), com etiqueta por empresa; cache de permissões e limiter com a empresa na chave | `config/cache.php`, `CACHE_STORE=redis` |
+| Fila `database` | filas `whatsapp`, `media`, `default`; tabelas no banco central; 1 worker atende todas as empresas | `config/queue.php`, `QueueTenancyBootstrapper` |
+| Agenda | 4 entradas em `routes/console.php`, todas por `tenants:each` | agendador do Laravel (`Schedule::command`) |
+| Reverb | canal privado por empresa, `atendimento.{id da empresa}` | `config/reverb.php`, `REVERB_*`; `BROADCAST_CONNECTION` |
+| Sessão | driver `database`, tabela `sessions` do banco da empresa; `SESSION_DOMAIN` vazio (cookie só do host) | `config/session.php` |
+| S3 | raiz por produto e por empresa | `config/filesystems.php` |
+| Log | `LOG_CHANNEL=stack` em `.env.example`; falha de empresa na agenda e em `tenants:migrate` vai ao log com o subdomínio | `RunForEachTenant`, `MigrateTenants` |
+| Docker (Sail) | serviços `laravel.test`, `pgsql`, `redis` | `compose.yaml` |
+| CI | GitHub Actions `tests`: PostgreSQL 18 e Redis como serviços, PHP 8.5, Node 22 | `.github/workflows/tests.yml` |
+| Endereço por subdomínio | cada empresa responde em `subdominio.PRODUCT_DOMAIN`; no Sail, `subdominio.localhost` | `config/tenancy.php`, `.env.example` |
 
-- Ambiente local: o `DemoSeeder` cria as empresas `exemplo` e `exemplo2` (bancos `empresa_exemplo` e `empresa_exemplo2`), ao lado do banco central. A suíte cria e apaga os bancos de prefixo `teste_empresa_` (empresas `principal`, `a` e `b`).
-- Operação das empresas pelo terminal: `tenants:create`, `tenants:settings`, `tenants:each`, `tenants:migrate`.
-- Observabilidade dedicada (APM, métricas, tracing): não encontrada nos manifestos nem na config.
+- Comandos de plataforma que mexem nessa infraestrutura: `tenants:create` (cria banco), `tenants:migrate` (pasta `database/migrations/tenant`), `tenants:settings`, `tenants:each`.
+- Suíte de testes: banco central `testing`, bancos `teste_empresa_*` (empresa `principal` e o par `a`, `b`), Redis nos bancos 14 e 15 (`phpunit.xml`).
+- Dados de exemplo locais: empresas `exemplo` e `exemplo2` do `DemoSeeder`, com `admin@example.com`.
 
 ## Related documents
 
-- [`tech_stack.md`](tech_stack.md) — versões e ligação dos clientes
+- [`tech_stack.md`](tech_stack.md) — versões, comandos e variáveis de ambiente
 - [`architecture.md`](architecture.md) — pontos de integração e fluxos
-- [`api_contracts.md`](api_contracts.md) — contratos de entrada, filas e eventos
+- [`api_contracts.md`](api_contracts.md) — contratos com o n8n, filas e eventos

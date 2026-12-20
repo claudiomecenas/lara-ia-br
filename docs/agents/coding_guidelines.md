@@ -6,91 +6,105 @@
 
 ### 1. Estilo PHP pelo preset `laravel` do Pint
 
-- Formatação única para todo o PHP. Garantido por `pint.json` (`"preset": "laravel"`) e por `composer lint:check` (`pint --parallel --test`), que roda no CI dentro de `composer ci:check`.
+- Formatação única para todo PHP; enforced by `pint.json` (`"preset": "laravel"`), `composer lint:check` no CI.
+- Local: `vendor/bin/sail bin pint --dirty --format agent`.
 
 ### 2. Análise estática nível 7, sem baseline
 
-- Tipos conferidos em `app/`, `bootstrap/app.php`, `config/`, `database/`, `routes/`. Garantido por `phpstan.neon` (`level: 7`, extensões Larastan e Carbon, sem `ignoreErrors` nem baseline) e por `composer types:check` no CI.
-- Consequência visível: PHPDoc de genéricos em relações e escopos (`@return BelongsTo<Stage, $this>`, `@param Builder<Conversation> $query`) e formas de array (`@return array{sent: int, limit: int, ...}`).
+- Enforced by `phpstan.neon` (Larastan + extensão do Carbon, `level: 7`, caminhos `app/`, `bootstrap/app.php`, `config/`, `database/`, `routes/`).
+- `tests/Feature/Config/RepositoryAuditTest.php` confere nível 7, nada ignorado e nenhum baseline.
+- Consequência visível: PHPDoc com generics e array shapes em models, Actions e Resources (`@return Builder<Conversation>`, `@return array{sent: int, limit: int, ...}`).
 
 ### 3. Arquivos em UTF-8, LF, 4 espaços
 
-- Garantido por `.editorconfig`: `charset = utf-8`, `end_of_line = lf`, `indent_size = 4`, `insert_final_newline = true`, `trim_trailing_whitespace = true` (exceto `*.md`).
+- Enforced by `.editorconfig` (`charset = utf-8`, `end_of_line = lf`, `indent_size = 4`, nova linha final; `*.md` mantém espaço no fim da linha).
 
 ### 4. Uma Action por operação, método `handle()`
 
-- Regra de negócio fica em `app/Actions/<Assunto>/`, uma classe por operação; 54 classes expõem `public function handle(` (`Atendimento/`, `Contacts/` e `Tenants/`).
-- Exemplos: `App\Actions\Atendimento\TransferConversation`, `App\Actions\Atendimento\RecordAiMessage`, `App\Actions\Contacts\MergeContacts`.
-- Controllers, páginas Filament e componentes Livewire só chamam Actions (`ConversationController` injeta `RecordAiMessage`, `HandOffFromAi`, `CloseConversationByAi`); os comandos `tenants:create` e `tenants:settings` são casca fina sobre `CreateTenant`, `RotateIntegrationSecret` e `SetDisplayTimezone`.
-- Nenhum `handle()` de `Atendimento/` ou `Contacts/` recebe empresa. Garantido por `tests/Feature/Config/RepositoryAuditTest.php`.
+- Regra de negócio fica em `app/Actions/<Assunto>/`, 1 classe por operação, dependências pelo construtor (`HandOffFromAi`, `CloseConversation`, `MergeContacts`, `CreateTenant`).
+- Controllers, comandos e telas só chamam a Action: `ConversationController::handoff` → `HandOffFromAi::handle`; `ai:close-silent` → `CloseConversationByAi::handle`.
+- Nenhum `handle()` de `app/Actions` recebe empresa; enforced by `RepositoryAuditTest` ("no handle of app/Actions takes a company as a parameter").
 
-### 5. Mudança de estado: transação + trava de linha + exceção de domínio
+### 5. Mudança de estado: transação, trava de linha, exceção de domínio
 
-- Action que muda conversa abre `DB::transaction`, relê a linha com `lockForUpdate` pelo trait `LocksConversation` (19 Actions) e lança `ConversationActionNotAllowed` com mensagem em português quando a pré-condição falha.
-- `bootstrap/app.php` converte a exceção em `409` com `{"message": ...}` nas rotas `api/*`.
-- Contatos seguem o mesmo desenho com `LocksContact` e `ContactActionNotAllowed` (`app/Actions/Contacts/`).
+- Dentro de `DB::transaction`, a linha é relida com `lockForUpdate` pelo trait `LocksConversation` (`AcceptConversation`, `TransferConversation`, `RecordAiMessage`) ou `LocksContact` (Actions de `app/Actions/Contacts`).
+- Pré-condição violada lança `ConversationActionNotAllowed` ou `ContactActionNotAllowed` com mensagem em português.
+- A API devolve 409 com a mensagem (`bootstrap/app.php`).
+- Job de entrega sai depois do commit: `DeliverWhatsappMessage::dispatch($id)->afterCommit()` (`SendAgentMessage`, `SendTemplateMessage`, `RetryMessageDelivery`).
 
 ### 6. Models com atributos PHP e modo estrito
 
-- Os 17 models declaram `#[Fillable([...])]` (`App\Models\Tenant`, o único do banco central, estende o model do pacote); escopos usam `#[Scope]` em método `protected` (`Conversation::pending`, `Stage::active`, `AiKnowledge::inForce`).
-- `config/essentials.php` liga `ShouldBeStrict` (sem lazy loading, sem atributo inexistente), `ImmutableDates` e `AutomaticallyEagerLoadRelationships`; `AppServiceProvider` chama `Date::use(CarbonImmutable::class)`.
-- Criação de registro passa todas as colunas lidas depois (`RecordAiMessage`, `HandOffFromAi` passam `wamid`, `media_path`, `meta` como `null` explícito).
+- `#[Fillable([...])]`, `#[ObservedBy]`, `#[ScopedBy]`, `#[Scope]` e `casts()` como método (`Conversation`, `Message`, `Stage`, `Tenant`).
+- Propriedades documentadas com `@property` no docblock da classe (`Tenant`).
+- Modo estrito e sem `unguard`; enforced by `config/essentials.php` (`ShouldBeStrict` ligado, `Unguard` desligado).
+- Datas imutáveis: `Date::use(CarbonImmutable::class)` em `AppServiceProvider`; casts `immutable_datetime`.
 
 ### 7. Integração externa atrás de interface, com implementação "não configurada"
 
-- Cada serviço em `app/Services/<Nome>/` tem interface, implementação real e implementação desligada: `WhatsappCloudApi` / `GraphWhatsappCloudApi` / `UnconfiguredWhatsappCloudApi`; `N8nClient` / `HttpN8nClient` / `UnconfiguredN8nClient`; `ConversationSummarizer` / `ClaudeConversationSummarizer` / `NullConversationSummarizer`.
-- A escolha fica em `AppServiceProvider::register()` conforme a chave de `config/services.php` estar vazia ou não.
-- Testes trocam por fakes de `tests/Support/` (`fakeWhatsapp()` em `tests/Pest.php`).
+- Interface em `app/Services/<Nome>/` e escolha da implementação em `AppServiceProvider::register()` conforme a configuração.
+
+| Interface | Configurada | Sem configuração |
+|---|---|---|
+| `WhatsappCloudApi` | `GraphWhatsappCloudApi` | `UnconfiguredWhatsappCloudApi` |
+| `N8nClient` | `HttpN8nClient` | `UnconfiguredN8nClient` |
+| `ConversationSummarizer` | `ClaudeConversationSummarizer` | `NullConversationSummarizer` |
+| `SpeechToText` | `GeminiSpeechToText`, `OpenAiSpeechToText`, `FallbackSpeechToText` | `UnavailableSpeechToText` |
+
+- Os testes trocam pela versão falsa de `tests/Support` (`FakeWhatsappCloudApi`, `FakeN8nClient`).
 
 ### 8. Livewire sem model em propriedade pública
 
-- Componentes guardam ids e consultam com `findOrFail` (5 arquivos em `app/Livewire/`); nenhuma propriedade pública tipada com `Conversation`, `Contact`, `Message`, `Stage` ou `User`.
+- Componentes guardam ids e escalares: `SimulationThread::$simulationId`, `ContactProfilePanel::$contactId`, `ConversationList::$selectedConversationId`.
 
 ### 9. Autorização por permissão e nível, nunca por nome de papel
 
-- Decisão fica em `app/Policies/` (13 policies) e no `Gate::before` do `AppServiceProvider` (super admin passa em tudo).
-- Permissões são lista fixa em `App\Enums\Permission`; hierarquia em `App\Support\RoleHierarchy` (`outranks`, `canAssign`).
-- Rota web usa a policy por middleware: `can:exportContacts,App\Models\Contact` (`routes/web.php`).
-- Actions de contato autorizam dentro da transação: `LocksContact::lockContact` chama `Gate::forUser($actor)->authorize('update', $contact)`; `AddContactPhone`, `RemoveContactPhone` e `MergeContacts` exigem também `merge` (`ContactPolicy::merge`, permissão `unir_contatos`).
+- Policies em `app/Policies` checam `App\Enums\Permission` (`RecordPolicy::delete` → `DeleteRecords`; `UserPolicy` → `ManageUsers` + `RoleHierarchy::outranks`).
+- Única exceção: `Gate::before` do Super Admin em `AppServiceProvider`.
+- A etapa da IA é marcada por `stages.handled_by_ai`, não pelo nome (`Stage::aiStage()`, `Conversation::isHandledByAi()`).
 
 ### 10. Telefone sempre canônico
 
-- E.164 com `+` e regra do 9º dígito por `App\Support\PhoneNormalizer` (usado em 21 arquivos de `app/`).
-- O mutator `Contact::phone` lança `InvalidArgumentException` quando não normaliza; formulários validam com `App\Rules\CanonicalPhone`.
+- `App\Support\PhoneNormalizer::key()` devolve E.164 com `+` e 9º dígito; o mutator `Contact::phone` aplica e lança `InvalidArgumentException` quando não consegue.
+- Formulários validam com `App\Rules\CanonicalPhone`; a entrada do WhatsApp usa `PhoneNormalizer::key('+'.$waId)` (`ReceiveWhatsappMessage`).
 
 ### 11. Banco em UTC, exibição pelo `LocalTime`
 
-- `app.timezone` = `UTC`; data mostrada passa por `App\Support\LocalTime` (29 arquivos em `app/` e `resources/views/`), que lê o fuso da empresa (`TenantSettings::displayTimezone()`, padrão `America/Sao_Paulo`); `FilamentTimezone::set(...)` é chamado no `TenancyServiceProvider` quando a empresa é iniciada.
-- A colheita diária roda às 03:00 do fuso de cada empresa: `tenants:each ... --local-time=03:00`, a cada 15 minutos (`routes/console.php`).
+- `config('app.timezone')` é `UTC`; o que a pessoa lê passa por `App\Support\LocalTime` (`of`, `format`, `now`, `dayStart`, `dayEnd`) no fuso da empresa (`TenantSettings::displayTimezone()`, padrão `America/Sao_Paulo`).
+- Usado em `WatchAiReplies` (`LocalTime::format`), `ConversationStateResource` (`LocalTime::now()`), `RunForEachTenant` (`LocalTime::timezone()`).
 
 ### 12. Tempo real por uma porta só
 
-- Mudança de `Conversation` e `Stage` avisa as telas pelos observers, que chamam `App\Support\Realtime`; o envio acontece em `DB::afterCommit`, 1 evento por conversa por transação, com `rescue(..., report: true)` para falha de broadcast não quebrar a operação.
-- Alertas à equipe saem por `Realtime::send(...)` dentro das Actions (`HandOffFromAi`, `CloseConversationByAi`).
-- O canal é o da empresa, `atendimento.{id da empresa}`: os eventos e as views leem `App\Support\TenantChannel::name()`, os componentes Livewire usam o trait `ListensOnTenantChannel`; fora de uma empresa nada é enviado.
+- Todo evento sai por `App\Support\Realtime` (`conversationChanged`, `stagesChanged`, `send`), depois do commit, 1 evento por conversa por transação.
+- `ConversationObserver` e `StageObserver` avisam em toda gravação; gravação que não passa pelo model chama à mão (`DeliverWhatsappMessage::store`, `ProcessInboundMedia::refreshPreview`).
+- Nome do canal só por `App\Support\TenantChannel` (`ConversationChanged::broadcastOn`, `MessageReceived::broadcastOn`; nos componentes, trait `ListensOnTenantChannel`).
 
 ### 13. Código em inglês, textos em português
 
-- Classes, métodos e comentários de código em inglês; mensagens de validação, exceções, rótulos de enum e eventos gravados em português (`AiMessageRequest::messages()`, `MessageType::label()`, `"{$aiName} transferiu a conversa para ..."`).
+- Classes, métodos, a maior parte dos docblocks e os commits (`feat:`, `fix:` no `git log`) em inglês; mensagens de validação, exceções, eventos gravados e saída de comando em português (`AiMessageRequest::messages()`, `CloseConversation`, `RunForEachTenant`).
+- Em texto para pessoa a palavra é "empresa", nunca o nome técnico; `RepositoryAuditTest` confere a página do domínio central.
 
-### 14. Testes Feature com Pest, factories e helpers de login
+### 14. Comandos com atributos e casca fina
 
-- `tests/Pest.php` aplica `InTestTenant` à suíte `Feature` (cada teste roda dentro da empresa `principal`, numa transação) e `TwoTenants` a `tests/Tenancy` (empresas `a` e `b`), e define `loginAs(UserRole)`, `loginAsAttendant()`, `loginAsManager()`, `loginAsAdministrator()`, `loginAsSuperAdmin()`, `integrationHeaders()`, `useIntegrationSecret()`, `useDisplayTimezone()`, `inTenant()`, `tenantUrl()`, `centralUrl()`, `pngBytes()`, `fakeWhatsapp()`.
-- Dados montados por factory com estados (`Stage::factory()->handledByAi()`, `Conversation::factory()->closed()`, `Message::factory()->ai()`).
-- Cada endpoint da API tem suíte cobrindo sucesso, `404`, `409` e validação (`tests/Feature/Api/Integrations/`).
+- `#[Signature]` e `#[Description]` em `app/Console/Commands` (`RunForEachTenant`, `WatchAiReplies`, `CreateTenantCommand`); a regra fica na Action.
+- Toda entrada da agenda passa por `tenants:each` (`routes/console.php`).
 
-### 15. Empresas: nada escrito à mão, tudo provado com duas
+### 15. Testes com Pest, factories e helpers de login
 
-- Banco central só com `tenants`, `domains` e as tabelas de fila; tabela de negócio nasce em `database/migrations/tenant/` e é aplicada por `tenants:migrate`. Garantido por `tests/Tenancy/CentralSchemaTest.php` e `tests/Feature/Database/ConsolidatedSchemaTest.php`.
-- Domínio do produto só em `config('tenancy.product_domain')` (`PRODUCT_DOMAIN`); nome do canal só por `TenantChannel`; URL da empresa só por `TenantUrl`. Garantido por `tests/Feature/Config/RepositoryAuditTest.php` e pelos testes "no domain is written by hand" de `tests/Tenancy/`.
-- Segredo da API e fuso são configurações da empresa (`TenantSettings`), nunca variáveis de ambiente; o segredo é cifrado em repouso e mostrado uma única vez, por `tenants:create` ou `tenants:settings`.
-- Dentro de uma empresa, cache apenas pela fachada `Cache` ou pelo helper `cache()` (etiqueta por empresa); o que usa o store direto leva a empresa na chave (limitador `integrations`, cache de permissões).
-- Saída de comando, página e mensagem dizem "empresa".
-- Cada separação tem teste com duas empresas em `tests/Tenancy/`; os 11 pontos estão fixados em `tests/Tenancy/IsolationMatrixTest.php`.
-- Bancos de empresa da suíte: prefixo `teste_empresa_`, criados e apagados só por `Tests\Support\TestTenants`, atrás da guarda (`APP_ENV=testing`, banco central `testing`). Empresas de exemplo do `DemoSeeder`: `exemplo` e `exemplo2`; o seeder nunca apaga banco.
+- Pest em `tests/Feature` (dentro da empresa `principal`) e `tests/Tenancy` (empresas `a` e `b`); ligação em `tests/Pest.php`.
+- Models de teste nascem de factories com estados (`Conversation::factory()->closed()->openedAt(...)`, `Message::factory()->ai()`).
+- Login por `loginAs(UserRole)` e irmãos, que instalam papéis e permissões por `InitialContent`.
+- Bancos de empresa da suíte têm prefixo `teste_empresa_`.
+
+### 16. Empresas: nada escrito à mão
+
+- Domínio do produto só por `config('tenancy.product_domain')` (`PRODUCT_DOMAIN`); enforced by `RepositoryAuditTest` ("the product domain is written by hand in no code, route, view or migration").
+- URL fora de requisição por `App\Support\TenantUrl`; configuração da empresa por `App\Support\TenantSettings`; canal por `TenantChannel`.
+- Dentro de empresa o cache passa pela fachada `Cache` ou `cache()` (etiqueta por empresa); `Cache::store()`, `Cache::driver()`, `Cache::lock()` e repositório injetado não levam etiqueta (`config/tenancy.php`).
+- Migration de tabela de negócio vai em `database/migrations/tenant`; as do banco central ficam em `database/migrations`.
+- Nome do produto por `config('app.name')` e nome da IA por `config('services.n8n.ai_name')` (`AdminPanelProvider`, `ConversationController::aiName()`).
 
 ## Related documents
 
-- [`tech_stack.md`](tech_stack.md) — versões de linguagem, framework e ferramentas
-- [`architecture.md`](architecture.md) — camadas e responsabilidades
-- [`domain_rules.md`](domain_rules.md) — regras que as Actions implementam
+- [`architecture.md`](architecture.md) — camadas e o que cada uma não faz
+- [`domain_rules.md`](domain_rules.md) — regras que as Actions e policies implementam
+- [`tech_stack.md`](tech_stack.md) — versões, comandos e arranjo dos testes

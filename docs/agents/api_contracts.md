@@ -6,61 +6,54 @@
 
 ### HTTP endpoints
 
-Sem esquema OpenAPI nem GraphQL servido pela aplicação. Contrato lido de `routes/api.php`, `app/Http/Requests/Api/Integrations/`, `app/Http/Resources/Integrations/` e `tests/Feature/Api/Integrations/`.
+API servidor-a-servidor para o n8n (`routes/api.php`), sempre no host da empresa: `https://<subdominio>.<PRODUCT_DOMAIN>/api/integrations/...`.
 
-Contratos da fase de empresas: `.spec/features/fase-1-empresas/openapi.yaml` (webhook de saída) e `asyncapi.yaml` (canal por empresa).
+| Method | Path (após `/api/integrations`) | Request | Controller → Action | Sucesso |
+|---|---|---|---|---|
+| POST | `/whatsapp/inbound` | `WhatsappInboundRequest` | `WhatsappInboundController` → `ReceiveWhatsappMessage`, `RecordWhatsappStatuses` | 200 |
+| GET | `/conversations/{conversation}` | — | `ConversationController::show` | 200 |
+| POST | `/conversations/{conversation}/ai-messages` | `AiMessageRequest` | `storeAiMessage` → `RecordAiMessage` | 201 (200 na repetição) |
+| POST | `/conversations/{conversation}/handoff` | `HandoffRequest` | `handoff` → `HandOffFromAi` | 200 |
+| POST | `/conversations/{conversation}/close` | `CloseByAiRequest` | `close` → `CloseConversationByAi` | 200 |
+| POST | `/ai-fallback` | `AiFallbackRequest` | `AiFallbackController` → `AiFallbackAlerter` | 202 |
 
-Hosts (`IdentifyTenantByHost`; domínio do produto em `PRODUCT_DOMAIN`):
+Autenticação e guarda (todas as rotas):
 
-| Host | Answer |
-|---|---|
-| `subdominio.dominio-do-produto` de empresa pronta (no Sail, `exemplo.localhost`, `exemplo2.localhost`) | rotas de empresa, dentro do banco dela |
-| domínio do produto (domínio central; banco central) | `GET /` 200 com a página do produto; `/up` 200; `/admin`, rotas de arquivo, Livewire, `broadcasting/auth` e `/api/integrations/*` 404 |
-| subdomínio desconhecido ou de empresa não pronta | 404 em qualquer caminho |
-
-Família `/api/integrations` (servidor-a-servidor, cliente: n8n; sempre no host da empresa):
-
-| Method | Path | Handler | Success |
-|---|---|---|---|
-| POST | `/api/integrations/whatsapp/inbound` | `WhatsappInboundController` | 200 |
-| GET | `/api/integrations/conversations/{conversation}` | `ConversationController@show` | 200 |
-| POST | `/api/integrations/conversations/{conversation}/ai-messages` | `ConversationController@storeAiMessage` | 201 (nova) / 200 (repetição do mesmo `wamid`) |
-| POST | `/api/integrations/conversations/{conversation}/handoff` | `ConversationController@handoff` | 200 |
-| POST | `/api/integrations/conversations/{conversation}/close` | `ConversationController@close` | 200 |
-| POST | `/api/integrations/ai-fallback` | `AiFallbackController` | 202 |
-
-Regras comuns:
-
-- Auth: header `X-Integration-Secret` igual ao segredo da API da empresa do host (`TenantSettings::integrationSecret()`, cifrado na tabela `settings`; `EnsureIntegrationSecret`, comparação `hash_equals`). Sem usuário logado. O segredo nasce em `tenants:create` e é trocado por `tenants:settings <empresa> --new-secret`.
-- Limite: limiter `integrations`, 300 requisições por minuto por IP, contado por empresa (chave `integrations:<empresa>:<ip>`, `AppServiceProvider`); resposta traz `X-RateLimit-Limit: 300`.
-- `{conversation}` numérico; resolvido com `Conversation::withSimulations()` (enxerga simulações).
+- Cabeçalho `X-Integration-Secret` com o segredo da empresa do host (`EnsureIntegrationSecret`); o segredo fica cifrado na tabela `settings` do banco da empresa (`TenantSettings::integrationSecret()`), é lido a cada requisição e nunca vem do ambiente.
+- Sem usuário logado; `{conversation}` é numérico (`whereNumber`) e inclui conversas simuladas (`Conversation::withSimulations()`).
+- Limite: 300 requisições por minuto por empresa e IP (limiter `integrations`, `AppServiceProvider`).
 
 Erros comuns:
 
-| Status | When | Body |
+| Status | Quando | Corpo |
 |---|---|---|
-| 401 | segredo ausente, errado ou de outra empresa | `{"message": "Segredo de integração inválido."}` |
-| 404 | empresa sem segredo gravado (rotas desligadas), conversa inexistente nesta empresa (mesmo que o id exista em outra), rota inexistente, host sem empresa pronta | `{"message": "Recurso não encontrado"}` |
-| 409 | `ConversationActionNotAllowed` | `{"message": "A conversa não está com a IA"}`, `"Nenhuma etapa de atendimento humano ativa"`, `"Motivo de fechamento desconhecido"`, `"Motivo de fechamento inativo"` |
-| 422 | validação do FormRequest | `message` em português + `errors` |
-| 429 | limite de requisições | padrão do framework |
+| 404 | host desconhecido, empresa não pronta ou domínio central (`IdentifyTenantByHost`, `EnsureTenant`); empresa sem segredo gravado; conversa inexistente; id não numérico | `{"message": "Recurso não encontrado"}` (renderização de `api/*` em `bootstrap/app.php`) |
+| 401 | segredo ausente ou errado | `{"message": "Segredo de integração inválido."}` |
+| 409 | pré-condição da Action violada (`ConversationActionNotAllowed`) | `{"message": "A conversa não está com a IA"}` |
+| 422 | validação do FormRequest, mensagens em português | `{"message": "...", "errors": {...}}` |
+| 429 | limite `integrations` excedido | resposta padrão do throttle |
 
 #### POST `/whatsapp/inbound`
 
-Request: objeto `value` do webhook da Meta, repassado como veio (`WhatsappInboundRequest`). Obrigatórios por item de `messages`: `id` (até 100), `from` (até 30); `type` opcional (até 30). `metadata.phone_number_id` identifica o número da empresa. `statuses` aplica situação de entrega.
+- Corpo: o objeto `value` do webhook da Meta, repassado como veio.
+- Validação: `messages.*.id` (obrigatório, até 100), `messages.*.from` (obrigatório, até 30), `messages.*.type` (até 30); `metadata`, `contacts`, `statuses`, `messages` opcionais.
+- `metadata.phone_number_id` diz por qual número da empresa a mensagem chegou.
+
+Requisição (`tests/Fixtures/meta/inbound-mixed.json`, recortada):
 
 ```json
 {
   "messaging_product": "whatsapp",
-  "metadata": { "display_phone_number": "5511900000001", "phone_number_id": "100000000000001" },
-  "contacts": [{ "profile": { "name": "Cliente Exemplo" }, "wa_id": "5511900000000" }],
+  "metadata": { "display_phone_number": "5511999990001", "phone_number_id": "100000000000001" },
+  "contacts": [ { "profile": { "name": "Mariana" }, "wa_id": "5511999990000" } ],
   "messages": [
-    { "from": "5511900000000", "id": "wamid.t1", "timestamp": "1760000000", "type": "text", "text": { "body": "Oi, tudo bem?" } }
+    { "from": "5511999990000", "id": "wamid.demo.text", "timestamp": "1760000000", "type": "text", "text": { "body": "Oi! Preciso de um orçamento para sexta." } },
+    { "from": "5511999990000", "id": "wamid.demo.audio", "timestamp": "1760000010", "type": "audio", "audio": { "id": "1000000000000001", "mime_type": "audio/ogg; codecs=opus", "sha256": "abc", "voice": true } }
   ]
 }
 ```
 
-Response 200: 1 item em `results` por mensagem, na ordem. `status`: `recorded`, `duplicate`, `ignored`, `invalid` (`App\Enums\InboundStatus`). `invalid` traz `error`. Conversa aberta e com a IA traz também `history`, `previous`, `has_more_previous`, `ai_messages`, `ai`, `knowledge`, `now`; fora da IA, só `conversation` e `message`.
+Resposta 200, conversa com a IA (`tests/Feature/Api/Integrations/InboundTest.php`):
 
 ```json
 {
@@ -77,177 +70,195 @@ Response 200: 1 item em `results` por mensagem, na ordem. `status`: `recorded`, 
         "returning": false,
         "is_simulation": false,
         "whatsapp": null,
-        "contact": { "id": 7, "name": "Cliente Exemplo", "phone": "+5511900000000" }
+        "contact": { "id": 7, "name": "Mariana", "phone": "+5511999990000" }
       },
       "history": [
-        { "id": 31, "type": "inbound", "kind": "text", "body": "Oi, tudo bem?", "author": null, "media_id": null, "reply_to": null, "created_at": "2026-12-18T12:00:00+00:00" }
+        { "id": 31, "type": "inbound", "kind": "text", "body": "Oi, Zeta!", "author": null, "media_id": null, "reply_to": null, "created_at": "2026-11-10T15:00:00+00:00" }
       ],
       "previous": [],
       "has_more_previous": false,
       "ai_messages": { "sent": 0, "limit": 30, "remaining": 30 },
       "ai": { "name": "IA", "google_reviews_url": null, "business_hours": "em horário comercial" },
-      "knowledge": [],
-      "now": "2026-12-18T09:00:00-03:00",
-      "message": { "id": 31, "type": "inbound", "kind": "text", "body": "Oi, tudo bem?", "author": null, "media_id": null, "reply_to": null, "created_at": "2026-12-18T12:00:00+00:00" }
+      "knowledge": [ { "title": "Primavera Sound", "keywords": "primavera", "content": "Festival em Interlagos." } ],
+      "now": "2026-11-10T12:00:00-03:00",
+      "message": { "id": 31, "type": "inbound", "kind": "text", "body": "Oi, Zeta!", "author": null, "media_id": null, "reply_to": null, "created_at": "2026-11-10T15:00:00+00:00" }
     }
   ],
   "statuses_applied": 0
 }
 ```
 
-Campos do estado (`ConversationStateResource`):
+Campos por item de `results`:
 
-| Field | Meaning |
+| `status` | Campos |
 |---|---|
-| `conversation.with_ai` | aberta e na etapa da IA |
-| `conversation.stage` | nome da etapa; `null` em conversa fechada sem etapa |
-| `conversation.returning` | o contato tem conversa anterior a esta |
-| `conversation.whatsapp` | `{phone_number_id, label}` do número de saída; `null` em simulação ou sem número ativo |
-| `previous[]` | `id`, `opened_at`, `closed_at`, `reason`, `summary`; só o primeiro traz `messages` |
-| `ai` | exatamente `name` (`services.n8n.ai_name`; `N8N_AI_NAME` ausente ou vazio vale `IA`), `google_reviews_url` (`services.ai.google_reviews_url`, nulo por padrão) e `business_hours` (`services.ai.business_hours`) |
-| `knowledge[]` | `title`, `keywords`, `content` |
-| `now` | hora ISO 8601 no fuso de exibição da empresa (`LocalTime::timezone()`; padrão `America/Sao_Paulo`) |
+| `recorded`, `duplicate` | `wamid`, `status`, `conversation`, `message`; com a conversa aberta e com a IA, também `history`, `previous`, `has_more_previous`, `ai_messages`, `ai`, `knowledge`, `now` |
+| `ignored` (reação) | `wamid`, `status` |
+| `invalid` | `wamid`, `status`, `error` |
 
-Campos da mensagem (`MessageResource`):
+- `conversation.whatsapp`: `{ "phone_number_id": "100000000000001", "label": "Principal" }` ou `null` (sem número ativo, ou simulação).
+- `previous[]`: `id`, `opened_at`, `closed_at`, `reason`, `summary`; só o primeiro item traz `messages`.
+- `message.author`: só em nota (`team` para orientação da equipe, `ai` para nota da IA).
+- `message.reply_to`: `{ id, type, author, excerpt }` quando a mensagem citada é `inbound`, `outbound` ou `ai`.
+- `message.media_id`: id da mídia na Meta, para o n8n baixar o arquivo.
 
-| Field | Meaning |
-|---|---|
-| `type` | `inbound`, `outbound`, `ai`, `note` |
-| `kind` | `text`, `audio`, `image`, `document`, `sticker`, `location`, `contacts`, `unsupported` |
-| `author` | só em nota: `team` (orientação da equipe à IA) ou `ai`; `null` nos demais |
-| `reply_to` | `null` ou `{id, type, author, excerpt}` com `author` = `lead`, `team`, `ai` |
-
-#### GET `/conversations/{conversation}`
-
-Response 200: mesmo estado com histórico do item de `results` acima, sem `wamid`, `status` e `message`. Chaves de primeiro nível: `conversation`, `history`, `previous`, `has_more_previous`, `ai_messages`, `ai`, `knowledge`, `now`.
-
-#### POST `/conversations/{conversation}/ai-messages`
-
-Request (`AiMessageRequest`): `body` obrigatório, até 4000; `wamid` opcional, até 100.
-
-```json
-{ "body": "Olá! Como posso ajudar?", "wamid": "wamid.ai1" }
-```
-
-Response 201 (200 quando o mesmo `wamid` já é de uma mensagem da IA desta conversa):
+Status de entrega no mesmo endpoint:
 
 ```json
 {
-  "message": { "id": 32, "type": "ai", "kind": "text", "body": "Olá! Como posso ajudar?", "author": null, "media_id": null, "reply_to": null, "created_at": "2026-12-18T12:00:05+00:00" },
+  "messaging_product": "whatsapp",
+  "statuses": [ { "id": "wamid.equipe1", "status": "delivered", "timestamp": "1794322800", "recipient_id": "5511999990000" } ]
+}
+```
+
+Resposta: `{"results": [], "statuses_applied": 1}`. Status de mensagem desconhecida conta 0.
+
+#### GET `/conversations/{conversation}`
+
+- Resposta 200: o mesmo bloco de estado com histórico (`conversation`, `history`, `previous`, `has_more_previous`, `ai_messages`, `ai`, `knowledge`, `now`), também para conversa com a equipe ou fechada.
+
+#### POST `/conversations/{conversation}/ai-messages`
+
+| Campo | Regra |
+|---|---|
+| `body` | obrigatório, até 4.000 caracteres |
+| `wamid` | opcional, até 100; vazio conta como ausente |
+
+```json
+{ "body": "Fazemos sim!", "wamid": "wamid.bela1" }
+```
+
+Resposta 201:
+
+```json
+{
+  "message": { "id": 32, "type": "ai", "kind": "text", "body": "Fazemos sim!", "author": null, "media_id": null, "reply_to": null, "created_at": "2026-11-10T15:01:00+00:00" },
   "ai_messages": { "sent": 1, "limit": 30, "remaining": 29, "limit_reached": false }
 }
 ```
 
-- 409 "A conversa não está com a IA": fechada ou em etapa humana.
-- 422: "Informe o texto da mensagem.", "A mensagem pode ter no máximo 4000 caracteres."
+- Repetição com o mesmo `wamid` na mesma conversa: 200 com a mensagem já gravada, mesmo que a conversa tenha saído da IA.
+- `wamid` já usado por outra mensagem: grava sem o id.
+- 409 quando a conversa está fechada ou com a equipe.
 
 #### POST `/conversations/{conversation}/handoff`
 
-Request (`HandoffRequest`): `summary` obrigatório, até 4000.
+- `summary`: obrigatório, até 4.000 caracteres.
 
 ```json
 { "summary": "RESUMO DO ATENDIMENTO\nCliente quer orçamento" }
 ```
 
-Response 200: só `conversation` (sem `history`).
+Resposta 200:
 
 ```json
 {
   "conversation": {
     "id": 12, "with_ai": false, "closed": false, "closing_reason": null, "stage": "ATENDIMENTO",
     "returning": false, "is_simulation": false, "whatsapp": null,
-    "contact": { "id": 7, "name": "Cliente Exemplo", "phone": "+5511900000000" }
+    "contact": { "id": 7, "name": "Mariana", "phone": "+5511999990000" }
   }
 }
 ```
 
-- 409: "A conversa não está com a IA", "Nenhuma etapa de atendimento humano ativa".
-- 422: "Informe o resumo do atendimento.", "O resumo pode ter no máximo 4000 caracteres."
+- 409: "A conversa não está com a IA"; "Nenhuma etapa de atendimento humano ativa".
 
 #### POST `/conversations/{conversation}/close`
 
-Request (`CloseByAiRequest`): `reason` obrigatório, 1 das chaves de `AiClosingReasons::apiKeys()` (`price`, `disrespect`, `other`); `summary` obrigatório, até 2000.
+| Campo | Regra |
+|---|---|
+| `reason` | obrigatório; `price`, `disrespect` ou `other` (`AiClosingReasons::apiKeys()`); `no_reply` é recusado com 422 |
+| `summary` | obrigatório, até 2.000 caracteres |
 
 ```json
 { "reason": "price", "summary": "Cliente insistiu em preço baixo" }
 ```
 
-Response 200: só `conversation`, com `"closed": true` e `"closing_reason": "Preço"`.
-
-- 409: "A conversa não está com a IA", "Motivo de fechamento desconhecido", "Motivo de fechamento inativo".
-- 422: "Motivo inválido.", "Informe o resumo do atendimento.", "O resumo pode ter no máximo 2000 caracteres."
+- Resposta 200: bloco `conversation` com `"closed": true` e `"closing_reason": "Preço"`.
+- 409: conversa fechada ou com a equipe; motivo sem registro ativo.
 
 #### POST `/ai-fallback`
 
-Request (`AiFallbackRequest`): `feature` e `provider` até 60, `reason` até 1000, `status` inteiro 100-599 opcional, `paused` e `fallback_failed` booleanos obrigatórios, `fallback_reason` até 1000 opcional.
+| Campo | Regra |
+|---|---|
+| `feature`, `provider` | obrigatórios, até 60 |
+| `reason` | obrigatório, até 1.000 |
+| `status` | opcional, inteiro de 100 a 599 |
+| `paused`, `fallback_failed` | obrigatórios, booleanos |
+| `fallback_reason` | opcional, até 1.000 |
 
 ```json
 { "feature": "ai", "provider": "anthropic", "reason": "HTTP 529 overloaded", "status": 529, "paused": true, "fallback_failed": false }
 ```
 
-Response 202:
+Resposta 202: `{"message": "Incidente registrado"}`.
 
-```json
-{ "message": "Incidente registrado" }
-```
+#### Rotas web autenticadas
 
-- Efeito: log de erro e `AiFallbackAlertMail` (alerta "IA de Fallback") em fila para usuários com papel de nível ≥ Administrador, no máximo 1 a cada `services.ai_fallback.alert_every_minutes` (padrão 60) (`AiFallbackAlerter`).
+Sessão do painel (`auth`), no host da empresa (`routes/web.php`):
 
-Família web (no host da empresa; sessão do painel, middleware `auth`; visitante é redirecionado ao login do Filament no mesmo host):
-
-| Method | Path | Name | Notes |
+| Method | Path | Nome | Resposta |
 |---|---|---|---|
-| GET | `/` | `home` | no host da empresa redireciona para `/admin`; no domínio central mostra `central.blade.php` |
-| GET | `/media/{message}` | `media.show` | mídia de uma mensagem |
-| GET | `/media/{message}/preview` | `media.preview` | bytes do PDF para a miniatura |
-| GET | `/quick-messages/{quickMessage}/images/{index}` | `quick-messages.image` | imagem de mensagem rápida |
-| GET | `/admin/marketing/exportar-emails` | `marketing.export-emails` | CSV; exige `can:exportContacts,App\Models\Contact` |
-| GET | `/admin/marketing/contatos-sem-email` | — | redireciona para `/admin/marketing/publico?filters[email][value]=0` |
-| GET | `/up` | — | health check do framework |
+| GET | `/media/{message}` | `media.show` | redireciona para URL assinada do S3; 404 se o caminho não é de mídia (`Message::isMediaPath`) |
+| GET | `/media/{message}/preview` | `media.preview` | bytes do PDF pela aplicação |
+| GET | `/quick-messages/{quickMessage}/images/{index}` | `quick-messages.image` | imagem pela aplicação; policy `view`; 404 fora de `quick-messages/` |
+| GET | `/admin/marketing/exportar-emails` | `marketing.export-emails` | CSV gerado na hora; `can:exportContacts` |
+| GET | `/` | `home` | dentro de empresa: redireciona para `/admin`; domínio central: view `central` |
+| GET | `/up` | — | health check do Laravel |
 
 ### Message formats
 
-Filas (`config/queue.php`: conexão padrão `database`, com `jobs`, `job_batches` e `failed_jobs` no banco central; falhas via `database-uuids`; sem fila de mensagens mortas separada). O payload de todo job despachado dentro de uma empresa leva o id dela (`QueueTenancyBootstrapper`) e o worker roda o job nessa empresa:
+#### Webhook do sistema para o n8n
 
-| Job | Queue | Payload | Tries | Backoff (s) | On final failure |
-|---|---|---|---|---|---|
-| `DeliverWhatsappMessage` | `whatsapp` | `messageId: int`, `then: list<int>` (próximas a entregar, em ordem) | 3 | 10, 60 | mensagem fica `delivery_status = failed` com `delivery_error` |
-| `ProcessInboundMedia` | `media` | `messageId: int` | 3 | 10, 60 | `failed()` chama `giveUp`: mensagem sem arquivo recebe o motivo da falha |
-| `AiFallbackAlertMail`, `AiReplyFailedMail`, `RefusedWhatsappNumberMail` | padrão | mailable `ShouldQueue` | padrão | padrão | `failed_jobs` |
+- Cliente: `HttpN8nClient` (`triggerSimulation`, `triggerReply`); URL em `services.n8n.simulation_webhook_url`.
+- Cabeçalho `X-Platform-Secret` com `N8N_PLATFORM_SECRET`, 1 para todas as empresas; o segredo da API da empresa nunca é enviado.
+- Timeout `services.n8n.simulation_timeout` (padrão 5 s); resposta não 2xx ou falha de conexão vira `N8nUnavailable`. Sem retentativa.
 
-- `DeliverWhatsappMessage`: timeout de 90 s; só retenta falha que comprovadamente não chegou à Meta; recusa ou envio sem confirmação marca `failed` sem reenviar.
-
-Broadcast (Reverb, um canal privado por empresa, `atendimento.{tenant}` — `App\Support\TenantChannel`; autorizado por `AtendimentoChannel::join` só quando o canal é o da empresa do host e a pessoa acessa o painel `admin`; canal de outra empresa responde 403):
-
-| Event name | Class | Payload |
-|---|---|---|
-| `conversation.changed` | `ConversationChanged` | `conversation_id`, `stage_id`, `assigned_user_id`, `closed` |
-| `stages.changed` | `StagesChanged` | — |
-| `message.received` | `MessageReceived` | `conversation_id`, `assigned_user_id`, `pending`, `contact_name`, `preview` (até 120), `stage_id`, `stage_has_people` |
-| `conversation.handed-off` | `ConversationHandedOff` | `conversation_id`, `contact_name`, `stage_name`, `ai_name`, `stage_id`, `stage_has_people` |
-| `conversation.closed-by-ai` | `ConversationClosedByAi` | `conversation_id`, `contact_name`, `reason_name`, `ai_name` |
-
-- Envio: `App\Support\Realtime`, depois do commit; falha de broadcast é reportada e não interrompe a operação.
-
-Webhook de saída para o n8n (`HttpN8nClient`, `N8nClient::triggerReply` e `triggerSimulation`): `POST services.n8n.simulation_webhook_url`, header `X-Platform-Secret` com o segredo da plataforma (`N8N_PLATFORM_SECRET`, um só para todas as empresas; o segredo da API de uma empresa nunca é enviado). `company_url` é a base da URL da empresa (`TenantUrl::base()`: esquema e porta de `APP_URL`, host da empresa). URL ou segredo da plataforma vazio: nada é enviado.
+Exemplo (empresa `exemplo`, domínio do produto da suíte):
 
 ```json
-{ "conversation_id": 12, "message_id": 31, "company_url": "https://exemplo.produto.test" }
+{
+  "conversation_id": 12,
+  "message_id": 31,
+  "company_url": "http://exemplo.produto.test"
+}
 ```
 
-Comandos artisan (contrato de terminal):
+- `company_url` é a base da empresa em que a chamada foi feita (`TenantUrl::base()`); o n8n volta à API por esse endereço.
 
-| Command | Input | Output |
-|---|---|---|
-| `tenants:create {name} {subdomain} {admin_name} {admin_email}` | nome da empresa, subdomínio, nome e e-mail da primeira pessoa | código 0: endereço, e-mail, senha gerada e segredo da API (uma única vez); senão o campo recusado, o banco pré-existente, ou o passo que falhou e o estado final (`desfeita`, `não pronta`) |
-| `tenants:settings {subdomain} {--new-secret} {--timezone=}` | empresa e uma ou as duas operações | segredo novo (uma única vez) e confirmação do fuso; código diferente de 0 para empresa ou fuso inexistente, sem mudar nada |
-| `tenants:each {comando} {--local-time=HH:MM}` | comando a rodar em cada empresa pronta | código 1 quando alguma empresa falhou; a falha vai ao log com o subdomínio |
-| `tenants:migrate` | — | aplica `database/migrations/tenant` em cada empresa pronta; informa a que falhou e segue |
+#### Filas
 
-Na suíte os mesmos contratos rodam na empresa `principal` e, em `tests/Tenancy`, nas empresas `a` e `b` (bancos `teste_empresa_`).
+Conexão `database`; tabelas `jobs`, `job_batches`, `failed_jobs` no banco central (`config/queue.php`). O payload leva o id da empresa (`QueueTenancyBootstrapper`); 1 worker atende todas.
+
+| Job | Fila | Payload | Tentativas | Falha final |
+|---|---|---|---|---|
+| `DeliverWhatsappMessage` | `whatsapp` | `messageId`, `then` (ids a entregar em seguida, em ordem) | 3; espera 10 s e 60 s; timeout 90 s | mensagem `failed` com "A Meta não respondeu; tente de novo"; segue para a próxima da lista |
+| `ProcessInboundMedia` | `media` | `messageId` | 3; espera 10 s e 60 s | `meta.error` gravado; áudio fica com "Não foi possível transcrever o áudio" |
+
+- `DeliverWhatsappMessage` só retenta falha que não chegou à Meta (`WhatsappSendFailed::$transient`); recusa ou falta de confirmação marca `failed` sem retentar.
+- Mensagem marcada `meta.delivery.sending` por rodada anterior interrompida não é reenviada: fica `failed` com "Sem confirmação da Meta: confira com o cliente antes de reenviar".
+- Não há fila de mensagens mortas própria além de `failed_jobs`.
+- E-mails de alerta entram na fila por `Mail::...->queue()` (`AiReplyFailedMail`).
+
+#### Eventos de tempo real
+
+Canal privado da empresa: `atendimento.{id da empresa}` (`TenantChannel::PATTERN` = `atendimento.{tenant}`); autorização em `AtendimentoChannel::join` (a empresa do host é a do canal e o usuário entra no painel). Todos `ShouldBroadcastNow`, enviados depois do commit por `App\Support\Realtime`.
+
+| Evento (`broadcastAs`) | Payload |
+|---|---|
+| `conversation.changed` | `conversation_id`, `stage_id`, `assigned_user_id`, `closed` |
+| `stages.changed` | vazio |
+| `message.received` | `conversation_id`, `assigned_user_id`, `pending`, `contact_name`, `preview` (até 120), `stage_id`, `stage_has_people` |
+| `conversation.handed-off` | `conversation_id`, `contact_name`, `stage_name`, `ai_name`, `stage_id`, `stage_has_people` |
+| `conversation.closed-by-ai` | `conversation_id`, `contact_name`, `reason_name`, `ai_name` |
+
+```json
+{ "conversation_id": 12, "stage_id": 2, "assigned_user_id": null, "closed": false }
+```
 
 ## Related documents
 
-- [`domain_rules.md`](domain_rules.md) — regras por trás de cada resposta e recusa
-- [`data_model.md`](data_model.md) — tabelas que os payloads refletem
-- [`dependencies.md`](dependencies.md) — serviços chamados e filas usadas
+- [`domain_rules.md`](domain_rules.md) — regras por trás de cada resposta e de cada 409
+- [`data_model.md`](data_model.md) — tabelas lidas e gravadas por estes contratos
+- [`architecture.md`](architecture.md) — middlewares e fluxos de entrada e saída
+- [`dependencies.md`](dependencies.md) — n8n, Meta, filas e Reverb

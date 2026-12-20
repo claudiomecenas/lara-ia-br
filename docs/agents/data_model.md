@@ -6,158 +6,169 @@
 
 ### Entities
 
-Dois esquemas. O **banco central** (3 migrations em `database/migrations/`) guarda só as empresas, os domínios e as filas. Cada **banco de empresa** (20 migrations em `database/migrations/tenant/`, esquema inicial consolidado: 1 arquivo por tabela) guarda as tabelas de negócio. Models em `app/Models/`. Toda tabela de entidade tem `id` e `timestamps`, salvo indicação.
+2 bancos PostgreSQL: o banco central (plataforma) e 1 banco por empresa (negócio). Não há chave de empresa nas tabelas de negócio: a separação é o próprio banco.
 
 #### Banco central
 
-| Table | Model | Columns | Invariants |
-|---|---|---|---|
-| `tenants` | `App\Models\Tenant` | `id` string (o subdomínio), `name`, `ready_at` timestamp nulo, `data` json nulo | PK `id`; pronta = `ready_at` preenchido (`isReady()`, escopo `ready()`) |
-| `domains` | model do pacote | `domain`, `tenant_id` (FK `tenants`) | `domain` único |
-| `jobs`, `job_batches`, `failed_jobs` | — | tabelas de fila do framework | o payload do job leva o id da empresa |
+Migrations em `database/migrations` (3 arquivos), aplicadas por `migrate`.
 
-- Não há tabela de usuários, contatos, sessões nem cache no banco central (`tests/Tenancy/CentralSchemaTest.php`).
-- Nome do banco de uma empresa: `tenancy.database.prefix` (`TENANT_DB_PREFIX`, padrão `empresa_`) + subdomínio com `-` trocado por `_` (`Tenant::databaseName()`). Exemplos locais: `empresa_exemplo` e `empresa_exemplo2`; na suíte, `teste_empresa_principal`, `teste_empresa_a`, `teste_empresa_b`.
+| Tabela | Colunas | Notas |
+|---|---|---|
+| `tenants` | `id` string PK (o subdomínio), `name`, `ready_at` nullable, `data` json nullable, timestamps | `App\Models\Tenant`; só empresa com `ready_at` responde (escopo `ready`) |
+| `domains` | `id`, `domain` único (255), `tenant_id` FK → `tenants.id` (cascata em update e delete), timestamps | 1 domínio por empresa: `subdominio.dominio-do-produto` |
+| `jobs` | `id`, `queue` (índice), `payload`, `attempts`, `reserved_at`, `available_at`, `created_at` | fila de todas as empresas |
+| `job_batches` | `id` string PK, `name`, contadores, `failed_job_ids`, `options`, datas | |
+| `failed_jobs` | `id`, `uuid` único, `connection`, `queue`, `payload`, `exception`, `failed_at` | |
+
+- Não existe tabela `users` nem `sessions` no banco central.
 
 #### Banco da empresa
 
-As tabelas abaixo existem em cada banco de empresa.
+Migrations em `database/migrations/tenant` (20 arquivos, 1 por tabela), aplicadas por `tenants:migrate` e por `CreateTenant`; a última chama `InitialContent::install()`.
 
 #### `contacts` — `App\Models\Contact`
 
-| Column | Type | Notes |
+| Coluna | Tipo | Notas |
 |---|---|---|
+| `id` | bigint PK | |
 | `name` | string(150) | |
-| `phone` | string(20) | único; canônico E.164 (mutator lança `InvalidArgumentException`) |
-| `is_simulation` | boolean | padrão `false` |
-| `email` | string(255) nulo | e-mail principal |
-| `uf` | char(2) nulo | indexado |
-| `uf_is_manual` | boolean | padrão `false` |
-| `city` | string(120) nulo | |
-| `person_type` | string(20) nulo | `person`, `company` |
-| `birthday` | date nulo | |
-| `marketing_consent` | string(20) | `unknown` (padrão), `granted`, `refused` |
-| `marketing_consent_at` | timestamp nulo | |
-| `source` | string(20) | `whatsapp`, `manual` (padrão), `simulation` (`App\Enums\ContactSource`); indexado |
-| `wa_id` | string(20) nulo | id da Meta para envio; `Contact::whatsappRecipient()` usa o `wa_id` e, sem ele, os dígitos de `phone` |
-| `inbound_cutoff_at` | timestamp nulo | corte da janela de 24 h após troca de telefone |
-| `deleted_at` | timestamp nulo | soft delete |
+| `phone` | string(20) único | canônico E.164 (mutator + `PhoneNormalizer`) |
+| `wa_id` | string(20) nullable | id da Meta; destino das respostas |
+| `email` | string(255) nullable | e-mail principal |
+| `uf` | char(2) nullable, índice | derivada do telefone, salvo `uf_is_manual` |
+| `city` | string(120) nullable | |
+| `uf_is_manual` | boolean, padrão false | |
+| `person_type` | string(20) nullable | `person`, `company` |
+| `birthday` | date nullable | |
+| `source` | string(20), padrão `manual`, índice | `whatsapp`, `manual`, `simulation` |
+| `is_simulation` | boolean, padrão false | contato sintético do simulador |
+| `marketing_consent` | string(20), padrão `unknown` | `unknown`, `granted`, `refused` |
+| `marketing_consent_at` | timestamp nullable | |
+| `inbound_cutoff_at` | timestamp nullable | mensagens anteriores não contam para a janela de 24 h |
+| `deleted_at` | timestamp nullable | soft delete |
 
-- Relações: `conversations`, `emails`, `activeEmails`, `phones`.
+- Relações: `conversations`, `emails` (`contact_emails`), `phones` (`contact_phones`).
 
 #### `contact_emails` — `App\Models\ContactEmail`
 
-- `contact_id` (FK, cascade), `email` string(255), `source` string(20) (`manual` padrão, `conversation`; `App\Enums\ContactEmailSource`), `message_id` (FK nula), `removed_at`, `removed_by_user_id`, `alert` string(20) nulo (`suspected_typo`, `other_contact`), `alert_conversation_id`, `reviewed_at`, `reviewed_by_user_id`.
-- Único: (`contact_id`, `email`). Índice: (`alert`, `reviewed_at`).
+- `contact_id` FK (cascata), `email` (255), `source` (`manual`, `conversation`), `message_id` FK nullable, `removed_at`, `removed_by_user_id`, `alert` (`suspected_typo`, `other_contact`), `alert_conversation_id`, `reviewed_at`, `reviewed_by_user_id`.
+- Único `(contact_id, email)`; índice `(alert, reviewed_at)`.
 
 #### `contact_phones` — `App\Models\ContactPhone`
 
-- `contact_id` (FK, cascade), `phone` string(20) único na tabela, `kind` string(20) (`previous`, `other`), `created_by_user_id` (FK nula).
+- `contact_id` FK (cascata), `phone` (20) único, `kind` (`previous`, `other`), `created_by_user_id` FK nullable.
 
 #### `contact_merges` — `App\Models\ContactMerge`
 
-- `contact_id` (FK, cascade; quem ficou), `absorbed` json (fotografia do absorvido), `primary_phone` string(20), `user_id` (FK nula).
+- `contact_id` FK (cascata, o contato que ficou), `absorbed` json (retrato do contato apagado), `primary_phone`, `user_id` FK nullable.
 
 #### `stages` — `App\Models\Stage`
 
-- `name` string(100), `color` string(7), `position` int (indexado), `is_active` boolean, `handled_by_ai` boolean (padrão `false`), `receives_ai_handoff` boolean (padrão `false`).
-- Relações: `conversations`, `users` (pivô `stage_user`, PK composta `stage_id` + `user_id`, cascade nos dois lados).
+- `name` (100), `color` (7), `position` (índice), `is_active`, `handled_by_ai` (padrão false), `receives_ai_handoff` (padrão false).
+- Relações: `conversations`; `users` pela pivot `stage_user` (PK `(stage_id, user_id)`).
+- Etapa com conversa aberta não é apagada (`Stage::hasOpenConversations()`); conversa fechada fica sem etapa (`nullOnDelete`).
 
 #### `conversations` — `App\Models\Conversation`
 
-| Column | Type | Notes |
+| Coluna | Tipo | Notas |
 |---|---|---|
-| `contact_id` | FK `contacts` | cascade |
-| `stage_id` | FK `stages` nulo | `nullOnDelete`; nulo só em conversa fechada |
-| `assigned_user_id` | FK `users` nulo | `nullOnDelete` |
-| `position` | int | ordem manual na etapa |
-| `last_message_preview` | string(255) nulo | |
-| `last_message_at` | timestamp nulo | |
-| `unread_count` | int | padrão 0 |
-| `opened_at` | timestamp | |
-| `closed_at` | timestamp nulo | nulo = aberta |
-| `handed_off_at` | timestamp nulo | entregue pela IA e ainda sem atendente |
-| `closing_reason_id` | FK `closing_reasons` nulo | `restrictOnDelete` |
-| `summary` | text nulo | |
-| `closed_by_user_id` | FK `users` nulo | |
-| `closed_by_ai` | boolean | padrão `false` |
-| `ai_closure_reviewed_at` | timestamp nulo | |
-| `is_simulation` | boolean | indexado |
-| `whatsapp_number_id` | FK `whatsapp_numbers` nulo | `nullOnDelete` |
-| `last_inbound_at` | timestamp nulo | base da janela de 24 h |
-| `awaiting_reply_since` | timestamp nulo | |
-| `pinned_at`, `pinned_by_user_id` | timestamp / FK nulos | |
-| `ai_reply_failed_at` | timestamp nulo | indexado |
-| `ai_reply_requested_at` | timestamp nulo | |
+| `id` | bigint PK | |
+| `contact_id` | FK → `contacts`, cascata | |
+| `stage_id` | FK → `stages` nullable, `nullOnDelete` | |
+| `assigned_user_id` | FK → `users` nullable | atendente |
+| `position` | unsigned int, padrão 0 | ordem manual na etapa; nova entra no fim |
+| `last_message_preview` | string(255) nullable | até 120 caracteres |
+| `last_message_at` | timestamp nullable | |
+| `unread_count` | unsigned int, padrão 0 | |
+| `opened_at` | timestamp | preenchido na criação |
+| `closed_at` | timestamp nullable | fechada quando preenchido |
+| `closing_reason_id` | FK → `closing_reasons` nullable, `restrictOnDelete` | |
+| `summary` | text nullable | resumo do fechamento |
+| `closed_by_user_id` | FK → `users` nullable | |
+| `closed_by_ai` | boolean, padrão false | |
+| `ai_closure_reviewed_at` | timestamp nullable | |
+| `handed_off_at` | timestamp nullable | entregue pela IA e ainda sem dono |
+| `is_simulation` | boolean, padrão false, índice | escondida pelo escopo global `NotSimulated` |
+| `whatsapp_number_id` | FK → `whatsapp_numbers` nullable | número da conversa |
+| `last_inbound_at` | timestamp nullable | base da janela de 24 h |
+| `awaiting_reply_since` | timestamp nullable | cliente esperando resposta |
+| `pinned_at`, `pinned_by_user_id` | timestamp / FK nullable | fixada no quadro |
+| `ai_reply_failed_at` | timestamp nullable, índice | "a IA não respondeu" |
+| `ai_reply_requested_at` | timestamp nullable | pedido da equipe à IA |
 
-- Índices: (`stage_id`, `position`), (`contact_id`, `opened_at`).
-- Invariante no banco: `check (stage_id is not null or closed_at is not null)` — restrição `conversations_open_has_stage`.
-- Escopo global: `NotSimulated`; contornado por `withSimulations()`.
+- Índices: `(stage_id, position)`, `(contact_id, opened_at)`.
+- Restrição `conversations_open_has_stage`: `stage_id is not null or closed_at is not null`.
+- Invariante da aplicação: 1 conversa aberta por contato (`OpenConversation`).
+- Conversas anteriores do contato não têm ponteiro: são o contato mais `opened_at` (`Conversation::previousOf`).
 - Relações: `contact`, `stage`, `assignee`, `pinnedBy`, `closingReason`, `closedBy`, `whatsappNumber`, `messages`, `simulation`.
 
 #### `messages` — `App\Models\Message`
 
-| Column | Type | Notes |
+| Coluna | Tipo | Notas |
 |---|---|---|
-| `conversation_id` | FK | cascade |
+| `id` | bigint PK | |
+| `conversation_id` | FK → `conversations`, cascata | |
 | `type` | string(20) | `inbound`, `outbound`, `ai`, `note`, `event` |
-| `kind` | string(20) | padrão `text`; `audio`, `image`, `document`, `sticker`, `location`, `contacts`, `unsupported` |
-| `user_id` | FK `users` nulo | `nullOnDelete` |
-| `sender_name` | string nulo | |
+| `kind` | string(20), padrão `text` | `text`, `audio`, `image`, `document`, `sticker`, `location`, `contacts`, `unsupported` |
+| `user_id` | FK → `users` nullable | autor da equipe |
+| `sender_name` | string nullable | nome gravado (pessoa, IA ou produto) |
 | `body` | text | |
-| `wamid` | string(100) nulo | único (id da Meta) |
-| `media_path`, `media_mime` | string nulos | arquivo no disco `s3` |
-| `meta` | json nulo | `note` (`team`, `transfer`, `email_alert`, `phone_alert`), `for_ai`, `delivery`, `template`, `transcription`, `media_id`, `filename`, `caption` |
-| `delivery_status` | string(20) nulo | `pending`, `sent`, `delivered`, `read`, `failed` |
-| `delivery_error` | string(500) nulo | |
-| `whatsapp_number_id` | FK nulo | número que recebeu ou enviou |
-| `reply_to_message_id` | FK `messages` nulo | `nullOnDelete`; indexado |
+| `wamid` | string(100) nullable único | id da Meta; chave de idempotência |
+| `media_path`, `media_mime` | string nullable | arquivo no disco `s3`, pasta `whatsapp/<conversa>/` |
+| `meta` | json nullable | `note`, `template`, `delivery`, `transcription`, `filename`, `caption`, `error` |
+| `delivery_status` | string(20) nullable | `pending`, `sent`, `delivered`, `read`, `failed`; nulo quando nada é enviado |
+| `delivery_error` | string(500) nullable | |
+| `whatsapp_number_id` | FK → `whatsapp_numbers` nullable | número por onde chegou |
+| `reply_to_message_id` | FK → `messages` nullable, índice | mensagem citada |
 
-- Índice: (`conversation_id`, `id`).
+- Índice `(conversation_id, id)`.
+- Marcas de nota em `meta.note`: `team`, `transfer`, `email_alert`, `phone_alert`.
 
 #### Demais entidades
 
-| Table | Model | Columns | Invariants |
-|---|---|---|---|
-| `closing_reasons` | `ClosingReason` | `name` string(80), `position`, `is_active` | `name` único |
-| `simulations` | `Simulation` | `conversation_id`, `user_id`, `mode` (`new`, `client`), `phone`, `client_name`, `outcome` (`handoff`, `closed`, `abandoned`), `closing_reason`, `ai_messages`, `verdict` (`ok`, `wrong`), `comment`, `finished_at` | `conversation_id` único |
-| `whatsapp_numbers` | `WhatsappNumber` | `label` string(60), `phone` string(20), `phone_number_id` string(40), `is_default`, `is_active` | `phone` e `phone_number_id` únicos |
-| `whatsapp_templates` | `WhatsappTemplate` | `whatsapp_number_id` (restrict), `name` string(100), `language` (padrão `pt_BR`), `category` (`utility`, `marketing`), `body`, `uses_contact_name`, `uses_attendant_name`, `is_active` | único (`whatsapp_number_id`, `name`, `language`) |
-| `quick_messages` | `QuickMessage` | `title` string(80), `body` text nulo, `images` json nulo (até 5 caminhos em `quick-messages/`), `is_active`, `created_by_user_id` | `title` único |
-| `ai_knowledge` | `AiKnowledge` | `title` string(100), `keywords` string(300) nulo, `content` text, `status` (`testing` padrão, `active`, `inactive`), `expires_on` date nulo, `created_by_user_id`, `updated_by_user_id` | índice único `lower(title)` |
-| `team_board_columns` | — | `key` string(20) PK, `position` | sem `id` nem `timestamps` |
-| `users` | `User` | `name`, `email`, `password`, `notify_scope` (`all`, `mine` padrão), `sound_enabled`, `browser_notifications_enabled`, `stage_sorts` json, `board_settings` json, `board_position` int nulo, `recent_emojis` json | `email` único |
-| `roles` (+ tabelas do `spatie/laravel-permission`) | `Role` | colunas do pacote + `label` string(60), `level` smallint (padrão 10), `is_system` boolean | |
-| `settings` | `Setting` | `key` string, `value` text | `key` único; chaves `integration_secret` (valor cifrado com a chave da aplicação) e `display_timezone`; lida só por `App\Support\TenantSettings` |
+| Tabela | Model | Colunas e invariantes |
+|---|---|---|
+| `users` | `User` | `name`, `email` único, `password` (hash), `notify_scope` (`all`, `mine`; padrão `mine`), `sound_enabled`, `browser_notifications_enabled`, `stage_sorts` json, `board_settings` json, `board_position`, `recent_emojis` json |
+| `password_reset_tokens`, `sessions` | — | padrão do Laravel; a sessão fica no banco da empresa |
+| `roles` | `Role` | tabela do spatie + `label` (60), `level` (padrão 10), `is_system` |
+| `permissions`, `model_has_permissions`, `model_has_roles`, `role_has_permissions` | spatie | `teams` desligado (`config/permission.php`) |
+| `closing_reasons` | `ClosingReason` | `name` (80) único, `position`, `is_active` |
+| `whatsapp_numbers` | `WhatsappNumber` | `label` (60), `phone` único, `phone_number_id` (40) único, `is_default` (1 só padrão), `is_active` |
+| `whatsapp_templates` | `WhatsappTemplate` | `whatsapp_number_id` FK (`restrictOnDelete`), `name` (100), `language` (padrão `pt_BR`), `body`, `uses_contact_name`, `uses_attendant_name`, `category` (`utility`, `marketing`), `is_active`; único `(whatsapp_number_id, name, language)` |
+| `simulations` | `Simulation` | `conversation_id` FK único, `user_id` FK, `mode` (`new`, `client`), `phone`, `client_name`, `outcome` (`handoff`, `closed`, `abandoned`), `closing_reason`, `ai_messages`, `verdict` (`ok`, `wrong`), `comment`, `finished_at` |
+| `quick_messages` | `QuickMessage` | `title` (80) único, `body`, `images` json (até 5, pasta `quick-messages/`), `is_active`, `created_by_user_id` |
+| `ai_knowledge` | `AiKnowledge` | `title` (100) único por `lower(title)`, `keywords` (300), `content`, `status` (`testing`, `active`, `inactive`; padrão `testing`), `expires_on` date, `created_by_user_id`, `updated_by_user_id` |
+| `team_board_columns` | — | `key` (20) PK, `position` |
+| `settings` | `Setting` | `key` único, `value` text; lida e gravada só por `TenantSettings` (`integration_secret` cifrado, `display_timezone`) |
 
 ### Storage
 
-| Item | Value |
+| Item | Valor |
 |---|---|
-| Engine | PostgreSQL 18 (`compose.yaml`: `postgres:18-alpine`); extensão `unaccent` criada por migration; SQL próprio do Postgres no código (`pg_advisory_xact_lock`, `unaccent(lower(...))`, índice por expressão, `check`) |
-| ORM | Eloquent (Laravel ^13.17) |
-| Schema location | central: `database/migrations/` (`0001_01_01_000002_create_jobs_table`, `2026_12_19_000100_create_tenants_table`, `2026_12_19_000200_create_domains_table`); empresa: `database/migrations/tenant/` (20 arquivos: `0001_01_01_000000_create_users_table`, a extensão `unaccent`, 1 por tabela de `2026_12_19_100100` a `2026_12_19_101700` e `2026_12_19_109900_insert_initial_content`, a última) |
-| Migration tool | `php artisan migrate` (só o central); `php artisan tenants:migrate` (cada empresa pronta; a falha de uma não para as outras); `tenants:create` aplica as de empresa no banco que acabou de criar |
-| Conteúdo inicial | `App\Support\InitialContent::install()` (permissões, papéis de sistema, etapas, motivos de fechamento; nenhum usuário), chamado por `tenants:create` (`CreateTenant`, sempre) e pela última migration de empresa, `2026_12_19_109900_insert_initial_content.php` (só a migration é pulada sob testes, `app()->runningUnitTests()`) |
-| Preenchimentos | `ContactBackfill`, `WhatsappBackfill`, `AwaitingReplyBackfill`, `ContactEmailBackfill` (`app/Support/`); nenhuma migration os chama |
-| Factories / seeders | 13 factories; `DatabaseSeeder`, `DemoSeeder` (só em `APP_ENV=local`: cria as empresas `exemplo` e `exemplo2` pelo `CreateTenant`; a primeira com `admin@example.com` como Super Admin, atendentes de exemplo em `example.com`, 30 contatos e 44 conversas; a segunda, menor, também com `admin@example.com`; para com erro, sem apagar nada, se o banco de uma delas já existe) |
-| Arquivos | disco `s3`, raiz `Str::slug(config('app.name'))` (`config/filesystems.php`) e, dentro de uma empresa, `<raiz>/empresas/<empresa>` (`tenancy.filesystem`); mídia de mensagens em `messages.media_path` (sempre em `whatsapp/`, `Message::isMediaPath`), imagens em `quick_messages.images` |
-| Tabelas de infraestrutura | central: `jobs`, `job_batches`, `failed_jobs`; empresa: `sessions`, `password_reset_tokens`. As tabelas `cache` e `cache_locks` não existem mais |
-| Bancos de teste | central `testing`; empresas com o prefixo `teste_empresa_`, criadas uma vez por rodada e apagadas no fim (`Tests\Support\TestTenants`) |
+| Engine | PostgreSQL 18 (`compose.yaml`); o esquema usa a extensão `unaccent`, check constraint e índice em `lower(title)` |
+| Conexão central | `DB_CONNECTION` (`pgsql` em `.env.example`), banco `DB_DATABASE` |
+| Banco da empresa | nome `TENANT_DB_PREFIX` (padrão `empresa_`) + subdomínio com `-` → `_` (`Tenant::databaseName()`); criado por `PostgreSQLDatabaseManager` |
+| Esquema central | `database/migrations`; comando `migrate` |
+| Esquema da empresa | `database/migrations/tenant`; comando `tenants:migrate` (cada empresa pronta, segue quando uma falha, saída ≠ 0 se alguma falhou) |
+| Ferramenta | migrations do Laravel; `DB::prohibitDestructiveCommands` em produção (`AppServiceProvider`) |
+| Conteúdo inicial | `App\Support\InitialContent` (permissões, papéis, etapas, motivos); não cria usuário |
+| Dados de exemplo | `DemoSeeder`, só `APP_ENV=local`: empresas `exemplo` (banco `empresa_exemplo`) e `exemplo2` (banco `empresa_exemplo2`), acesso `admin@example.com` / `password` |
+| Bancos da suíte | central `testing`; empresas `teste_empresa_principal`, `teste_empresa_a`, `teste_empresa_b` (prefixo `teste_empresa_`, empresas `principal`, `a`, `b` de `Tests\Support\TestTenants`) |
+| Arquivos | disco `s3`: raiz `Str::slug(config('app.name'))` + `empresas/<empresa>`; mídia em `whatsapp/<conversa>/<uuid>.<ext>`; disco `local` em `storage/app/private`, sem rota pública (`serve` false) |
+| Fuso | colunas em UTC (`app.timezone`); exibição pelo fuso da empresa |
 
 ### Cache
 
-- Store padrão `redis` (`config/cache.php`, `CACHE_STORE`); a suíte também usa o Redis, num banco só de teste (`phpunit.xml`, `Tests\Support\TestCache`).
-- Dentro de uma empresa, a fachada `Cache` e o helper `cache()` recebem a etiqueta `empresa_<id>` (`tenancy.cache.tag_base`): uma chave de uma empresa não é lida por outra nem fora de empresa. `Cache::store()`, `Cache::driver()` e `Cache::lock()` não são etiquetados.
-- Cache de permissões (`spatie/laravel-permission`): chave `spatie.permission.cache.tenant.<id>`, trocada pelo `TenancyServiceProvider` ao iniciar e encerrar a empresa.
-- Rate limiter `integrations` (300/min por IP, por empresa) guarda contadores no cache, com a empresa na chave (`AppServiceProvider`).
-- Avisos com intervalo (`AiFallbackAlerter`, `RefusedWhatsappNumberAlerter`): `Cache::add`, um intervalo por empresa.
-- Fuso da empresa: lembrado durante a requisição num vínculo `scoped`, esvaziado ao iniciar ou encerrar a empresa e ao fim de cada requisição.
-- Estado por requisição: `App\Support\Realtime` é registrado como `scoped` e acumula eventos pendentes até o commit.
-- Navegador: miniaturas de PDF em `Map` por endereço e largura (`resources/js/chat-pdf.js`).
+- Store padrão `redis` (`config/cache.php`, `CACHE_STORE`), conexão Redis `cache`.
+- Dentro de uma empresa, toda chamada pela fachada `Cache` ou `cache()` leva a etiqueta `empresa_<id>` (`CacheTenancyBootstrapper`, `tag_base` em `config/tenancy.php`).
+- Cache de permissões do spatie: chave própria por empresa, `spatie.permission.cache.tenant.<id>` (`TenancyServiceProvider::permissionCacheKey`), e a coleção em memória é descartada quando a empresa começa ou termina.
+- Limiter da API: chave `integrations:<empresa>:<ip>` (`AppServiceProvider`).
+- Em memória por requisição ou job: fuso lido (`LocalTime`, binding `scoped`), eventos pendentes (`Realtime`, `scoped`).
+- O segredo da API nunca vai para o cache: `TenantSettings` lê o banco a cada chamada.
+- Suíte: Redis no banco 15 (`phpunit.xml`), esvaziado só por `Tests\Support\TestCache::flush()`.
 
 ## Related documents
 
-- [`domain_rules.md`](domain_rules.md) — regras que leem e gravam essas colunas
-- [`api_contracts.md`](api_contracts.md) — como o estado aparece nos payloads
-- [`architecture.md`](architecture.md) — onde models e Actions se encaixam
+- [`domain_rules.md`](domain_rules.md) — regras que mudam estas colunas
+- [`api_contracts.md`](api_contracts.md) — como os dados aparecem na API
+- [`architecture.md`](architecture.md) — bancos, empresas e bootstrappers

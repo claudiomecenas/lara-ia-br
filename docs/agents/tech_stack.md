@@ -6,82 +6,105 @@
 
 ### Runtime and language
 
-- **Language**: PHP ^8.3 (`composer.json`; CI usa `php-version: '8.5'`; imagem do Sail é `runtimes/8.5`)
-- **Framework**: Laravel ^13.17 (travado em v13.48.0) + Filament ^5.0 (v5.12.7) + Livewire ^4.1 (v4.4.13) + `stancl/tenancy` ^3.10 (um banco por empresa)
+- **Language**: PHP 8.5 (runtime do Sail em `compose.yaml` e do CI; `composer.json` exige `^8.3`)
+- **Framework**: Laravel 13 (`laravel/framework ^13.17`, travado em v13.48.0)
 
-| Item | Value | Evidence |
+| Item | Valor | Fonte |
 |---|---|---|
-| Linguagem de front-end | JavaScript, módulos ES (`type: module`) | `package.json` |
-| CSS | Tailwind CSS ^4.3.3, tema próprio do painel | `resources/css/filament/admin/theme.css` |
-| Build | Vite via `vite-plus` 0.3.3 (`vp build`, `vp dev`); `vite` é alias de `@voidzero-dev/vite-plus-core@0.3.3` | `package.json`, `vite.config.js` |
-| Entradas do Vite | `resources/css/app.css`, `resources/js/app.js`, `chat-recorder.js`, `chat-emoji.js`, `chat-pdf.js`, `resources/css/filament/admin/theme.css` | `vite.config.js` |
+| Painel | Filament `^5.0` (v5.12.7), painel `admin` em `/admin` | `composer.json`, `AdminPanelProvider` |
+| Componentes reativos | Livewire `^4.1` (v4.4.13), `livewire/blaze ^1.0` | `composer.json` |
+| Empresas | `stancl/tenancy ^3.10` (v3.10.1), 1 banco por empresa | `config/tenancy.php` |
+| Papéis e permissões | `spatie/laravel-permission ^8.3` (8.6.5) | `config/permission.php` |
+| Tempo real | `laravel/reverb ^1.12` (v1.15.0) | `config/reverb.php` |
+| IA (resumo) | `anthropic-ai/sdk ^0.59.0` | `ClaudeConversationSummarizer` |
+| Arquivos | `league/flysystem-aws-s3-v3 ^3.0` | `config/filesystems.php` |
+| Padrões estritos | `nunomaduro/essentials ^1.2` (`ShouldBeStrict`, `ImmutableDates`, `PreventStrayRequests`, `Unguard` desligado) | `config/essentials.php` |
+| Banco | PostgreSQL 18 (`postgres:18-alpine`) | `compose.yaml`, `.github/workflows/tests.yml` |
+| Cache | Redis (`redis:alpine`), `CACHE_STORE=redis` | `config/cache.php`, `.env.example` |
+| Fila | conexão `database`, tabelas no banco central | `config/queue.php` |
+| Sessão | driver `database`, tabela `sessions` no banco de cada empresa | `config/session.php`, migration `tenant/0001_01_01_000000` |
+| Ambiente local | Laravel Sail: `laravel.test` (imagem `sail-8.5/app`), `pgsql`, `redis`; volumes `sail-pgsql`, `sail-redis` | `compose.yaml` |
+| CSS | Tailwind CSS `^4.3.3`, tema `resources/css/filament/admin/theme.css` | `package.json`, `AdminPanelProvider` |
+| Build de assets | `vite-plus 0.3.3` (`vp build`, `vp dev`), `laravel-vite-plugin ^3.1` | `package.json`, `vite.config.js` |
+| JS do Chat | `emoji-picker-element 1.29.1`, `emoji-picker-element-data 1.8.0`, `opus-recorder 8.0.5`, `pdfjs-dist 6.5.438` | `package.json`, `resources/js/chat-*.js` |
+| Node | 22 no CI; npm 12.2.0 (`devEngines.packageManager`) | `.github/workflows/tests.yml`, `package.json` |
 | Gerenciador PHP | Composer v2 | `.github/workflows/tests.yml` |
-| Gerenciador JS | npm 12.2.0 (`devEngines.packageManager`), `ignore-scripts=true` | `package.json`, `.npmrc` |
-| Node | 22 no CI | `.github/workflows/tests.yml` |
-| Banco | PostgreSQL 18 (`postgres:18-alpine`); extensão `unaccent`; `pg_advisory_xact_lock` usado no código | `compose.yaml`, migration `2026_12_19_100000_create_unaccent_extension`, `ReceiveWhatsappMessage` |
-| Padrão de `DB_CONNECTION` na config | `sqlite`; o `.env.example` traz `pgsql` (o banco central é PostgreSQL) | `config/database.php`, `.env.example` |
-| Empresas | `stancl/tenancy` ^3.10: banco central (`tenants`, `domains`, filas) e um banco por empresa (`TENANT_DB_PREFIX`, padrão `empresa_`); domínio do produto em `PRODUCT_DOMAIN`; bootstrappers de banco, cache, arquivos e fila | `config/tenancy.php`, `app/Providers/TenancyServiceProvider.php` |
-| Migrations | centrais em `database/migrations/` (`migrate`); de empresa em `database/migrations/tenant/` (`tenants:migrate`) | `config/tenancy.php` |
-| Fila | padrão `database`, tabelas no banco central; falhas em `database-uuids`; o job leva a empresa | `config/queue.php`, `config/tenancy.php` |
-| Cache | padrão `redis`, com etiqueta por empresa | `config/cache.php`, `config/tenancy.php` |
-| Sessão | padrão `database`, na tabela `sessions` do banco da empresa; `SESSION_DOMAIN` vazio | `config/session.php`, `.env.example` |
-| Broadcast | Laravel Reverb ^1.12; padrão da config `null` | `config/broadcasting.php`, `config/reverb.php` |
-| Arquivos | disco `s3` (`league/flysystem-aws-s3-v3` ^3.0), raiz `Str::slug(config('app.name'))`; por empresa, `<raiz>/empresas/<empresa>` | `config/filesystems.php`, `config/tenancy.php` |
-| Autorização | `spatie/laravel-permission` ^8.3 | `config/permission.php` |
-| Padrões estritos | `nunomaduro/essentials` ^1.2: `ShouldBeStrict`, `ImmutableDates`, `AutomaticallyEagerLoadRelationships`, `PreventStrayRequests`, `ProhibitDestructiveCommands` | `config/essentials.php` |
-| Fuso | `app.timezone` = `UTC`; fuso de exibição por empresa (`TenantSettings::displayTimezone()`, padrão `America/Sao_Paulo`) | `config/app.php`, `app/Support/TenantSettings.php` |
-| Ambiente local | Laravel Sail: `laravel.test` (portas 80, 5173, 8080), `pgsql`, `redis` | `compose.yaml` |
-| CI | GitHub Actions `tests`: push em `main` e pull request; serviços PostgreSQL e Redis; `composer setup` + `composer ci:check` | `.github/workflows/tests.yml` |
-| Ferramentas de agente | Laravel Boost ^2.2 (v2.11.2): servidor MCP `laravel-boost` (`vendor/bin/sail artisan boost:mcp`), 9 skills em `.claude/skills/`; `composer` roda `boost:update` no `post-update-cmd` | `boost.json`, `.mcp.json`, `composer.json` |
+| Fuso da aplicação | `UTC` fixo | `config/app.php` |
+| Datas | `CarbonImmutable` (`Date::use`) | `AppServiceProvider` |
 
-Comandos dos manifestos:
+Comandos:
 
-| Command | Runs |
+| Finalidade | Comando | Fonte |
+|---|---|---|
+| Build | `npm run build` (`vp build`) | `package.json` |
+| Dev | `npm run dev` (`vp dev`) | `package.json` |
+| Testes (local) | `vendor/bin/sail test --compact` | `CLAUDE.md`, seção dos portões |
+| Análise estática (local) | `vendor/bin/sail bin phpstan analyse --no-progress` | `CLAUDE.md`, `phpstan.neon` |
+| Formatação (local) | `vendor/bin/sail bin pint --dirty --format agent` | `CLAUDE.md`, `pint.json` |
+| CI | cria o banco `testing`, `composer setup`, `composer ci:check` (config:clear, `pint --parallel --test`, `phpstan analyse`, `artisan test`) | `.github/workflows/tests.yml`, `composer.json` |
+| Fila local | `vendor/bin/sail artisan queue:work --queue=whatsapp,media,default` | `CLAUDE.md`; filas em `DeliverWhatsappMessage::QUEUE`, `ProcessInboundMedia::QUEUE` |
+| Empresas | `tenants:create`, `tenants:settings`, `tenants:each`, `tenants:migrate` | `app/Console/Commands` |
+
+- PHP, Composer, Pint e PHPStan passam pelo Sail no ambiente local; npm e git ficam fora dele (`CLAUDE.md`, seção Ambiente).
+- Ferramentas de análise: Pint preset `laravel` (`pint.json`); PHPStan + Larastan nível 7 sobre `app/`, `bootstrap/app.php`, `config/`, `database/`, `routes/`, sem baseline (`phpstan.neon`); `.editorconfig` (UTF-8, LF, 4 espaços); Dependabot (`.github/dependabot.yml`).
+- Laravel Boost `^2.2`: diretrizes, skills em `.claude/skills/` e servidor MCP `laravel-boost` (`.mcp.json`, `boost.json`).
+
+Variáveis de ambiente (nomes, de `.env.example`):
+
+| Grupo | Nomes |
 |---|---|
-| `composer setup` | `composer install`, copia `.env.example`, `key:generate`, `migrate --force` (só o banco central), `npm install`, `npm run build` |
-| `composer dev` | `php artisan dev` |
-| `composer test` / `composer ci:check` | `config:clear`, `pint --parallel --test`, `phpstan analyse`, `php artisan test` |
-| `composer lint` | `pint --parallel` |
-| `composer types:check` | `phpstan analyse` |
-| `npm run build` / `npm run dev` | `vp build` / `vp dev` |
+| Aplicação | `APP_NAME`, `APP_ENV`, `APP_KEY`, `APP_DEBUG`, `APP_URL`, `APP_LOCALE`, `APP_FALLBACK_LOCALE`, `APP_FAKER_LOCALE`, `APP_MAINTENANCE_DRIVER`, `BCRYPT_ROUNDS` |
+| Log | `LOG_CHANNEL`, `LOG_STACK`, `LOG_DEPRECATIONS_CHANNEL`, `LOG_LEVEL` |
+| Empresas | `PRODUCT_DOMAIN`; lida só em config: `TENANT_DB_PREFIX` |
+| Banco | `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` |
+| Sessão | `SESSION_DRIVER`, `SESSION_LIFETIME`, `SESSION_ENCRYPT`, `SESSION_PATH`, `SESSION_DOMAIN` (vazio) |
+| Fila, cache, broadcast | `QUEUE_CONNECTION`, `CACHE_STORE`, `BROADCAST_CONNECTION`, `FILESYSTEM_DISK`, `MEMCACHED_HOST` |
+| Redis | `REDIS_CLIENT`, `REDIS_HOST`, `REDIS_PASSWORD`, `REDIS_PORT` |
+| E-mail | `MAIL_MAILER`, `MAIL_SCHEME`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` |
+| S3 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, `AWS_BUCKET`, `AWS_USE_PATH_STYLE_ENDPOINT` |
+| IA e voz | `ANTHROPIC_API_KEY`, `ANTHROPIC_SUMMARY_MODEL`, `OPENAI_API_KEY`, `GEMINI_API_KEY`; lidas só em config: `OPENAI_TRANSCRIPTION_MODEL`, `GEMINI_TRANSCRIPTION_MODEL` |
+| WhatsApp | `WHATSAPP_TOKEN`, `WHATSAPP_MARKETING_COST_FACTOR`; lida só em config: `WHATSAPP_GRAPH_VERSION` |
+| Marketing | `MARKETING_IGNORED_EMAIL_DOMAINS` |
+| n8n | `N8N_PLATFORM_SECRET`, `N8N_AI_NAME`, `N8N_AI_MESSAGE_LIMIT`, `N8N_SIMULATION_WEBHOOK_URL`, `N8N_SIMULATION_TIMEOUT`; lida só em config: `N8N_HISTORY_MAX_MESSAGES`; comentadas, só locais: `N8N_API_URL`, `N8N_API_KEY`, `N8N_WORKFLOW_ID`, `N8N_WORKFLOW_NAME` |
+| IA (comportamento) | `AI_GOOGLE_REVIEWS_URL`, `AI_BUSINESS_HOURS`, `AI_SILENCE_HOURS`, `AI_REPLY_ALERT_MINUTES`, `AI_REPLY_ALERT_EMAILS`, `AI_FALLBACK_ALERT_EVERY_MINUTES` |
+| Reverb | `REVERB_APP_ID`, `REVERB_APP_KEY`, `REVERB_APP_SECRET`, `REVERB_HOST`, `REVERB_PORT`, `REVERB_SCHEME`, `REVERB_SERVER_HOST`, `REVERB_SERVER_PORT` |
+| Vite | `VITE_APP_NAME` |
 
-Comandos artisan das empresas: `tenants:create`, `tenants:settings`, `tenants:each` (da aplicação) e `tenants:migrate` (do pacote, estendido por `App\Console\Commands\MigrateTenants`).
-
-Portões locais, sempre pelo Sail: `vendor/bin/sail test --compact`, `vendor/bin/sail bin phpstan analyse --no-progress`, `vendor/bin/sail bin pint --dirty --format agent`.
+- O segredo da API `integrations/*` e o fuso de exibição não vêm do ambiente: ficam na tabela `settings` do banco da empresa (`App\Support\TenantSettings`).
 
 ### Tests
 
-| Item | Tool | Version |
-|---|---|---|
-| Runner | Pest (sobre PHPUnit 12.5.33), via `php artisan test` | ^4.7 (v4.7.8) |
-| Plugin | `pestphp/pest-plugin-laravel` | ^4.1 |
-| Assertions | API `expect()` do Pest; expectativa própria `toBeOne` (`tests/Pest.php`) | — |
-| Mocks | `mockery/mockery`; fakes escritos à mão em `tests/Support/` (`FakeWhatsappCloudApi`, `FakeN8nClient`, `FakeConversationSummarizer`, `FakeSpeechToText`, `DenyContactUpdatePolicy`); arranjo das empresas de teste (`TestTenants`, `InTestTenant`, `TwoTenants`, `TenantDisks`, `TestCache`) | ^1.6 |
-| Dados | Factories (13 em `database/factories/`), `fakerphp/faker` | ^1.24 |
-| Coverage | não encontrado (CI usa `coverage: none`) | — |
-| Análise estática | Larastan / PHPStan nível 7 (`phpstan.neon`) | ^3.9 (larastan v3.16.0, phpstan 2.4.0) |
-| Estilo | Laravel Pint, preset `laravel` (`pint.json`) | ^1.27 (v1.33.0) |
+| Item | Valor |
+|---|---|
+| Runner | Pest `^4.7` (v4.7.8) sobre PHPUnit 12.5.33; `pestphp/pest-plugin-laravel ^4.1` |
+| Asserções | Expectations do Pest (extensão `toBeOne` em `tests/Pest.php`); helpers de teste do Laravel, Livewire e Filament |
+| Mocks | `mockery/mockery ^1.6`; fakes próprios em `tests/Support` (`FakeN8nClient`, `FakeWhatsappCloudApi`, `FakeSpeechToText`, `FakeConversationSummarizer`) |
+| Cobertura | não encontrada (CI roda com `coverage: none`) |
+| Dados | 13 factories em `database/factories`; `fakerphp/faker ^1.24` |
+| Suítes (`phpunit.xml`) | `Unit`, `Feature`, `Tenancy` |
 
-- Suítes: `Unit` (`tests/Unit`), `Feature` (`tests/Feature`) e `Tenancy` (`tests/Tenancy`); 226 arquivos `*Test.php`.
-- `tests/Pest.php`: `InTestTenant` em toda a suíte `Feature` (empresa `principal`, transação por teste) e `TwoTenants` em `Tenancy` (empresas `a` e `b`).
-- Bancos de empresa da suíte: prefixo `teste_empresa_`, criados uma vez por rodada e apagados no fim pela extensão `Tests\Support\DropTestTenantDatabases`, atrás da guarda de `TestTenants` (`APP_ENV=testing`, banco central `testing`, prefixo de teste).
-- `phpunit.xml` define: `APP_ENV=testing`, `DB_DATABASE=testing` (em `<env force="true">` e em `<server>`: vale também onde a variável já existe no ambiente, como no job do CI), `TENANT_DB_PREFIX=teste_empresa_`, `PRODUCT_DOMAIN=produto.test`, `QUEUE_CONNECTION=sync`, `CACHE_STORE=redis` (banco 15 do Redis, só de teste, com `CACHE_PREFIX` próprio), `SESSION_DRIVER=array`, `MAIL_MAILER=array`, `BROADCAST_CONNECTION=null`; `ANTHROPIC_API_KEY`, `WHATSAPP_TOKEN`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `N8N_PLATFORM_SECRET` vazios.
+- `tests/Feature` roda dentro da empresa de teste `principal` (trait `Tests\Support\InTestTenant`, 1 transação por teste).
+- `tests/Tenancy` roda com 2 empresas, `a` e `b` (trait `Tests\Support\TwoTenants`; helpers `inTenant()`, `tenantUrl()`, `centralUrl()` em `tests/Pest.php`).
+- Bancos da suíte: central `testing`; empresas com prefixo `teste_empresa_` (`TENANT_DB_PREFIX` em `phpunit.xml`), criados 1 vez por rodada e apagados no fim pela extensão `Tests\Support\DropTestTenantDatabases`, atrás da guarda de `Tests\Support\TestTenants`.
+- Ambiente da suíte (`phpunit.xml`): `PRODUCT_DOMAIN=produto.test`, `CACHE_STORE=redis` com `REDIS_CACHE_DB=15` e `REDIS_DB=14`, `QUEUE_CONNECTION=sync`, `SESSION_DRIVER=array`, `BROADCAST_CONNECTION=null`, `MAIL_MAILER=array`, `BCRYPT_ROUNDS=4`; `ANTHROPIC_API_KEY`, `WHATSAPP_TOKEN`, `OPENAI_API_KEY`, `GEMINI_API_KEY` e `N8N_PLATFORM_SECRET` vazios.
+- O Redis da suíte só é esvaziado por `Tests\Support\TestCache::flush()` (banco 15).
+- Helpers de login: `loginAs(UserRole)`, `loginAsAttendant()`, `loginAsManager()`, `loginAsAdministrator()`, `loginAsSuperAdmin()`; da API: `useIntegrationSecret()`, `integrationHeaders()`.
+- A última migration de empresa não instala o conteúdo inicial quando `app()->runningUnitTests()`; os testes chamam `InitialContent` direto.
 
 ### External integrations
 
 | System | Client wiring |
 |---|---|
-| Meta WhatsApp Cloud API | `WhatsappCloudApi` ligado no `AppServiceProvider`: `GraphWhatsappCloudApi` com `WHATSAPP_TOKEN`, senão `UnconfiguredWhatsappCloudApi` |
-| n8n | `N8nClient`: `HttpN8nClient` com `N8N_SIMULATION_WEBHOOK_URL` e `N8N_PLATFORM_SECRET` preenchidos, senão `UnconfiguredN8nClient`; entrada pelo segredo da API de cada empresa (tabela `settings`) |
-| Anthropic | `anthropic-ai/sdk` ^0.59.0; `ConversationSummarizer`: `ClaudeConversationSummarizer` com `ANTHROPIC_API_KEY`, senão `NullConversationSummarizer` |
-| Gemini | `GeminiSpeechToText` (HTTP direto) com `GEMINI_API_KEY` |
-| OpenAI | `OpenAiSpeechToText` (HTTP direto) com `OPENAI_API_KEY` |
-| S3 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, `AWS_BUCKET` |
-| Redis | `REDIS_HOST`, `REDIS_PORT`, `REDIS_CACHE_DB`; cliente `phpredis` |
-| Reverb | `REVERB_APP_ID`, `REVERB_APP_KEY`, `REVERB_APP_SECRET`, `REVERB_HOST`, `REVERB_PORT`, `REVERB_SCHEME` |
+| Meta WhatsApp Cloud API | `Http` do Laravel em `GraphWhatsappCloudApi`, `https://graph.facebook.com/<services.whatsapp.graph_version>` (padrão `v23.0`) |
+| n8n | `Http` em `HttpN8nClient`, URL `services.n8n.simulation_webhook_url`, timeout `services.n8n.simulation_timeout` (padrão 5 s) |
+| Anthropic | `Anthropic\Client` (singleton em `AppServiceProvider`), modelo `services.anthropic.summary_model` |
+| Gemini | `GeminiSpeechToText::ENDPOINT` (`generativelanguage.googleapis.com/v1beta/interactions`), modelo `services.gemini.transcription_model` |
+| OpenAI | `OpenAiSpeechToText::ENDPOINT` (`api.openai.com/v1/audio/transcriptions`), modelo `services.openai.transcription_model` |
+| S3 | disco `s3` do Flysystem |
+| Reverb | conexão `reverb` de `config/broadcasting.php` |
 
 ## Related documents
 
-- [`dependencies.md`](dependencies.md) — serviços externos, pacotes e infraestrutura compartilhada
-- [`coding_guidelines.md`](coding_guidelines.md) — padrões de código e o que os garante
-- [`architecture.md`](architecture.md) — camadas e fluxos
+- [`dependencies.md`](dependencies.md) — pacotes, serviços externos e infraestrutura
+- [`coding_guidelines.md`](coding_guidelines.md) — padrões de código e como são conferidos
+- [`architecture.md`](architecture.md) — camadas, pastas e fluxos
