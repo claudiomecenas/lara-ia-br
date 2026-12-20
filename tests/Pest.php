@@ -136,6 +136,24 @@ function useIntegrationSecret(string $secret = 'segredo-n8n'): void
 }
 
 /**
+ * Stores the WhatsApp access token of the started company (`principal` in `tests/Feature`), the one its sends
+ * to Meta carry. Invented value. In `tests/Tenancy`, call it inside `inTenant()`.
+ */
+function useWhatsappToken(string $token = 'tok-teste-123'): void
+{
+    TenantSettings::setWhatsappToken($token);
+}
+
+/**
+ * Stores the secret of the Meta application of the started company, the one that signs its webhooks.
+ * Invented value. In `tests/Tenancy`, call it inside `inTenant()`.
+ */
+function useWhatsappAppSecret(string $appSecret = 'seg-teste-456'): void
+{
+    TenantSettings::setWhatsappAppSecret($appSecret);
+}
+
+/**
  * Stores the display timezone of the started company (`principal` in `tests/Feature`), the one every date on
  * screen follows. In `tests/Tenancy`, call it inside `inTenant()`.
  */
