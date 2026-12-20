@@ -1,0 +1,491 @@
+openapi: 3.1.0
+info:
+  title: Webhook da Meta por empresa (CT-01, CT-02) e chamada ao n8n (CT-03) - fase-2-whatsapp
+  version: 1.1.0
+  description: >
+    Contratos REST da SPEC fase-2-whatsapp que têm formato próprio do produto.
+    Entrada: o webhook da empresa, chamado pela Meta no subdomínio de cada empresa
+    (CT-01 verificação, CT-02 recebimento; RF-12 a RF-24). Saída: a chamada do produto
+    ao n8n (CT-03), cujo formato não muda nesta fase; muda só quem a origina (RF-25 a
+    RF-29).
+    Nomes fixados pelo plano (a SPEC deixa a escolha a quem constrói): caminho
+    /webhooks/whatsapp, fora do prefixo /api/integrations e fora do grupo `api`.
+    Não constam aqui, de propósito: as seis rotas /api/integrations/* (CT-09), que não
+    mudam e continuam descritas em docs/api-n8n.md; as leituras do produto na Graph API
+    da Meta (CT-04), que estão em openapi-meta.yaml.
+    Todos os valores de exemplo são inventados.
+servers:
+  - url: https://{subdominio}.{dominioDoProduto}
+    description: >
+      Host de uma empresa pronta. O domínio do produto vem de
+      config('tenancy.product_domain'); o esquema e a porta, de APP_URL (RF-09).
+    variables:
+      subdominio:
+        default: acme
+        description: Subdomínio da empresa (o id dela).
+      dominioDoProduto:
+        default: exemplo.test
+        description: Domínio do produto da instalação.
+paths:
+  /webhooks/whatsapp:
+    get:
+      operationId: verifyMetaWebhook
+      summary: Verificação do endereço de webhook pela Meta (CT-01)
+      description: >
+        A Meta confirma o endereço ao salvar o webhook no aplicativo da empresa. Rota
+        pública, sem sessão e sem X-Integration-Secret (RF-14). O código comparado é o
+        código de verificação da empresa do host, em tempo constante (RNF-03). O PHP
+        troca o ponto dos nomes dos parâmetros por sublinhado ao ler a consulta; o
+        contrato externo é o da Meta, com ponto.
+      security: []
+      parameters:
+        - name: hub.mode
+          in: query
+          required: false
+          description: A Meta envia sempre `subscribe`. Ausente ou com outro valor, a resposta é 403 (RF-13).
+          schema:
+            type: string
+            examples:
+              - subscribe
+        - name: hub.verify_token
+          in: query
+          required: false
+          description: Código de verificação da empresa, gerado pelo produto e colado no aplicativo da Meta (RF-10).
+          schema:
+            type: string
+            maxLength: 255
+            examples:
+              - codigo-de-verificacao-inventado-0001
+        - name: hub.challenge
+          in: query
+          required: false
+          description: Desafio que a Meta espera receber de volta, como veio.
+          schema:
+            type: string
+            maxLength: 255
+            examples:
+              - '1158201444'
+      responses:
+        '200':
+          description: >
+            `hub.mode` é `subscribe` e `hub.verify_token` é o código da empresa do host:
+            o corpo é exatamente o valor de `hub.challenge`, sem mais nada (RF-12).
+          content:
+            text/plain:
+              schema:
+                type: string
+                maxLength: 255
+              examples:
+                desafio:
+                  value: '1158201444'
+        '403':
+          description: >
+            Código ausente, errado ou de outra empresa; `hub.mode` diferente de
+            `subscribe`; empresa sem código gravado. O corpo é vazio e nunca traz o
+            desafio (RF-13).
+        '404':
+          description: Domínio central, subdomínio desconhecido ou empresa não pronta (RF-14).
+    post:
+      operationId: receiveMetaWebhook
+      summary: Recebimento assinado dos eventos do WhatsApp da empresa (CT-02)
+      description: >
+        A Meta entrega mensagens e avisos de entrega. A assinatura é conferida sobre o
+        corpo bruto, byte a byte, com o segredo do aplicativo da empresa do host, antes
+        de qualquer leitura do conteúdo e de qualquer gravação (RF-15). A gravação
+        acontece dentro da requisição, pelas Actions ReceiveWhatsappMessage e
+        RecordWhatsappStatuses (RF-18). A resposta não espera nenhum serviço externo:
+        mídia, e-mail de recusa e acionamento da IA ficam em fila (RF-24, RF-26).
+        Fora do limitador de 300 requisições por minuto de /api/integrations/* (RF-23).
+      security:
+        - metaSignature: []
+      parameters:
+        - name: X-Hub-Signature-256
+          in: header
+          required: true
+          description: >
+            `sha256=` seguido do HMAC-SHA256, em hexadecimal, do corpo bruto com o
+            segredo do aplicativo da empresa do host. Comparado em tempo constante.
+          schema:
+            type: string
+            pattern: '^sha256=[0-9a-fA-F]{64}$'
+            examples:
+              - sha256=3b1f0c2d4e5a69788796a5b4c3d2e1f00112233445566778899aabbccddeeff0
+      requestBody:
+        required: true
+        description: >
+          Envelope da Meta. Corpo que não é JSON, ou que não é um evento do WhatsApp, é
+          aceito com 200 quando a assinatura confere e nada é gravado (RF-21).
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MetaWebhookEnvelope'
+            examples:
+              textoRecebido:
+                summary: Uma mensagem de texto recebida
+                value:
+                  object: whatsapp_business_account
+                  entry:
+                    - id: '200000000000001'
+                      changes:
+                        - field: messages
+                          value:
+                            messaging_product: whatsapp
+                            metadata:
+                              display_phone_number: '5511999990001'
+                              phone_number_id: '100000000000001'
+                            contacts:
+                              - profile:
+                                  name: Mariana
+                                wa_id: '5511999990000'
+                            messages:
+                              - from: '5511999990000'
+                                id: wamid.demo.text
+                                timestamp: '1760000000'
+                                type: text
+                                text:
+                                  body: Oi! Preciso de um orçamento para sexta.
+              avisoDeEntrega:
+                summary: Um aviso de entrega de mensagem enviada pela equipe
+                value:
+                  object: whatsapp_business_account
+                  entry:
+                    - id: '200000000000001'
+                      changes:
+                        - field: messages
+                          value:
+                            messaging_product: whatsapp
+                            metadata:
+                              display_phone_number: '5511999990001'
+                              phone_number_id: '100000000000001'
+                            statuses:
+                              - id: wamid.equipe1
+                                status: delivered
+                                timestamp: '1794322800'
+                                recipient_id: '5511999990000'
+      responses:
+        '200':
+          description: >
+            A assinatura confere e nenhum item falhou por erro inesperado. Vale também
+            com item recusado (número não cadastrado, telefone não reconhecido), ignorado
+            (reação) ou duplicado, e com corpo que não é JSON ou não é do WhatsApp
+            (RF-21). Corpo vazio: a Meta não lê nada dele.
+        '401':
+          description: >
+            Assinatura ausente, mal formada, errada ou feita com o segredo de outra
+            empresa. Nada é gravado, nenhum job é despachado, nenhum e-mail entra em fila
+            e a IA não é acionada (RF-16). Corpo vazio.
+        '404':
+          description: >
+            Empresa do host sem segredo do aplicativo configurado, com ou sem assinatura
+            (RF-17); domínio central; subdomínio desconhecido ou empresa não pronta (RF-14).
+        '500':
+          description: >
+            A assinatura confere e algum item (mensagem ou aviso de entrega) falhou por
+            erro inesperado do produto. Os outros itens do lote foram tratados antes; a
+            falha fica no log com o id da Meta do item, sem o conteúdo da mensagem. A
+            Meta reenvia o lote: o que já foi gravado volta como duplicado e não aciona a
+            IA de novo (RF-22). Corpo vazio, sem rastro de exceção.
+webhooks:
+  aiReplyRequested:
+    post:
+      operationId: triggerAiReply
+      summary: Pede ao n8n que a IA responda a uma conversa de uma empresa (CT-03)
+      description: >
+        Formato idêntico ao da fase 1 (.spec/features/fase-1-empresas/openapi.yaml).
+        Enviado por N8nClient::triggerReply e N8nClient::triggerSimulation para o
+        endereço de N8N_SIMULATION_WEBHOOK_URL. Nesta fase ganha um terceiro originador:
+        o job TriggerAiReply, despachado pelo webhook da empresa depois do commit de uma
+        mensagem gravada numa conversa que está com a IA, uma vez por conversa por lote,
+        com a mensagem mais nova (RF-25, RF-27). O job roda na fila `default`, com 3
+        tentativas e esperas de 10 s e 30 s entre elas (RF-26). Com a URL ou o segredo
+        da plataforma vazio, nada é enviado (RF-29).
+      security:
+        - platformSecret: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AiReplyRequest'
+            examples:
+              empresaDeExemplo:
+                value:
+                  conversation_id: 42
+                  message_id: 1337
+                  company_url: https://acme.exemplo.test
+      responses:
+        '200':
+          description: O n8n aceitou o disparo. Qualquer código 2xx vale como aceito; o corpo é ignorado.
+        '401':
+          description: O n8n recusou o segredo da plataforma. O produto trata como n8n indisponível (N8nUnavailable) e o job tenta de novo.
+        '500':
+          description: Falha no n8n. O produto trata como n8n indisponível (N8nUnavailable) e o job tenta de novo, até 3 tentativas no total.
+components:
+  securitySchemes:
+    metaSignature:
+      type: apiKey
+      in: header
+      name: X-Hub-Signature-256
+      description: >
+        HMAC-SHA256 do corpo bruto com o segredo do aplicativo da Meta da empresa do
+        host (RF-15). O segredo fica cifrado na tabela `settings` do banco da empresa
+        (RF-02) e é lido a cada requisição.
+    platformSecret:
+      type: apiKey
+      in: header
+      name: X-Platform-Secret
+      description: Segredo da plataforma, um só para todas as empresas, lido de N8N_PLATFORM_SECRET.
+  schemas:
+    MetaWebhookEnvelope:
+      type: object
+      description: Envelope de um webhook da Meta. Campos que a Meta acrescentar são ignorados.
+      required:
+        - entry
+      properties:
+        object:
+          type: string
+          description: A Meta envia `whatsapp_business_account` nos eventos do WhatsApp; outro valor não grava nada e responde 200 (RF-21).
+          examples:
+            - whatsapp_business_account
+        entry:
+          type: array
+          description: Uma ou várias entradas; todas são tratadas, na ordem em que vieram (RF-19).
+          items:
+            $ref: '#/components/schemas/MetaWebhookEntry'
+    MetaWebhookEntry:
+      type: object
+      required:
+        - changes
+      properties:
+        id:
+          type: string
+          description: Id da conta do WhatsApp na Meta. Não decide de que empresa é o evento; quem decide é o host (RF-52).
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/MetaWebhookChange'
+    MetaWebhookChange:
+      type: object
+      required:
+        - field
+        - value
+      properties:
+        field:
+          type: string
+          description: Só `messages` é tratado; mudança de outro campo é ignorada e não impede o 200 (RF-19).
+          examples:
+            - messages
+        value:
+          $ref: '#/components/schemas/MetaMessagesValue'
+    MetaMessagesValue:
+      type: object
+      description: >
+        O mesmo objeto que POST /api/integrations/whatsapp/inbound recebe hoje (CT-02):
+        tests/Fixtures/meta/inbound-mixed.json é um exemplo completo.
+      properties:
+        messaging_product:
+          type: string
+          examples:
+            - whatsapp
+        metadata:
+          $ref: '#/components/schemas/MetaMetadata'
+        contacts:
+          type: array
+          items:
+            $ref: '#/components/schemas/MetaContact'
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/MetaInboundMessage'
+        statuses:
+          type: array
+          items:
+            $ref: '#/components/schemas/MetaDeliveryStatus'
+    MetaMetadata:
+      type: object
+      properties:
+        display_phone_number:
+          type: string
+          maxLength: 30
+        phone_number_id:
+          type: string
+          maxLength: 40
+          pattern: '^[0-9]+$'
+          description: Id do número da empresa que recebeu o evento. Número desconhecido ou inativo, numa empresa com número cadastrado, é recusado com aviso (RF-20).
+    MetaContact:
+      type: object
+      properties:
+        wa_id:
+          type: string
+          maxLength: 30
+        profile:
+          type: object
+          properties:
+            name:
+              type: string
+    MetaInboundMessage:
+      type: object
+      description: Item sem `id` ou sem `from` é ignorado, sem derrubar o lote.
+      required:
+        - id
+        - from
+      properties:
+        id:
+          type: string
+          maxLength: 100
+          description: Id da Meta (wamid). Chave da idempotência (RF-20).
+        from:
+          type: string
+          maxLength: 30
+          description: Telefone de quem escreveu, só dígitos.
+        timestamp:
+          type: string
+          pattern: '^[0-9]+$'
+        type:
+          type: string
+          maxLength: 30
+          description: >
+            `text`, `button`, `audio`, `image`, `document`, `sticker`, `location`,
+            `contacts` ou `reaction` (ignorada); outro valor é gravado como mensagem não
+            suportada. O conteúdo vem no campo de mesmo nome do tipo.
+        context:
+          type: object
+          description: Mensagem citada.
+          properties:
+            id:
+              type: string
+              maxLength: 100
+        text:
+          type: object
+          properties:
+            body:
+              type: string
+        button:
+          type: object
+          properties:
+            text:
+              type: string
+            payload:
+              type: string
+        audio:
+          $ref: '#/components/schemas/MetaMedia'
+        image:
+          $ref: '#/components/schemas/MetaMedia'
+        document:
+          $ref: '#/components/schemas/MetaMedia'
+        sticker:
+          $ref: '#/components/schemas/MetaMedia'
+        location:
+          type: object
+          properties:
+            latitude:
+              type: number
+            longitude:
+              type: number
+            name:
+              type: string
+            address:
+              type: string
+        contacts:
+          type: array
+          description: Contatos compartilhados (cartões).
+          items:
+            type: object
+            properties:
+              name:
+                type: object
+                properties:
+                  formatted_name:
+                    type: string
+              phones:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    phone:
+                      type: string
+                    wa_id:
+                      type: string
+        reaction:
+          type: object
+          properties:
+            message_id:
+              type: string
+            emoji:
+              type: string
+    MetaMedia:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Id da mídia na Meta; a baixa é feita pelo job ProcessInboundMedia, na fila `media`, com o token da empresa (RF-20, RF-32).
+        mime_type:
+          type: string
+        sha256:
+          type: string
+        caption:
+          type: string
+        filename:
+          type: string
+        voice:
+          type: boolean
+        animated:
+          type: boolean
+    MetaDeliveryStatus:
+      type: object
+      required:
+        - id
+        - status
+      properties:
+        id:
+          type: string
+          maxLength: 100
+          description: Id da Meta da mensagem enviada pela equipe.
+        status:
+          type: string
+          enum:
+            - sent
+            - delivered
+            - read
+            - failed
+        timestamp:
+          type: string
+          pattern: '^[0-9]+$'
+        recipient_id:
+          type: string
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              code:
+                type: integer
+              title:
+                type: string
+              message:
+                type: string
+    AiReplyRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - conversation_id
+        - message_id
+        - company_url
+      properties:
+        conversation_id:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Id da conversa no banco da empresa do host (RF-25).
+        message_id:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Id da mensagem mais nova gravada pelo lote naquela conversa (RF-27).
+        company_url:
+          type: string
+          format: uri
+          pattern: '^https?://[a-z0-9-]+(\.[a-z0-9-]+)*(:[0-9]{1,5})?$'
+          description: >
+            Base da URL da empresa que despachou o job, lida na hora da chamada
+            (TenantUrl::base()). Nunca o endereço de outra empresa (RF-25).

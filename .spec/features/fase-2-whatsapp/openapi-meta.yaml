@@ -1,0 +1,292 @@
+openapi: 3.1.0
+info:
+  title: Leituras do produto na Graph API da Meta (CT-04) - fase-2-whatsapp
+  version: 1.1.0
+  description: >
+    Contrato de consumo: o recorte da Graph API da Meta que o produto passa a ler nesta
+    fase, para "Testar conexão" (RF-37 a RF-39) e "Buscar da Meta" (RF-40 a RF-45).
+    Não é a especificação da Meta: traz só os caminhos e os campos que o produto pede
+    e lê, e serve de molde para as respostas HTTP falsas da suíte (RF-67).
+    Os caminhos e os nomes de campo seguem a sugestão da SPEC (seção FLEXIBLE,
+    "Leituras da Meta") e NÃO foram conferidos contra a documentação da Meta por quem
+    planejou (sem acesso à Meta, por regra do dono): quem executa confere na
+    documentação pública antes de fixar, sem chamar a API de verdade.
+    As cinco operações de hoje (enviar texto, modelo e mídia, subir arquivo, baixar
+    mídia; CT-07) não mudam de formato e não constam aqui; passam a levar o token da
+    empresa iniciada (RF-31).
+    Nenhuma operação deste arquivo grava na Meta: são todas GET (RF-45).
+    Todos os valores de exemplo são inventados.
+servers:
+  - url: https://graph.facebook.com/{versao}
+    description: A versão vem de WHATSAPP_GRAPH_VERSION, igual para todas as empresas (RF-35).
+    variables:
+      versao:
+        default: v23.0
+security:
+  - companyToken: []
+paths:
+  /{businessAccountId}/phone_numbers:
+    get:
+      operationId: listAccountPhoneNumbers
+      summary: Números da conta do WhatsApp da empresa (RF-37, RF-40)
+      parameters:
+        - $ref: '#/components/parameters/businessAccountId'
+        - name: fields
+          in: query
+          required: true
+          schema:
+            type: string
+            const: id,display_phone_number
+        - $ref: '#/components/parameters/limit'
+      responses:
+        '200':
+          description: Uma página de números. O produto segue `paging.next` até o fim ou até 10 páginas.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhoneNumberPage'
+              examples:
+                doisNumeros:
+                  value:
+                    data:
+                      - id: '100000000000001'
+                        display_phone_number: +55 11 99999-0001
+                      - id: '100000000000002'
+                        display_phone_number: +55 11 99999-0002
+        '400':
+          $ref: '#/components/responses/GraphError'
+        '401':
+          $ref: '#/components/responses/GraphError'
+        '403':
+          $ref: '#/components/responses/GraphError'
+        '404':
+          $ref: '#/components/responses/GraphError'
+        '500':
+          $ref: '#/components/responses/GraphError'
+  /{businessAccountId}/message_templates:
+    get:
+      operationId: listAccountMessageTemplates
+      summary: Modelos de mensagem da conta (RF-42, RF-43)
+      description: >
+        O produto lê todas as situações e oferece só os modelos com `status` igual a
+        `APPROVED` (RF-42).
+      parameters:
+        - $ref: '#/components/parameters/businessAccountId'
+        - name: fields
+          in: query
+          required: true
+          schema:
+            type: string
+            const: name,language,category,status,components
+        - $ref: '#/components/parameters/limit'
+      responses:
+        '200':
+          description: Uma página de modelos. O produto segue `paging.next` até o fim ou até 10 páginas.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageTemplatePage'
+              examples:
+                umAprovado:
+                  value:
+                    data:
+                      - name: retomada_atendimento
+                        language: pt_BR
+                        category: UTILITY
+                        status: APPROVED
+                        components:
+                          - type: BODY
+                            text: 'Olá, {{1}}! Aqui é {{2}}. Podemos continuar o seu atendimento?'
+                          - type: FOOTER
+                            text: Equipe de atendimento
+                          - type: BUTTONS
+                            buttons:
+                              - type: QUICK_REPLY
+                                text: Sim, pode continuar
+        '400':
+          $ref: '#/components/responses/GraphError'
+        '401':
+          $ref: '#/components/responses/GraphError'
+        '403':
+          $ref: '#/components/responses/GraphError'
+        '404':
+          $ref: '#/components/responses/GraphError'
+        '500':
+          $ref: '#/components/responses/GraphError'
+components:
+  securitySchemes:
+    companyToken:
+      type: http
+      scheme: bearer
+      description: >
+        Token de acesso da empresa iniciada, lido da tabela `settings` do banco dela na
+        hora da chamada (RF-31). Nunca aparece em log, mensagem de erro ou tela (RF-05).
+  parameters:
+    businessAccountId:
+      name: businessAccountId
+      in: path
+      required: true
+      description: Identificador da conta do WhatsApp na Meta, informado pela empresa na tela (RF-01).
+      schema:
+        type: string
+        pattern: '^[0-9]+$'
+        maxLength: 40
+        examples:
+          - '200000000000001'
+    limit:
+      name: limit
+      in: query
+      required: true
+      schema:
+        type: integer
+        const: 100
+  responses:
+    GraphError:
+      description: >
+        Erro da Meta. O produto traduz para um motivo em português, com o texto de
+        `error.message` quando houver e sem o token (RF-38, RF-44): token recusado
+        (HTTP 401 ou `error.code` 190), conta não encontrada (HTTP 404 ou `error.code`
+        100), acesso negado à conta (HTTP 403 ou `error.code` 10 ou 200) e Meta
+        inacessível (falha de conexão ou HTTP 5xx).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/GraphErrorBody'
+          examples:
+            tokenRecusado:
+              value:
+                error:
+                  message: Invalid OAuth access token.
+                  type: OAuthException
+                  code: 190
+  schemas:
+    PhoneNumberPage:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/PhoneNumber'
+        paging:
+          $ref: '#/components/schemas/Paging'
+    PhoneNumber:
+      type: object
+      required:
+        - id
+        - display_phone_number
+      properties:
+        id:
+          type: string
+          pattern: '^[0-9]+$'
+          maxLength: 40
+          description: Id do número na Meta; vira `whatsapp_numbers.phone_number_id` (RF-40).
+        display_phone_number:
+          type: string
+          maxLength: 30
+          description: Telefone como a Meta mostra; o produto grava o canônico por PhoneNormalizer (RF-40).
+    MessageTemplatePage:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/MessageTemplate'
+        paging:
+          $ref: '#/components/schemas/Paging'
+    MessageTemplate:
+      type: object
+      required:
+        - name
+        - language
+        - category
+        - status
+        - components
+      properties:
+        name:
+          type: string
+          maxLength: 512
+        language:
+          type: string
+          maxLength: 20
+          examples:
+            - pt_BR
+        category:
+          type: string
+          description: O cadastro conhece `UTILITY` e `MARKETING`; outra categoria (como `AUTHENTICATION`) aparece como não cadastrável (RF-43).
+          examples:
+            - UTILITY
+        status:
+          type: string
+          description: Só `APPROVED` é oferecido (RF-42).
+          examples:
+            - APPROVED
+        components:
+          type: array
+          items:
+            $ref: '#/components/schemas/TemplateComponent'
+    TemplateComponent:
+      type: object
+      required:
+        - type
+      properties:
+        type:
+          type: string
+          enum:
+            - HEADER
+            - BODY
+            - FOOTER
+            - BUTTONS
+        format:
+          type: string
+          description: Só em `HEADER`. Diferente de `TEXT` (imagem, vídeo, documento, localização) torna o modelo não cadastrável (RF-43).
+          examples:
+            - TEXT
+        text:
+          type: string
+          description: Em `BODY`, é o corpo gravado no cadastro. Em `HEADER`, uma variável `{{n}}` torna o modelo não cadastrável (RF-43).
+        buttons:
+          type: array
+          items:
+            $ref: '#/components/schemas/TemplateButton'
+    TemplateButton:
+      type: object
+      required:
+        - type
+      properties:
+        type:
+          type: string
+          description: Botão de código (`OTP`, `COPY_CODE`) torna o modelo não cadastrável; `QUICK_REPLY` e `PHONE_NUMBER` fixos não impedem (RF-43).
+          examples:
+            - QUICK_REPLY
+        text:
+          type: string
+        url:
+          type: string
+          description: Só em botão `URL`. Com `{{n}}` no endereço, o modelo é não cadastrável (RF-43).
+    Paging:
+      type: object
+      properties:
+        next:
+          type: string
+          format: uri
+          description: Endereço da próxima página. O produto só segue endereço do host graph.facebook.com, para o token não sair para outro lugar.
+    GraphErrorBody:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          properties:
+            message:
+              type: string
+            type:
+              type: string
+            code:
+              type: integer
+            error_subcode:
+              type: integer
