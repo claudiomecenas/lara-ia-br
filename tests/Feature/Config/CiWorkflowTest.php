@@ -34,3 +34,38 @@ test('the ci job still runs the setup and the checks, with pinned actions', func
         ->toContain('shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240')
         ->toContain('actions/setup-node@820762786026740c76f36085b0efc47a31fe5020');
 });
+
+test('the ci job creates the central test database before the setup, and the setup comes before the checks', function () {
+    $workflow = ciWorkflow();
+
+    $createTesting = strpos($workflow, "psql -h 127.0.0.1 -U sail -d laravel -c 'CREATE DATABASE testing'");
+    $setup = strpos($workflow, 'run: composer setup');
+    $checks = strpos($workflow, 'run: composer ci:check');
+
+    expect($createTesting)->not->toBeFalse()
+        ->and($setup)->toBeGreaterThan($createTesting)
+        ->and($checks)->toBeGreaterThan($setup);
+});
+
+test('the ci application connects as the superuser of the PostgreSQL service, who can create the company databases', function () {
+    expect(ciWorkflow())
+        ->toMatch('/^      DB_CONNECTION: pgsql$/m')
+        ->toMatch('/^      DB_USERNAME: sail$/m')
+        ->toMatch('/^          POSTGRES_USER: sail$/m')
+        ->toMatch('/^          POSTGRES_DB: laravel$/m')
+        ->toMatch('/^      DB_DATABASE: laravel$/m');
+});
+
+test('composer setup migrates the central database only: it seeds nothing and creates no company', function () {
+    /** @var array{scripts: array<string, list<string>>} $composer */
+    $composer = json_decode((string) file_get_contents(base_path('composer.json')), true, flags: JSON_THROW_ON_ERROR);
+
+    $setup = implode("\n", $composer['scripts']['setup']);
+
+    expect($composer['scripts']['setup'])->toContain('@php artisan migrate --force')
+        ->and($setup)->not->toContain('--seed')
+        ->not->toContain('db:seed')
+        ->not->toContain('tenants:')
+        ->not->toContain('migrate:fresh')
+        ->and($composer['scripts']['ci:check'])->toContain('@test');
+});

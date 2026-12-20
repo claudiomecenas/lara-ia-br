@@ -11,6 +11,7 @@ use App\Actions\Atendimento\RecordAiMessage;
 use App\Actions\Atendimento\RecordInboundMessage;
 use App\Actions\Atendimento\SendAgentMessage;
 use App\Actions\Atendimento\TransferConversation;
+use App\Actions\Tenants\CreateTenant;
 use App\Enums\AiKnowledgeStatus;
 use App\Enums\MessageKind;
 use App\Enums\UserRole;
@@ -21,36 +22,73 @@ use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\QuickMessage;
 use App\Models\Stage;
+use App\Models\Tenant;
 use App\Models\User;
 use App\Support\InboundWhatsappMessage;
-use App\Support\InitialContent;
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
+use RuntimeException;
 
 /**
- * Local-only sample data: an example administrator, invented attendants and the conversations of
- * a fictional made-to-measure furniture shop. Nothing here is real: names, phones, e-mails and links
- * are made up.
+ * Local-only sample data: two example companies, each with its own database. The first one is a fictional
+ * made-to-measure furniture shop, with an example administrator, invented attendants and conversations in
+ * every stage; the second one is a small fictional framing workshop. Nothing here is real: names, phones,
+ * e-mails and links are made up.
+ *
+ * Each company is created by `CreateTenant`, as a real one is. The seeder never removes nor changes a
+ * database: when the database of one of the two companies is already there it stops before creating
+ * anything and says what to do.
  */
 class DemoSeeder extends Seeder
 {
+    public const string FIRST_COMPANY = 'exemplo';
+
+    public const string SECOND_COMPANY = 'exemplo2';
+
+    public const string ADMIN_EMAIL = 'admin@example.com';
+
+    private const string ADMIN_NAME = 'Administrador de Exemplo';
+
     private const string DEFAULT_PASSWORD = 'password';
 
     /**
-     * The example users, by the key the scripts use. Only the attendants own conversations.
+     * The example companies, by subdomain.
      *
-     * @var array<string, array{name: string, email: string, role: UserRole}>
+     * @var array<string, string>
      */
-    private const array USERS = [
-        'admin' => ['name' => 'Administrador de Exemplo', 'email' => 'admin@example.com', 'role' => UserRole::SuperAdmin],
-        'marina' => ['name' => 'Marina Duarte', 'email' => 'marina@example.com', 'role' => UserRole::Attendant],
-        'sara' => ['name' => 'Sara Queiroz', 'email' => 'sara@example.com', 'role' => UserRole::Attendant],
-        'lucas' => ['name' => 'Lucas Farias', 'email' => 'lucas@example.com', 'role' => UserRole::Attendant],
+    private const array COMPANIES = [
+        self::FIRST_COMPANY => 'Móveis de Exemplo',
+        self::SECOND_COMPANY => 'Molduras de Exemplo',
     ];
 
-    /** @var array<string, User> */
+    /**
+     * The attendants of the first company, by the key the scripts use. Only they own conversations.
+     *
+     * @var array<string, array{name: string, email: string}>
+     */
+    private const array FIRST_ATTENDANTS = [
+        'marina' => ['name' => 'Marina Duarte', 'email' => 'marina@example.com'],
+        'sara' => ['name' => 'Sara Queiroz', 'email' => 'sara@example.com'],
+        'lucas' => ['name' => 'Lucas Farias', 'email' => 'lucas@example.com'],
+    ];
+
+    /**
+     * The only attendant of the second company.
+     *
+     * @var array<string, array{name: string, email: string}>
+     */
+    private const array SECOND_ATTENDANTS = [
+        'bruna' => ['name' => 'Bruna Salles', 'email' => 'bruna@example.com'],
+    ];
+
+    /**
+     * The users of the company being seeded, by the key the scripts use.
+     *
+     * @var array<string, User>
+     */
     private array $users = [];
 
     /**
@@ -63,29 +101,118 @@ class DemoSeeder extends Seeder
      */
     private CarbonImmutable $baseDay;
 
+    /**
+     * @throws RuntimeException when one of the example companies, or its database, already exists
+     */
     public function run(): void
     {
-        app(InitialContent::class)->install();
-
-        $this->aiName = (string) config('services.n8n.ai_name');
-
-        $this->createUsers();
-        $this->quickMessages();
-        $this->aiKnowledge();
-
-        if (Contact::query()->where('phone', '+5511990000001')->exists()) {
+        if (! app()->environment('local')) {
             return;
         }
 
+        $this->refuseWhatAlreadyExists();
+
+        $this->aiName = (string) config('services.n8n.ai_name');
         $this->baseDay = CarbonImmutable::today();
 
+        $this->seedCompany(self::FIRST_COMPANY, self::FIRST_ATTENDANTS, function (): array {
+            $this->quickMessages();
+            $this->aiKnowledge();
+
+            return $this->scripts();
+        });
+
+        $this->seedCompany(self::SECOND_COMPANY, self::SECOND_ATTENDANTS, fn (): array => $this->secondCompanyScripts());
+    }
+
+    /**
+     * Checked for the two companies before anything is created: a database that is already there is never
+     * removed nor changed by the seeder, and a company that already exists is not seeded twice.
+     *
+     * @throws RuntimeException
+     */
+    private function refuseWhatAlreadyExists(): void
+    {
+        $databases = [];
+
+        foreach (array_keys(self::COMPANIES) as $subdomain) {
+            $candidate = new Tenant(['id' => $subdomain]);
+            $databases[$subdomain] = (string) $candidate->database()->getName();
+        }
+
+        $all = implode(' e ', array_map(fn (string $database): string => "\"{$database}\"", $databases));
+
+        foreach ($databases as $subdomain => $database) {
+            $candidate = new Tenant(['id' => $subdomain]);
+
+            if ($candidate->database()->manager()->databaseExists($database)) {
+                throw new RuntimeException(
+                    "O banco \"{$database}\" já existe. O DemoSeeder não apaga nem altera banco que já existe, e nada foi criado. "
+                    ."Se ele sobrou de uma rodada anterior das empresas de exemplo, apague à mão os bancos de exemplo ({$all}) "
+                    .'pelo prompt do `vendor/bin/sail psql`, recrie o banco central e rode o seeder de novo.'
+                );
+            }
+        }
+
+        foreach (array_keys(self::COMPANIES) as $subdomain) {
+            if (Tenant::query()->whereKey($subdomain)->exists()) {
+                throw new RuntimeException(
+                    "A empresa de exemplo \"{$subdomain}\" já está registrada no banco central, sem o banco dela. Nada foi criado. "
+                    .'Recrie o banco central e rode o seeder de novo.'
+                );
+            }
+        }
+    }
+
+    /**
+     * Creates one example company as a real one is created, gives its first person the example password and
+     * plays the scripts inside it.
+     *
+     * @param  array<string, array{name: string, email: string}>  $attendants
+     * @param  Closure(): list<array{contact: array{0: string, 1: string}, steps: list<list<mixed>>}>  $content  runs inside the company and returns its scripts
+     */
+    private function seedCompany(string $subdomain, array $attendants, Closure $content): void
+    {
+        $created = app(CreateTenant::class)->handle(self::COMPANIES[$subdomain], $subdomain, self::ADMIN_NAME, self::ADMIN_EMAIL);
+
+        $tenant = Tenant::query()->findOrFail($created->subdomain);
+
         try {
-            foreach ($this->scripts() as $script) {
+            tenancy()->initialize($tenant);
+
+            $this->createUsers($attendants);
+
+            foreach ($content() as $script) {
                 $this->play($script);
             }
         } finally {
             Carbon::setTestNow();
             CarbonImmutable::setTestNow();
+
+            tenancy()->end();
+        }
+    }
+
+    /**
+     * The first person of the company (created with a generated password) gets the example password, and
+     * the attendants are created with it and the attendant role.
+     *
+     * @param  array<string, array{name: string, email: string}>  $attendants
+     */
+    private function createUsers(array $attendants): void
+    {
+        $admin = User::query()->where('email', self::ADMIN_EMAIL)->firstOrFail();
+        $admin->password = self::DEFAULT_PASSWORD;
+        $admin->save();
+
+        $this->users = ['admin' => $admin];
+
+        foreach ($attendants as $key => $definition) {
+            $user = User::query()->create([...$definition, 'password' => self::DEFAULT_PASSWORD]);
+            $user->assignRole(UserRole::Attendant->value);
+
+            // Read again: the scripts need every column of the user, not only the ones just written.
+            $this->users[$key] = $user->refresh();
         }
     }
 
@@ -135,29 +262,6 @@ class DemoSeeder extends Seeder
                 'created_by_user_id' => null,
                 'updated_by_user_id' => null,
             ]);
-        }
-    }
-
-    /**
-     * Creates the example administrator and the attendants once, by e-mail, with the system roles.
-     * A user who already exists keeps name, password and roles.
-     */
-    private function createUsers(): void
-    {
-        foreach (self::USERS as $key => $definition) {
-            User::query()->firstOrCreate(
-                ['email' => $definition['email']],
-                ['name' => $definition['name'], 'password' => self::DEFAULT_PASSWORD],
-            );
-
-            // Read again: the scripts need every column of the user, not only the ones just written.
-            $user = User::query()->where('email', $definition['email'])->firstOrFail();
-
-            if ($user->roles()->doesntExist()) {
-                $user->assignRole($definition['role']->value);
-            }
-
-            $this->users[$key] = $user;
         }
     }
 
@@ -320,6 +424,56 @@ class DemoSeeder extends Seeder
                     [-8, '18:00', 'close', 'marina', 'Preço', 'Pediu orçamento de guarda-roupa infantil de 2,40 m, quatro portas e gaveteiro. Achou R$ 890 acima do esperado e disse que ia pensar. Sem retorno.'],
                 ],
             ],
+        ];
+    }
+
+    /**
+     * The second company: a small framing workshop, with its own contacts and one attendant.
+     *
+     * @return list<array{contact: array{0: string, 1: string}, steps: list<list<mixed>>}>
+     */
+    private function secondCompanyScripts(): array
+    {
+        $ai = $this->aiName;
+
+        return [
+            ['contact' => ['Olívia Prado', '+5541990000101'], 'steps' => [
+                [-1, '10:15', 'inbound', 'Bom dia! Vocês emolduram quadro bordado em ponto-cruz?'],
+                [-1, '10:15', 'ai', "Bom dia, Olívia! Aqui é {$ai}, assistente virtual do ateliê. Emolduramos sim. Qual o tamanho do bordado?"],
+            ]],
+            ['contact' => ['Henrique Sá', '+5541990000102'], 'steps' => [
+                [-1, '15:30', 'inbound', 'Tenho três gravuras de 40 × 60 cm e queria molduras iguais, com vidro antirreflexo.'],
+                [-1, '15:31', 'ai', "Olá, Henrique! Aqui é {$ai}, assistente virtual do ateliê. Anotado: vou passar para a equipe montar o orçamento das três."],
+                [-1, '15:32', 'handoff', "RESUMO DO ATENDIMENTO\n💬 Contexto: três gravuras de 40 × 60 cm, molduras iguais com vidro antirreflexo.\n🎯 Motivo da passagem: orçamento"],
+            ]],
+            ['contact' => ['Lívia Antunes', '+5541990000103'], 'steps' => [
+                [-2, '11:00', 'inbound', 'Oi! Preciso emoldurar um diploma até sexta, dá tempo?'],
+                [-2, '11:01', 'ai', "Oi, Lívia! Aqui é {$ai}, assistente virtual do ateliê. Vou chamar a equipe para confirmar o prazo."],
+                [-2, '11:02', 'handoff', "RESUMO DO ATENDIMENTO\n💬 Contexto: moldura de diploma com entrega até sexta.\n🎯 Motivo da passagem: prazo\n⚡ Urgência: alta"],
+                [-2, '11:20', 'accept', 'bruna'],
+                [-2, '11:21', 'agent', 'bruna', 'Oi, Lívia! Aqui é a Bruna. Dá tempo sim: a moldura de diploma fica R$ 140,00 e sai na quinta.'],
+                [-2, '11:40', 'inbound', 'Que bom! Posso levar o diploma amanhã cedo?'],
+            ]],
+            ['contact' => ['Samuel Brito', '+5541990000104'], 'steps' => [
+                [-30, '09:00', 'inbound', 'Quanto custa emoldurar uma camisa de time autografada?'],
+                [-30, '09:01', 'ai', "Olá, Samuel! Aqui é {$ai}, assistente virtual do ateliê. Fazemos caixa de acrílico para camisas. Vou passar para a equipe."],
+                [-30, '09:02', 'handoff', "RESUMO DO ATENDIMENTO\n💬 Contexto: moldura para camisa de time autografada.\n🎯 Motivo da passagem: orçamento"],
+                [-30, '09:30', 'accept', 'bruna'],
+                [-30, '09:31', 'agent', 'bruna', 'Samuel, a caixa de acrílico com fundo de veludo fica R$ 390,00.'],
+                [-29, '17:00', 'close', 'bruna', 'Contratou', 'Caixa de acrílico para camisa autografada, R$ 390. Contratou e retirou no ateliê.'],
+                [-1, '18:20', 'inbound', 'Voltei! Agora quero emoldurar a foto do dia da final.'],
+                [-1, '18:20', 'ai', 'Que bom te ver de novo, Samuel! Qual o tamanho da foto?'],
+            ]],
+            ['contact' => ['Débora Luz', '+5541990000105'], 'steps' => [
+                [-4, '14:00', 'inbound', 'Boa tarde! Quero um espelho redondo de 80 cm com moldura dourada.'],
+                [-4, '14:01', 'ai', "Boa tarde, Débora! Aqui é {$ai}, assistente virtual do ateliê. Vou passar o seu pedido para a equipe."],
+                [-4, '14:02', 'handoff', "RESUMO DO ATENDIMENTO\n💬 Contexto: espelho redondo de 80 cm com moldura dourada.\n🎯 Motivo da passagem: orçamento"],
+                [-4, '14:30', 'accept', 'bruna'],
+                [-4, '14:31', 'agent', 'bruna', 'Oi, Débora! O espelho de 80 cm com moldura dourada fica R$ 520,00, com entrega.'],
+                [-4, '15:00', 'inbound', 'Fechado, pode fazer!'],
+                [-3, '08:30', 'move', 'LOGISTICA'],
+                [-3, '08:35', 'agent', 'bruna', 'Bom dia, Débora! A entrega do espelho está marcada para sábado de manhã.'],
+            ]],
         ];
     }
 
@@ -592,8 +746,8 @@ class DemoSeeder extends Seeder
                 [-2, '12:38', 'inbound', 'Cartão em 3x é sem juros?'],
                 [-2, '12:45', 'agent', 'sara', 'Isso, até 5x sem juros no cartão.'],
                 [-2, '12:45', 'agent', 'sara', 'Me passa seu e-mail para eu gerar o link de pagamento?'],
-                [-2, '12:47', 'inbound', 'mariana.teixeira@exemplo.com'],
-                [-2, '12:57', 'agent', 'sara', "Aqui está o link de pagamento: https://pagamento.exemplo.com/loja/pedido-demo\n\nDepois do pagamento, nos envie o comprovante para seguirmos com o contrato."],
+                [-2, '12:47', 'inbound', 'mariana.teixeira@example.com'],
+                [-2, '12:57', 'agent', 'sara', "Aqui está o link de pagamento: https://pagamento.example.com/loja/pedido-demo\n\nDepois do pagamento, nos envie o comprovante para seguirmos com o contrato."],
                 [-2, '13:16', 'inbound', 'Pagamento feito! Segue o comprovante.'],
                 [-2, '13:22', 'agent', 'sara', 'Muito obrigada pela confiança! Faremos o possível para que o apartamento fique incrível. 😁'],
                 [-2, '13:22', 'agent', 'sara', 'Para a nota fiscal, preciso do nome completo, documento, e-mail e endereço do contratante.'],
@@ -606,7 +760,7 @@ class DemoSeeder extends Seeder
                 [-1, '00:47', 'move', 'LOGISTICA'],
                 [-1, '10:46', 'agent', 'lucas', 'Bom dia, Mariana! Seja bem-vinda 😃'],
                 [-1, '10:48', 'agent', 'lucas', 'Enviei o contrato digital por e-mail. Em seguida mando a agenda de medição, onde combinaremos os detalhes.'],
-                [-1, '11:14', 'agent', 'lucas', 'https://agenda.exemplo.com/medicao-demo'],
+                [-1, '11:14', 'agent', 'lucas', 'https://agenda.example.com/medicao-demo'],
                 [-1, '11:50', 'inbound', 'Maravilha, obrigada!'],
                 [-1, '11:56', 'inbound', 'O dia da medição eu escolho na agenda ou por aqui?'],
                 [-1, '16:16', 'agent', 'lucas', 'Oi, Mariana! O dia e o horário você escolhe na agenda, combinado?'],

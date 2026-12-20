@@ -53,6 +53,14 @@ final class TestTenants
     private static array $created = [];
 
     /**
+     * Companies a test file created and wants to keep from one test to the next (the example companies of
+     * the seeder, built once per file). The cleaning between tests leaves their rows and databases alone.
+     *
+     * @var list<string>
+     */
+    private static array $kept = [];
+
+    /**
      * Replaces the statement that drops one database (the guard tests spy on it).
      *
      * @var (Closure(string): void)|null
@@ -98,6 +106,31 @@ final class TestTenants
     }
 
     /**
+     * Keeps the given companies, created by the test file itself, until `release()`. Their databases have the
+     * test prefix like every other of the suite, so the end of the run still drops them.
+     */
+    public static function keep(string ...$ids): void
+    {
+        self::$kept = array_values(array_unique([...self::$kept, ...$ids]));
+    }
+
+    /**
+     * Hands the kept companies back to the cleaning: the next one removes them.
+     */
+    public static function release(): void
+    {
+        self::$kept = [];
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function kept(): array
+    {
+        return self::$kept;
+    }
+
+    /**
      * Once per run: guard, drop what an interrupted run left behind, recreate the central schema in the
      * `testing` database and create the company `principal`.
      */
@@ -128,6 +161,7 @@ final class TestTenants
     {
         self::$arranged = false;
         self::$created = [];
+        self::$kept = [];
     }
 
     public static function wasArranged(): bool
@@ -278,15 +312,16 @@ final class TestTenants
     }
 
     /**
-     * Puts the central database back as the arrangement left it: only the companies of the arrangement, each
-     * with its own domain and ready, no queued job, and no company database besides theirs. Guarded.
+     * Puts the central database back as the arrangement left it: only the companies of the arrangement (and
+     * the ones a test file asked to keep), each with its own domain and ready, no queued job, and no company
+     * database besides theirs. Guarded.
      */
     public static function cleanCentral(): void
     {
         self::guard();
 
         $central = self::central();
-        $ids = self::ids();
+        $ids = [...self::ids(), ...self::$kept];
         $hosts = array_map(fn (string $id): string => TenantUrl::host($id), $ids);
 
         $central->table('domains')->whereNotIn('domain', $hosts)->delete();
