@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Tenant;
+use Stancl\Tenancy\Bootstrappers\CacheTenancyBootstrapper;
 use Stancl\Tenancy\Bootstrappers\DatabaseTenancyBootstrapper;
 use Stancl\Tenancy\Bootstrappers\FilesystemTenancyBootstrapper;
 use Stancl\Tenancy\Database\Models\Domain;
@@ -73,12 +74,13 @@ return [
     | Bootstrappers
     |--------------------------------------------------------------------------
     |
-    | What follows the company once it is started: the database and the files.
+    | What follows the company once it is started: the database, the cache and the files.
     |
     */
 
     'bootstrappers' => [
         DatabaseTenancyBootstrapper::class,
+        CacheTenancyBootstrapper::class,
         FilesystemTenancyBootstrapper::class,
     ],
 
@@ -103,6 +105,24 @@ return [
         'managers' => [
             'pgsql' => PostgreSQLDatabaseManager::class,
         ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Cache
+    |--------------------------------------------------------------------------
+    |
+    | Inside a company every call made through the Cache facade or the cache() helper is tagged with
+    | tag_base and the id of the company, so a key of one company is never read by another nor outside of
+    | one. Tags need a store that supports them: the cache lives in Redis. What does not go through the
+    | facade keeps the company in its own key: the permission cache (TenancyServiceProvider) and the API
+    | rate limiter (AppServiceProvider). Cache::store(), Cache::driver(), Cache::lock() and an injected
+    | cache repository are NOT tagged: code that runs inside a company does not use them.
+    |
+    */
+
+    'cache' => [
+        'tag_base' => 'empresa_',
     ],
 
     /*

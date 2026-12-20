@@ -107,7 +107,9 @@ class AppServiceProvider extends ServiceProvider
         // Numbers on screen follow the Brazilian format (12.918), whatever APP_LOCALE says.
         Number::useLocale('pt_BR');
 
-        RateLimiter::for('integrations', fn (Request $request): Limit => Limit::perMinute(300)->by('integrations:'.$request->ip()));
+        // Counted per company and per IP: the limiter keeps its own cache store, which the company tag does not reach.
+        RateLimiter::for('integrations', fn (Request $request): Limit => Limit::perMinute(300)
+            ->by('integrations:'.tenant()?->getTenantKey().':'.$request->ip()));
 
         // The super admin passes every check; everyone else goes through permissions and policies.
         Gate::before(fn (User $user): ?bool => $user->isSuperAdmin() ? true : null);

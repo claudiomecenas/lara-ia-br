@@ -10,6 +10,7 @@ use Filament\Support\Facades\FilamentTimezone;
 use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
+use Spatie\Permission\PermissionRegistrar;
 use Stancl\Tenancy\Contracts\TenantWithDatabase;
 use Stancl\Tenancy\DatabaseConfig;
 use Stancl\Tenancy\Events\TenancyEnded;
@@ -37,8 +38,47 @@ class TenancyServiceProvider extends ServiceProvider
         Event::listen(TenancyInitialized::class, BootstrapTenancy::class);
         Event::listen(TenancyEnded::class, RevertToCentralContext::class);
 
+        $this->followTenantInPermissionCache();
         $this->followTenantInDisplayTimezone();
         $this->followTenantInGeneratedUrls();
+    }
+
+    /**
+     * The permission registrar is one object per process: it keeps the permissions in memory and stores them
+     * in the cache under one key, through a store it resolved by itself (not tagged by company). Each company
+     * gets its own key, and what is in memory is dropped whenever a company is started or ended, so the
+     * permissions and roles of one company never answer for another, in the same process or through Redis.
+     * Outside of a company the configured key is back. Who may do what is still decided by the policies.
+     */
+    private function followTenantInPermissionCache(): void
+    {
+        Event::listen(TenancyInitialized::class, function (TenancyInitialized $event): void {
+            $tenant = $event->tenancy->tenant;
+
+            if ($tenant instanceof Tenant) {
+                $this->usePermissionCacheKey(self::permissionCacheKey($tenant->id));
+            }
+        });
+
+        Event::listen(TenancyEnded::class, function (): void {
+            $this->usePermissionCacheKey((string) config('permission.cache.key'));
+        });
+    }
+
+    /**
+     * The key the permissions of the given company are cached under.
+     */
+    public static function permissionCacheKey(string $tenantKey): string
+    {
+        return config('permission.cache.key').'.tenant.'.$tenantKey;
+    }
+
+    private function usePermissionCacheKey(string $key): void
+    {
+        $registrar = $this->app->make(PermissionRegistrar::class);
+
+        $registrar->cacheKey = $key;
+        $registrar->clearPermissionsCollection();
     }
 
     /**
