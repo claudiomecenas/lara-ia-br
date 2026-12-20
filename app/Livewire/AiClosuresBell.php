@@ -4,6 +4,7 @@ namespace App\Livewire;
 
 use App\Filament\Pages\Chat;
 use App\Livewire\Chat\ConversationList;
+use App\Livewire\Concerns\ListensOnTenantChannel;
 use App\Support\AiClosureCounter;
 use Illuminate\Contracts\View\View;
 use Livewire\Attributes\On;
@@ -14,6 +15,8 @@ use Livewire\Component;
  */
 class AiClosuresBell extends Component
 {
+    use ListensOnTenantChannel;
+
     public int $count = 0;
 
     public function mount(): void
@@ -21,8 +24,8 @@ class AiClosuresBell extends Component
         $this->recount();
     }
 
-    #[On('echo-private:atendimento,.conversation.closed-by-ai')]
-    #[On('echo-private:atendimento,.conversation.changed')]
+    #[On('echo-private:{tenantChannel},.conversation.closed-by-ai')]
+    #[On('echo-private:{tenantChannel},.conversation.changed')]
     #[On('lara-realtime-reconnected')]
     public function recount(): void
     {

@@ -30,7 +30,7 @@ it('recounts when a lead writes', function () {
     $component = Livewire::test(RealtimeAlerts::class)->assertSet('count', 0);
     app(RecordInboundMessage::class)->handle($conversation, 'oi');
 
-    $component->dispatch('echo-private:atendimento,.message.received', ['conversation_id' => $conversation->id])
+    $component->dispatch('echo-private:atendimento.principal,.message.received', ['conversation_id' => $conversation->id])
         ->assertSet('count', 1);
 });
 
@@ -76,7 +76,7 @@ it('recounts and refreshes the stage ids when the people of a stage change in re
     $user->stages()->attach($theirs);
     $this->actingAs($user->fresh()); // the next request resolves the user again
 
-    $component->dispatch('echo-private:atendimento,.stages.changed')
+    $component->dispatch('echo-private:atendimento.principal,.stages.changed')
         ->assertSet('stageIds', [$mine->id, $theirs->id])
         ->assertSet('count', 1);
 });

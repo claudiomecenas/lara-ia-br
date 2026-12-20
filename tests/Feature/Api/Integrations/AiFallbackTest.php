@@ -8,8 +8,8 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 
 beforeEach(function () {
+    useIntegrationSecret();
     config([
-        'services.n8n.secret' => 'segredo-n8n',
         'services.n8n.ai_name' => 'Zeta',
         'services.ai_fallback.alert_every_minutes' => 60,
         'app.name' => 'Painel Exemplo',

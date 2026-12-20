@@ -54,8 +54,8 @@ it('listens to the real-time channel, the reconnection and local updates', funct
         ->all();
 
     expect($listeners)->toEqualCanonicalizing([
-        'echo-private:atendimento,.conversation.changed',
-        'echo-private:atendimento,.stages.changed',
+        'echo-private:{tenantChannel},.conversation.changed',
+        'echo-private:{tenantChannel},.stages.changed',
         'lara-realtime-reconnected',
         'conversation-updated',
     ]);
@@ -96,5 +96,5 @@ it('recounts when the people of a stage change in real time', function () {
     $user->stages()->attach($theirs);
     $this->actingAs($user->fresh()); // the next request resolves the user again
 
-    $component->dispatch('echo-private:atendimento,.stages.changed')->assertSeeHtml('data-mobile-nav-pending="2"');
+    $component->dispatch('echo-private:atendimento.principal,.stages.changed')->assertSeeHtml('data-mobile-nav-pending="2"');
 });

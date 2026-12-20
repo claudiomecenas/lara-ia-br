@@ -45,7 +45,7 @@
             },
             init() {
                 const listen = () => {
-                    const channel = window.Echo.private('atendimento')
+                    const channel = window.Echo.private(@js(\App\Support\TenantChannel::name()))
                     channel.listen('.conversation.changed', () => this.refresh())
                     channel.listen('.stages.changed', () => this.refresh())
                 }

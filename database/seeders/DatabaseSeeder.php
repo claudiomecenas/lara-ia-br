@@ -5,9 +5,9 @@ namespace Database\Seeders;
 use Illuminate\Database\Seeder;
 
 /**
- * Stages, closing reasons, permissions and system roles come from the migrations
- * (App\Support\InitialContent), which create no user. Seeding adds the example users and the
- * sample data, and only in the local environment: anywhere else it does nothing.
+ * The central database has no business data, and the default content of a company (stages, closing reasons,
+ * permissions and system roles) is installed when the company is created. Seeding creates the two example
+ * companies, and only in the local environment: anywhere else it does nothing.
  */
 class DatabaseSeeder extends Seeder
 {

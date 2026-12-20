@@ -14,7 +14,9 @@ jobs:
     runs-on: ubuntu-latest
 
     # The schema is PostgreSQL-only (unaccent, check constraint, index on lower(title)), so CI runs on
-    # the same database as Sail. Throwaway credentials: this database lives only for the job.
+    # the same database as Sail. Throwaway credentials: this server lives only for the job.
+    # `sail` is the POSTGRES_USER of the service, the superuser of the image: it can create the database of
+    # each company the suite needs (teste_empresa_*).
     env:
       DB_CONNECTION: pgsql
       DB_HOST: 127.0.0.1
@@ -22,6 +24,9 @@ jobs:
       DB_DATABASE: laravel
       DB_USERNAME: sail
       DB_PASSWORD: password
+      # The cache lives in Redis, also in the suite (phpunit.xml picks the test databases).
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: 6379
 
     services:
       pgsql:
@@ -38,6 +43,16 @@ jobs:
           --health-timeout 5s
           --health-retries 10
 
+      redis:
+        image: redis:alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -49,7 +64,7 @@ jobs:
         with:
           # Same as the Sail runtime; the locked Symfony 8 packages need PHP 8.4.1 or newer.
           php-version: '8.5'
-          extensions: pdo_pgsql, pgsql, gd, exif, intl
+          extensions: pdo_pgsql, pgsql, gd, exif, intl, redis
           tools: composer:v2
           coverage: none
 
@@ -58,7 +73,8 @@ jobs:
         with:
           node-version: '22'
 
-      # phpunit.xml sends the suite to the database `testing`; `composer setup` migrates `laravel`.
+      # phpunit.xml sends the suite to the central database `testing`; `composer setup` migrates the central
+      # database `laravel` and creates no company. The suite creates its own company databases.
       - name: Create the test database
         run: psql -h 127.0.0.1 -U sail -d laravel -c 'CREATE DATABASE testing'
         env:

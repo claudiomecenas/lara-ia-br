@@ -251,7 +251,7 @@
     {
       "parameters": {
         "method": "GET",
-        "url": "={{ $('Configuração').first().json.app_url }}/api/integrations/conversations/{{ $('Um por vez').first().json.conversation_id }}",
+        "url": "={{ $('Webhook Simulação').isExecuted && $('Webhook Simulação').first().json.body?.company_url || $('Configuração').first().json.app_url }}/api/integrations/conversations/{{ $('Um por vez').first().json.conversation_id }}",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendHeaders": true,
@@ -315,7 +315,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $('Configuração').first().json.app_url }}/api/integrations/conversations/{{ $('Um por vez').first().json.conversation_id }}/handoff",
+        "url": "={{ $('Webhook Simulação').isExecuted && $('Webhook Simulação').first().json.body?.company_url || $('Configuração').first().json.app_url }}/api/integrations/conversations/{{ $('Um por vez').first().json.conversation_id }}/handoff",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendHeaders": true,
@@ -601,7 +601,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $('Configuração').first().json.app_url }}/api/integrations/conversations/{{ $('Um por vez').first().json.conversation_id }}/handoff",
+        "url": "={{ $('Webhook Simulação').isExecuted && $('Webhook Simulação').first().json.body?.company_url || $('Configuração').first().json.app_url }}/api/integrations/conversations/{{ $('Um por vez').first().json.conversation_id }}/handoff",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendHeaders": true,
@@ -690,7 +690,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $('Configuração').first().json.app_url }}/api/integrations/ai-fallback",
+        "url": "={{ $('Webhook Simulação').isExecuted && $('Webhook Simulação').first().json.body?.company_url || $('Configuração').first().json.app_url }}/api/integrations/ai-fallback",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendHeaders": true,
@@ -727,7 +727,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $('Configuração').first().json.app_url }}/api/integrations/ai-fallback",
+        "url": "={{ $('Webhook Simulação').isExecuted && $('Webhook Simulação').first().json.body?.company_url || $('Configuração').first().json.app_url }}/api/integrations/ai-fallback",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendHeaders": true,
@@ -764,7 +764,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $('Configuração').first().json.app_url }}/api/integrations/ai-fallback",
+        "url": "={{ $('Webhook Simulação').isExecuted && $('Webhook Simulação').first().json.body?.company_url || $('Configuração').first().json.app_url }}/api/integrations/ai-fallback",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendHeaders": true,
@@ -801,7 +801,7 @@
     {
       "parameters": {
         "method": "GET",
-        "url": "={{ $('Configuração').first().json.app_url }}/api/integrations/conversations/{{ $('Um por vez').first().json.conversation_id }}",
+        "url": "={{ $('Webhook Simulação').isExecuted && $('Webhook Simulação').first().json.body?.company_url || $('Configuração').first().json.app_url }}/api/integrations/conversations/{{ $('Um por vez').first().json.conversation_id }}",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendHeaders": true,
@@ -914,7 +914,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $('Configuração').first().json.app_url }}/api/integrations/conversations/{{ $('Um por vez').first().json.conversation_id }}/ai-messages",
+        "url": "={{ $('Webhook Simulação').isExecuted && $('Webhook Simulação').first().json.body?.company_url || $('Configuração').first().json.app_url }}/api/integrations/conversations/{{ $('Um por vez').first().json.conversation_id }}/ai-messages",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendHeaders": true,
@@ -969,7 +969,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $('Configuração').first().json.app_url }}/api/integrations/conversations/{{ $('Um por vez').first().json.conversation_id }}/handoff",
+        "url": "={{ $('Webhook Simulação').isExecuted && $('Webhook Simulação').first().json.body?.company_url || $('Configuração').first().json.app_url }}/api/integrations/conversations/{{ $('Um por vez').first().json.conversation_id }}/handoff",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendHeaders": true,
@@ -1006,7 +1006,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $('Configuração').first().json.app_url }}/api/integrations/conversations/{{ $('Um por vez').first().json.conversation_id }}/close",
+        "url": "={{ $('Webhook Simulação').isExecuted && $('Webhook Simulação').first().json.body?.company_url || $('Configuração').first().json.app_url }}/api/integrations/conversations/{{ $('Um por vez').first().json.conversation_id }}/close",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendHeaders": true,
@@ -1056,7 +1056,7 @@
     },
     {
       "parameters": {
-        "content": "## Atendimento pela IA (ponto de partida)\n\nImportado de `docs/ia/workflow.json`. **Nunca foi executado**: ajuste e teste quando o número da Meta existir. Passo a passo em `docs/ia/workflow.md`.\n\nCredenciais (só pelo nome): Atendimento, Meta WhatsApp, Anthropic, OpenAI. Configuração sem segredo: edite os campos do nó **\"Configuração\"** (URL do sistema, debounce, modelos, IA de Fallback, dados do WhatsApp); `ai:publish-workflow` preserva o que você digitou nele.\n\nO prompt vai no nó \"Modelo: prompt da IA (colar aqui)\", copiado de `docs/ia/prompt.md`.\n\nSimulação: o Simulador da IA chama \"Webhook Simulação\" (`POST /webhook/ia-simulacao`) com a credencial `Atendimento (X-Integration-Secret)` no próprio nó. O item entra em \"Um por vez\" como uma mensagem da Meta; \"É simulação?\" pula o envio pelo WhatsApp.",
+        "content": "## Atendimento pela IA (ponto de partida)\n\nImportado de `docs/ia/workflow.json`. **Nunca foi executado**: ajuste e teste quando o número da Meta existir. Passo a passo em `docs/ia/workflow.md`.\n\nCredenciais (só pelo nome): Atendimento, Plataforma, Meta WhatsApp, Anthropic, OpenAI. Configuração sem segredo: edite os campos do nó **\"Configuração\"** (URL da empresa com WhatsApp, debounce, modelos, IA de Fallback, dados do WhatsApp); `ai:publish-workflow` preserva o que você digitou nele.\n\nO prompt vai no nó \"Modelo: prompt da IA (colar aqui)\", copiado de `docs/ia/prompt.md`.\n\nSimulação: o Simulador da IA chama \"Webhook Simulação\" (`POST /webhook/ia-simulacao`) com o segredo da plataforma, conferido pela credencial `Plataforma (X-Platform-Secret)` no próprio nó, e manda `company_url`, o endereço da empresa. Os nós que chamam `/api/integrations/*` usam esse endereço quando a execução veio desse webhook e `app_url` de \"Configuração\" quando veio da Meta; o \"Inbound\" usa sempre `app_url`. A API é chamada com a credencial `Atendimento (X-Integration-Secret)`, o segredo da API da empresa, que é outro. O item entra em \"Um por vez\" como uma mensagem da Meta; \"É simulação?\" pula o envio pelo WhatsApp.",
         "width": 640,
         "height": 360
       },
@@ -1088,13 +1088,13 @@
       "webhookId": "ia-simulacao-post",
       "credentials": {
         "httpHeaderAuth": {
-          "name": "Atendimento (X-Integration-Secret)"
+          "name": "Plataforma (X-Platform-Secret)"
         }
       }
     },
     {
       "parameters": {
-        "jsCode": "// Simulador da IA: o mesmo item que o \"Filtro\" entrega, sem a Meta.\n// wa_id nulo: \"É simulação?\" pula o envio pelo WhatsApp.\nconst body = $input.first().json.body ?? {};\nreturn [{ json: { conversation_id: Number(body.conversation_id), message_id: Number(body.message_id), wa_id: null, status: 'recorded' } }];\n"
+        "jsCode": "// Simulador da IA: o mesmo item que o \"Filtro\" entrega, sem a Meta.\n// O endereço da empresa (body.company_url) é lido pelos nós HTTP direto de \"Webhook Simulação\".\n// wa_id nulo: \"É simulação?\" pula o envio pelo WhatsApp.\nconst body = $input.first().json.body ?? {};\nreturn [{ json: { conversation_id: Number(body.conversation_id), message_id: Number(body.message_id), wa_id: null, status: 'recorded' } }];\n"
       },
       "id": "ia-sim-04",
       "name": "Simulação: montar item",

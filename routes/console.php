@@ -8,7 +8,16 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Schedule::command('ai:close-silent')->hourly();
-Schedule::command('ai:abandon-simulations')->hourly();
-Schedule::command('ai:watch-replies')->everyMinute()->withoutOverlapping();
-Schedule::command('contacts:harvest-emails --open')->dailyAt('03:00')->timezone(config('app.display_timezone'))->withoutOverlapping();
+/*
+ | The schedule of every company: each entry runs its command inside each ready company (tenants:each), with
+ | the frequencies the single schedule had.
+ */
+Schedule::command('tenants:each ai:close-silent')->hourly();
+Schedule::command('tenants:each ai:abandon-simulations')->hourly();
+Schedule::command('tenants:each ai:watch-replies')->everyMinute()->withoutOverlapping();
+
+/*
+ | The night harvest is due at 03:00 of the timezone of each company. The timezone lives in the database of the
+ | company, so the entry runs every 15 minutes and tenants:each only enters the companies where it is 03:00.
+ */
+Schedule::command('tenants:each "contacts:harvest-emails --open" --local-time=03:00')->everyFifteenMinutes()->withoutOverlapping();

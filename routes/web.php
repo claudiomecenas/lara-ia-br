@@ -6,7 +6,7 @@ use App\Http\Controllers\MediaPreviewController;
 use App\Http\Controllers\QuickMessageImageController;
 use Illuminate\Support\Facades\Route;
 
-Route::redirect('/', '/admin')->name('home');
+// A rota `/` fica fora do grupo `web` (bootstrap/app.php): no domínio central ela responde sem sessão.
 
 Route::middleware(['auth'])->get('/media/{message}', MediaController::class)->whereNumber('message')->name('media.show');
 Route::middleware(['auth'])->get('/media/{message}/preview', MediaPreviewController::class)->whereNumber('message')->name('media.preview');

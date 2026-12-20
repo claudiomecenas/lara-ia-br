@@ -2,14 +2,21 @@
 
 namespace App\Services\N8n;
 
+use App\Support\TenantUrl;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 
+/**
+ * Calls the n8n webhook with the platform secret (one for every company) and the address of the company the
+ * call is made in. The API secret of a company is never sent to the n8n.
+ */
 final class HttpN8nClient implements N8nClient
 {
+    public const string SECRET_HEADER = 'X-Platform-Secret';
+
     public function __construct(
         private readonly string $webhookUrl,
-        private readonly string $secret,
+        private readonly string $platformSecret,
         private readonly int $timeout,
     ) {}
 
@@ -28,14 +35,24 @@ final class HttpN8nClient implements N8nClient
         $this->post($conversationId, $messageId);
     }
 
+    /**
+     * The address of the company is read at the time of the call: the client may outlive the company it was
+     * resolved in (worker, schedule).
+     */
     private function post(int $conversationId, int $messageId): void
     {
+        $payload = [
+            'conversation_id' => $conversationId,
+            'message_id' => $messageId,
+            'company_url' => TenantUrl::base(),
+        ];
+
         try {
-            $response = Http::withHeaders(['X-Integration-Secret' => $this->secret])
+            $response = Http::withHeaders([self::SECRET_HEADER => $this->platformSecret])
                 ->acceptJson()
                 ->asJson()
                 ->timeout($this->timeout)
-                ->post($this->webhookUrl, ['conversation_id' => $conversationId, 'message_id' => $messageId]);
+                ->post($this->webhookUrl, $payload);
         } catch (ConnectionException $e) {
             throw new N8nUnavailable('n8n inacessível: '.$e->getMessage(), $e);
         }

@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Filament\Pages\Chat;
+use App\Livewire\Concerns\ListensOnTenantChannel;
 use App\Models\ContactEmail;
 use App\Support\EmailAlertCounter;
 use Illuminate\Contracts\View\View;
@@ -14,6 +15,8 @@ use Livewire\Component;
  */
 class EmailAlertsBell extends Component
 {
+    use ListensOnTenantChannel;
+
     private const int LISTED = 50;
 
     public int $count = 0;
@@ -23,7 +26,7 @@ class EmailAlertsBell extends Component
         $this->recount();
     }
 
-    #[On('echo-private:atendimento,.conversation.changed')]
+    #[On('echo-private:{tenantChannel},.conversation.changed')]
     #[On('lara-realtime-reconnected')]
     public function recount(): void
     {

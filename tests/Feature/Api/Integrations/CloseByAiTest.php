@@ -12,8 +12,8 @@ use App\Support\AiClosureCounter;
 use Illuminate\Support\Facades\Event;
 
 beforeEach(function () {
+    useIntegrationSecret();
     config([
-        'services.n8n.secret' => 'segredo-n8n',
         'services.n8n.ai_name' => 'Zeta',
         'services.n8n.closing_reasons' => ['price' => 'Preço', 'disrespect' => 'Desrespeito', 'no_reply' => 'Sem resposta', 'other' => 'Outro'],
     ]);

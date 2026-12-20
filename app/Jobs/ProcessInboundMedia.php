@@ -97,7 +97,7 @@ class ProcessInboundMedia implements ShouldQueue
             }
         }
 
-        $path = sprintf('whatsapp/%d/%s.%s', $message->conversation_id, Str::uuid(), MediaMime::extension($mime));
+        $path = sprintf('%s/%d/%s.%s', Message::MEDIA_DIRECTORY, $message->conversation_id, Str::uuid(), MediaMime::extension($mime));
         Storage::disk(Message::MEDIA_DISK)->put($path, $bytes);
 
         $attributes = ['media_path' => $path, 'media_mime' => $mime];

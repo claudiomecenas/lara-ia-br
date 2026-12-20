@@ -23,6 +23,7 @@ use App\Actions\Atendimento\TransferConversation;
 use App\Enums\MarketingConsent;
 use App\Enums\WhatsappTemplateCategory;
 use App\Exceptions\Atendimento\ConversationActionNotAllowed;
+use App\Livewire\Concerns\ListensOnTenantChannel;
 use App\Models\ClosingReason;
 use App\Models\ContactEmail;
 use App\Models\Conversation;
@@ -87,6 +88,7 @@ class ConversationThread extends Component implements HasActions, HasSchemas
 {
     use InteractsWithActions;
     use InteractsWithSchemas;
+    use ListensOnTenantChannel;
     use WithFileUploads;
 
     public const int MESSAGES_PER_PAGE = 50;
@@ -180,7 +182,7 @@ class ConversationThread extends Component implements HasActions, HasSchemas
     /**
      * @param  array{conversation_id?: int}  $payload
      */
-    #[On('echo-private:atendimento,.conversation.changed')]
+    #[On('echo-private:{tenantChannel},.conversation.changed')]
     public function onConversationChanged(array $payload): void
     {
         if ($this->conversationId === null || (int) ($payload['conversation_id'] ?? 0) !== $this->conversationId) {

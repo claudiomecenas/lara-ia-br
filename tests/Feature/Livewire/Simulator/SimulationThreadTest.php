@@ -63,7 +63,7 @@ it('sends a message and shows typing until the ai replies', function () {
 
     app(RecordAiMessage::class)->handle($conversation, 'Olá! Para qual cidade?', 'Zeta');
 
-    $component->dispatch('echo-private:atendimento,.conversation.changed', ['conversation_id' => $conversation->id])
+    $component->dispatch('echo-private:atendimento.principal,.conversation.changed', ['conversation_id' => $conversation->id])
         ->assertSee('Olá! Para qual cidade?')
         ->assertDontSee('Zeta está digitando…')
         ->assertSee('Mensagens da IA: 1 de 30');
@@ -75,7 +75,7 @@ it('ignores changes of other conversations', function () {
     $component = simulationThread($this->simulation);
     app(RecordAiMessage::class)->handle($this->simulation->conversation, 'Mensagem nova', 'Zeta');
 
-    $component->dispatch('echo-private:atendimento,.conversation.changed', ['conversation_id' => 999999])
+    $component->dispatch('echo-private:atendimento.principal,.conversation.changed', ['conversation_id' => 999999])
         ->assertDontSee('Mensagem nova');
 });
 
@@ -132,7 +132,7 @@ it('locks the thread and asks for the verdict after the ai hands off', function 
 
     app(HandOffFromAi::class)->handle($this->simulation->conversation, 'Lead quer orçamento para amanhã', 'Zeta');
 
-    $component->dispatch('echo-private:atendimento,.conversation.changed', ['conversation_id' => $this->simulation->conversation_id])
+    $component->dispatch('echo-private:atendimento.principal,.conversation.changed', ['conversation_id' => $this->simulation->conversation_id])
         ->assertDontSeeHtml('wire:model="body"')
         ->assertSee('Transferida')
         ->assertSee('Lead quer orçamento para amanhã')

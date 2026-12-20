@@ -1,0 +1,129 @@
+asyncapi: 3.0.0
+info:
+  title: Tempo real por empresa (CT-04) - fase-1-empresas
+  version: 1.1.0
+  description: >
+    Canal privado por empresa no Reverb. Cobre RF-34, RF-35, RF-36 e RF-37 da SPEC
+    fase-1-empresas. O canal único "atendimento" deixa de existir. Os nomes dos eventos
+    e os corpos não mudam: foram transcritos dos métodos broadcastAs e broadcastWith de
+    app/Events/*.php. Formato do nome do canal fixado pelo plano (a SPEC deixa a escolha
+    a quem constrói): atendimento.{tenantId}, em que tenantId é o identificador da empresa.
+    A autorização é pedida em POST /broadcasting/auth no host da empresa e responde 403
+    para o canal de outra empresa (RF-35) e 404 no domínio central (RF-12).
+defaultContentType: application/json
+channels:
+  atendimento:
+    address: 'private-atendimento.{tenantId}'
+    description: Canal privado da equipe de uma empresa. Só recebe eventos acontecidos dentro dela (RF-34).
+    parameters:
+      tenantId:
+        description: Identificador da empresa (o subdomínio dela, conforme RF-05).
+        examples:
+          - acme
+    messages:
+      conversationChanged:
+        $ref: '#/components/messages/conversationChanged'
+      stagesChanged:
+        $ref: '#/components/messages/stagesChanged'
+      messageReceived:
+        $ref: '#/components/messages/messageReceived'
+      conversationHandedOff:
+        $ref: '#/components/messages/conversationHandedOff'
+      conversationClosedByAi:
+        $ref: '#/components/messages/conversationClosedByAi'
+operations:
+  sendAtendimentoEvents:
+    action: send
+    summary: O sistema envia os eventos da empresa, depois do commit, um por conversa por transação (RF-37).
+    channel:
+      $ref: '#/channels/atendimento'
+    messages:
+      - $ref: '#/channels/atendimento/messages/conversationChanged'
+      - $ref: '#/channels/atendimento/messages/stagesChanged'
+      - $ref: '#/channels/atendimento/messages/messageReceived'
+      - $ref: '#/channels/atendimento/messages/conversationHandedOff'
+      - $ref: '#/channels/atendimento/messages/conversationClosedByAi'
+components:
+  messages:
+    conversationChanged:
+      name: conversation.changed
+      title: Algo mudou numa conversa; as telas consultam de novo
+      payload:
+        type: object
+        additionalProperties: false
+        required: [conversation_id, stage_id, assigned_user_id, closed]
+        properties:
+          conversation_id:
+            type: integer
+          stage_id:
+            type: [integer, 'null']
+          assigned_user_id:
+            type: [integer, 'null']
+          closed:
+            type: boolean
+    stagesChanged:
+      name: stages.changed
+      title: As etapas do quadro mudaram
+      payload:
+        type: object
+        additionalProperties: false
+        maxProperties: 0
+    messageReceived:
+      name: message.received
+      title: Chegou mensagem do cliente (som, notificação, contador)
+      payload:
+        type: object
+        additionalProperties: false
+        required: [conversation_id, assigned_user_id, pending, contact_name, preview, stage_id, stage_has_people]
+        properties:
+          conversation_id:
+            type: integer
+          assigned_user_id:
+            type: [integer, 'null']
+          pending:
+            type: boolean
+          contact_name:
+            type: string
+          preview:
+            type: string
+            maxLength: 120
+          stage_id:
+            type: integer
+          stage_has_people:
+            type: boolean
+    conversationHandedOff:
+      name: conversation.handed-off
+      title: A IA entregou a conversa à equipe
+      payload:
+        type: object
+        additionalProperties: false
+        required: [conversation_id, contact_name, stage_name, ai_name, stage_id, stage_has_people]
+        properties:
+          conversation_id:
+            type: integer
+          contact_name:
+            type: string
+          stage_name:
+            type: string
+          ai_name:
+            type: string
+          stage_id:
+            type: integer
+          stage_has_people:
+            type: boolean
+    conversationClosedByAi:
+      name: conversation.closed-by-ai
+      title: A IA fechou a conversa e pediu revisão
+      payload:
+        type: object
+        additionalProperties: false
+        required: [conversation_id, contact_name, reason_name, ai_name]
+        properties:
+          conversation_id:
+            type: integer
+          contact_name:
+            type: string
+          reason_name:
+            type: string
+          ai_name:
+            type: string

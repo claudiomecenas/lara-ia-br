@@ -3,6 +3,8 @@
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 
+const HARVEST_ENTRY = 'tenants:each "contacts:harvest-emails --open" --local-time=03:00';
+
 /**
  * @return array<string, Event>
  */
@@ -15,36 +17,36 @@ function scheduledCommands(): array
         ->all();
 }
 
-it('schedules exactly the four commands of the routine', function () {
+it('schedules exactly the four commands of the routine, each one through tenants:each', function () {
     $commands = array_keys(scheduledCommands());
     sort($commands);
 
     expect($commands)->toBe([
-        'ai:abandon-simulations',
-        'ai:close-silent',
-        'ai:watch-replies',
-        'contacts:harvest-emails --open',
+        HARVEST_ENTRY,
+        'tenants:each ai:abandon-simulations',
+        'tenants:each ai:close-silent',
+        'tenants:each ai:watch-replies',
     ]);
 });
 
-it('closes the silent conversations and abandons the stale simulations every hour', function (string $command) {
+it('closes the silent conversations and abandons the stale simulations of every company every hour', function (string $command) {
     $event = scheduledCommands()[$command];
 
     expect($event->expression)->toBe('0 * * * *')
         ->and($event->withoutOverlapping)->toBeFalse();
-})->with(['ai:close-silent', 'ai:abandon-simulations']);
+})->with(['tenants:each ai:close-silent', 'tenants:each ai:abandon-simulations']);
 
-it('watches the replies every minute without overlapping', function () {
-    $event = scheduledCommands()['ai:watch-replies'];
+it('watches the replies of every company every minute without overlapping', function () {
+    $event = scheduledCommands()['tenants:each ai:watch-replies'];
 
     expect($event->expression)->toBe('* * * * *')
         ->and($event->withoutOverlapping)->toBeTrue();
 });
 
-it('harvests the e-mails of the open conversations at 03:00 of the display timezone without overlapping', function () {
-    $event = scheduledCommands()['contacts:harvest-emails --open'];
+it('looks every 15 minutes, without overlapping, for the companies where it is 03:00 to harvest the e-mails of the open conversations', function () {
+    $event = scheduledCommands()[HARVEST_ENTRY];
 
-    expect($event->expression)->toBe('0 3 * * *')
-        ->and((string) $event->timezone)->toBe(config('app.display_timezone'))
+    expect($event->expression)->toBe('*/15 * * * *')
+        ->and((string) $event->timezone)->toBe('UTC')
         ->and($event->withoutOverlapping)->toBeTrue();
 });

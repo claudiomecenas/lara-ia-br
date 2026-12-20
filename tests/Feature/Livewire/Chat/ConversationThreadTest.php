@@ -233,7 +233,7 @@ it('shows a new lead message as soon as its conversation changes', function () {
     $component = thread($conversation)->assertDontSee('Fechado, pode reservar');
     app(RecordInboundMessage::class)->handle($conversation, 'Fechado, pode reservar');
 
-    $component->dispatch('echo-private:atendimento,.conversation.changed', ['conversation_id' => $conversation->id])
+    $component->dispatch('echo-private:atendimento.principal,.conversation.changed', ['conversation_id' => $conversation->id])
         ->assertSee('Fechado, pode reservar');
     expect($conversation->refresh()->unread_count)->toBe(0);
 });
@@ -244,7 +244,7 @@ it('ignores changes of other conversations', function () {
     $component = thread($conversation);
     app(RecordInboundMessage::class)->handle($conversation, 'Mensagem ainda não vista');
 
-    $component->dispatch('echo-private:atendimento,.conversation.changed', ['conversation_id' => $other->id])
+    $component->dispatch('echo-private:atendimento.principal,.conversation.changed', ['conversation_id' => $other->id])
         ->assertDontSee('Mensagem ainda não vista');
 });
 

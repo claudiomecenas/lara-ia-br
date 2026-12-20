@@ -1,0 +1,253 @@
+<?php
+
+use App\Filament\Pages\AiSimulator;
+use App\Filament\Pages\Atendimento;
+use App\Filament\Pages\Chat;
+use App\Filament\Pages\Dashboard;
+use App\Filament\Pages\MarketingAudience;
+use App\Filament\Resources\AiKnowledge\AiKnowledgeResource;
+use App\Filament\Resources\ClosingReasons\ClosingReasonResource;
+use App\Filament\Resources\Contacts\ContactResource;
+use App\Filament\Resources\Conversations\ConversationResource;
+use App\Filament\Resources\QuickMessages\QuickMessageResource;
+use App\Filament\Resources\Roles\RoleResource;
+use App\Filament\Resources\Simulations\SimulationResource;
+use App\Filament\Resources\Stages\StageResource;
+use App\Filament\Resources\Users\UserResource;
+use App\Filament\Resources\WhatsappNumbers\WhatsappNumberResource;
+use App\Filament\Resources\WhatsappTemplates\WhatsappTemplateResource;
+use App\Models\Tenant;
+use Filament\Facades\Filament;
+use Illuminate\Support\Facades\File;
+use Symfony\Component\Finder\SplFileInfo;
+
+/**
+ * The searches the company phase promised to keep at zero, and what it promised not to change.
+ * Every searched term is put together by concatenation, so that this file never accuses itself.
+ */
+
+/**
+ * The files, relative to the root of the repository, that contain the term in any of the given places.
+ *
+ * @param  list<string>  $places  folders or files, relative to the root of the repository
+ * @return list<string>
+ */
+function repositoryFilesContaining(string $term, array $places, bool $caseSensitive = true): array
+{
+    $found = [];
+
+    foreach ($places as $place) {
+        $path = base_path($place);
+
+        expect(file_exists($path))->toBeTrue("The place [{$place}] of the audit no longer exists.");
+
+        $files = is_dir($path)
+            ? array_map(fn (SplFileInfo $file): string => $file->getPathname(), File::allFiles($path, hidden: true))
+            : [$path];
+
+        foreach ($files as $file) {
+            $content = (string) file_get_contents($file);
+
+            if (($caseSensitive ? strpos($content, $term) : stripos($content, $term)) !== false) {
+                $found[] = ltrim(str_replace(base_path(), '', $file), '/');
+            }
+        }
+    }
+
+    sort($found);
+
+    return $found;
+}
+
+/**
+ * Every class of `app/Actions`, below the given folder, that has a `handle()` method.
+ *
+ * @return list<ReflectionMethod>
+ */
+function actionHandles(string $folder): array
+{
+    $handles = [];
+
+    foreach (File::allFiles(app_path($folder)) as $file) {
+        $class = 'App\\'.str_replace(['/', '.php'], ['\\', ''], $folder.'/'.$file->getRelativePathname());
+
+        if ((class_exists($class) || trait_exists($class)) && method_exists($class, 'handle')) {
+            $handles[] = new ReflectionMethod($class, 'handle');
+        }
+    }
+
+    return $handles;
+}
+
+/**
+ * The names of the types a parameter accepts.
+ *
+ * @return list<string>
+ */
+function parameterTypeNames(ReflectionParameter $parameter): array
+{
+    $type = $parameter->getType();
+
+    $types = match (true) {
+        $type instanceof ReflectionNamedType => [$type],
+        $type instanceof ReflectionUnionType, $type instanceof ReflectionIntersectionType => $type->getTypes(),
+        default => [],
+    };
+
+    return array_values(array_map(
+        fn (ReflectionType $named): string => $named instanceof ReflectionNamedType ? $named->getName() : (string) $named,
+        $types,
+    ));
+}
+
+test('the API secret and the display timezone of the environment are read nowhere', function (string $key) {
+    $places = ['app', 'config', 'routes', 'bootstrap', 'database', 'phpunit.xml', '.env.example'];
+
+    expect(repositoryFilesContaining($key, $places))->toBe([]);
+})->with([
+    'the API secret' => ['N8N_'.'INTEGRATION_SECRET'],
+    'the display timezone' => ['APP_'.'DISPLAY_TIMEZONE'],
+]);
+
+test('the configuration keys that carried them are gone too', function () {
+    expect(config('services.n8n.'.'secret'))->toBeNull()
+        ->and(config('app.'.'display_timezone'))->toBeNull()
+        ->and(config('services.ai.'.'timezone'))->toBeNull();
+
+    expect(repositoryFilesContaining('display'.'_timezone\'', ['config']))->toBe([])
+        ->and(repositoryFilesContaining('services.n8n.'.'secret', ['app', 'routes', 'bootstrap']))->toBe([])
+        ->and(repositoryFilesContaining('app.'.'display_timezone', ['app', 'routes', 'bootstrap', 'resources']))->toBe([])
+        ->and(repositoryFilesContaining('services.ai.'.'timezone', ['app', 'routes', 'bootstrap', 'resources']))->toBe([]);
+});
+
+test('the product domain is written by hand in no code, route, view or migration', function () {
+    $places = ['app', 'routes', 'resources', 'bootstrap', 'database'];
+
+    $domain = (string) config('tenancy.product_domain');
+
+    // The local value appears for other reasons (RF-08): the suite has its own domain, and it is the one searched.
+    expect($domain)->not->toBe('')
+        ->not->toBe('local'.'host')
+        ->and(repositoryFilesContaining($domain, $places, caseSensitive: false))->toBe([]);
+
+    // The example domain of the contracts of the phase is not in the code either.
+    expect(repositoryFilesContaining('exemplo'.'.test', $places, caseSensitive: false))->toBe([]);
+});
+
+test('the product domain is read from the environment only in the tenancy configuration', function () {
+    $key = 'PRODUCT_'.'DOMAIN';
+
+    expect(repositoryFilesContaining($key, ['config']))->toBe(['config/tenancy.php'])
+        ->and(repositoryFilesContaining($key, ['app', 'routes', 'resources', 'bootstrap', 'database']))->toBe([]);
+});
+
+test('no existing Action receives a company', function (string $folder) {
+    $handles = actionHandles($folder);
+
+    expect($handles)->not->toBeEmpty();
+
+    foreach ($handles as $handle) {
+        $where = $handle->getDeclaringClass()->getName().'::handle()';
+
+        foreach ($handle->getParameters() as $parameter) {
+            foreach (parameterTypeNames($parameter) as $type) {
+                expect(is_a($type, Tenant::class, true))->toBeFalse("{$where} receives a company in \${$parameter->getName()}.")
+                    ->and(preg_match('/tenan(t|cy)/i', $type))->toBe(0, "{$where} receives [{$type}].");
+            }
+
+            expect(str_contains(strtolower($parameter->getName()), 'tenant'))
+                ->toBeFalse("{$where} has the parameter \${$parameter->getName()}.");
+        }
+    }
+
+    // Nor do they reach for the company some other way: inside a database there is still one company only.
+    $naming = array_values(array_filter(
+        array_map(fn (SplFileInfo $file): string => $file->getPathname(), File::allFiles(app_path($folder))),
+        fn (string $file): bool => preg_match('/tenan(t|cy)/i', (string) file_get_contents($file)) === 1,
+    ));
+
+    expect($naming)->toBe([]);
+})->with([
+    'Atendimento' => ['Actions/Atendimento'],
+    'Contacts' => ['Actions/Contacts'],
+]);
+
+test('no handle of app/Actions takes a company as a parameter, the new ones included', function () {
+    $handles = actionHandles('Actions');
+
+    expect(count($handles))->toBeGreaterThan(50);
+
+    foreach ($handles as $handle) {
+        foreach ($handle->getParameters() as $parameter) {
+            foreach (parameterTypeNames($parameter) as $type) {
+                expect(is_a($type, Tenant::class, true))
+                    ->toBeFalse($handle->getDeclaringClass()->getName().'::handle() receives a company.');
+            }
+        }
+    }
+});
+
+test('the panel has the pages and the Resources it had before the phase', function () {
+    $panel = Filament::getPanel('admin');
+
+    $pages = $panel->getPages();
+    $resources = $panel->getResources();
+
+    sort($pages);
+    sort($resources);
+
+    expect($pages)->toBe([
+        AiSimulator::class,
+        Atendimento::class,
+        Chat::class,
+        Dashboard::class,
+        MarketingAudience::class,
+    ])->and($resources)->toBe([
+        AiKnowledgeResource::class,
+        ClosingReasonResource::class,
+        ContactResource::class,
+        ConversationResource::class,
+        QuickMessageResource::class,
+        RoleResource::class,
+        SimulationResource::class,
+        StageResource::class,
+        UserResource::class,
+        WhatsappNumberResource::class,
+        WhatsappTemplateResource::class,
+    ]);
+});
+
+test('no folder of pages or Resources was added to the panel', function () {
+    $folders = fn (string $path): array => collect(File::directories(app_path($path)))
+        ->map(fn (string $directory): string => basename($directory))
+        ->sort()
+        ->values()
+        ->all();
+
+    expect($folders('Filament'))->toBe(['Auth', 'Pages', 'Resources'])
+        ->and($folders('Filament/Resources'))->toBe([
+            'AiKnowledge', 'ClosingReasons', 'Contacts', 'Conversations', 'QuickMessages', 'Roles',
+            'Simulations', 'Stages', 'Users', 'WhatsappNumbers', 'WhatsappTemplates',
+        ])
+        ->and(Filament::getPanels())->toHaveCount(1);
+});
+
+test('the page of the central domain calls nobody a tenant', function () {
+    $view = strtolower((string) file_get_contents(resource_path('views/central.blade.php')));
+
+    expect($view)->not->toContain('ten'.'ant')->not->toContain('inqui'.'lino');
+});
+
+test('PHPStan runs at level 7 with nothing ignored and no baseline', function () {
+    $neon = (string) file_get_contents(base_path('phpstan.neon'));
+
+    expect($neon)->toContain('level: 7')
+        ->not->toContain('ignore'.'Errors')
+        ->not->toContain('base'.'line')
+        ->not->toContain('excludePaths')
+        ->not->toContain('reportUnmatched');
+
+    foreach (['phpstan-'.'baseline.neon', 'phpstan-'.'baseline.php', 'phpstan.neon.dist'] as $file) {
+        expect(file_exists(base_path($file)))->toBeFalse("{$file} must not exist.");
+    }
+});

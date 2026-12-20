@@ -56,8 +56,11 @@ return [
     ],
 
     'n8n' => [
-        // Segredo que o n8n manda no header X-Integration-Secret. Vazio desliga /api/integrations/* (404).
-        'secret' => env('N8N_INTEGRATION_SECRET'),
+        // Segredo da plataforma, um só para todas as empresas, que o sistema manda ao n8n no header
+        // X-Platform-Secret. Vazio desliga o simulador e o botão "Fazer a IA responder", como a URL vazia.
+        // O segredo que o n8n manda à API (X-Integration-Secret) não fica aqui: é uma configuração de cada
+        // empresa, cifrada no banco dela (App\Support\TenantSettings).
+        'platform_secret' => env('N8N_PLATFORM_SECRET'),
         // Nome da IA gravado nas mensagens e notas que o n8n manda. Linha vazia no .env vale o padrão:
         // sem nome, o grupo da IA perde o rótulo e as páginas dela sobem para o topo do menu.
         'ai_name' => trim((string) env('N8N_AI_NAME', '')) ?: 'IA',
@@ -65,7 +68,8 @@ return [
         'history_max_messages' => (int) env('N8N_HISTORY_MAX_MESSAGES', 500),
         // Máximo de mensagens da IA por conversa; ao passar disso a conversa é entregue à equipe.
         'ai_message_limit' => (int) env('N8N_AI_MESSAGE_LIMIT', 30),
-        // Webhook do n8n que dispara a resposta da IA no simulador e no botão "Fazer a IA responder" do Chat. Vazio desliga os dois.
+        // Webhook do n8n que dispara a resposta da IA no simulador e no botão "Fazer a IA responder" do Chat.
+        // Vazio (ou o segredo da plataforma vazio) desliga os dois.
         'simulation_webhook_url' => env('N8N_SIMULATION_WEBHOOK_URL'),
         // Tempo limite, em segundos, do disparo ao n8n.
         'simulation_timeout' => (int) env('N8N_SIMULATION_TIMEOUT', 5),
@@ -85,7 +89,6 @@ return [
         'business_hours' => env('AI_BUSINESS_HOURS') ?: 'em horário comercial',
         // Horas de silêncio do lead até a conversa ser encerrada por "Sem resposta".
         'silence_hours' => (int) env('AI_SILENCE_HOURS', 24),
-        'timezone' => env('APP_DISPLAY_TIMEZONE', 'America/Sao_Paulo'),
         // Minutos de espera do lead sem resposta da IA até o aviso (ai:watch-replies, a cada minuto).
         'reply_alert_minutes' => (int) env('AI_REPLY_ALERT_MINUTES', 5),
         // Quem recebe o e-mail "A IA não respondeu", separados por vírgula. Vazio: só o sino.

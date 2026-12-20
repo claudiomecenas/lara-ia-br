@@ -6,7 +6,22 @@
 
 ### Entities
 
-Fonte: 21 migrations em `database/migrations/` (esquema inicial consolidado: 1 arquivo por tabela) e models em `app/Models/`. Toda tabela de entidade tem `id` e `timestamps`, salvo indicação.
+Dois esquemas. O **banco central** (3 migrations em `database/migrations/`) guarda só as empresas, os domínios e as filas. Cada **banco de empresa** (20 migrations em `database/migrations/tenant/`, esquema inicial consolidado: 1 arquivo por tabela) guarda as tabelas de negócio. Models em `app/Models/`. Toda tabela de entidade tem `id` e `timestamps`, salvo indicação.
+
+#### Banco central
+
+| Table | Model | Columns | Invariants |
+|---|---|---|---|
+| `tenants` | `App\Models\Tenant` | `id` string (o subdomínio), `name`, `ready_at` timestamp nulo, `data` json nulo | PK `id`; pronta = `ready_at` preenchido (`isReady()`, escopo `ready()`) |
+| `domains` | model do pacote | `domain`, `tenant_id` (FK `tenants`) | `domain` único |
+| `jobs`, `job_batches`, `failed_jobs` | — | tabelas de fila do framework | o payload do job leva o id da empresa |
+
+- Não há tabela de usuários, contatos, sessões nem cache no banco central (`tests/Tenancy/CentralSchemaTest.php`).
+- Nome do banco de uma empresa: `tenancy.database.prefix` (`TENANT_DB_PREFIX`, padrão `empresa_`) + subdomínio com `-` trocado por `_` (`Tenant::databaseName()`). Exemplos locais: `empresa_exemplo` e `empresa_exemplo2`; na suíte, `teste_empresa_principal`, `teste_empresa_a`, `teste_empresa_b`.
+
+#### Banco da empresa
+
+As tabelas abaixo existem em cada banco de empresa.
 
 #### `contacts` — `App\Models\Contact`
 
@@ -113,6 +128,7 @@ Fonte: 21 migrations em `database/migrations/` (esquema inicial consolidado: 1 a
 | `team_board_columns` | — | `key` string(20) PK, `position` | sem `id` nem `timestamps` |
 | `users` | `User` | `name`, `email`, `password`, `notify_scope` (`all`, `mine` padrão), `sound_enabled`, `browser_notifications_enabled`, `stage_sorts` json, `board_settings` json, `board_position` int nulo, `recent_emojis` json | `email` único |
 | `roles` (+ tabelas do `spatie/laravel-permission`) | `Role` | colunas do pacote + `label` string(60), `level` smallint (padrão 10), `is_system` boolean | |
+| `settings` | `Setting` | `key` string, `value` text | `key` único; chaves `integration_secret` (valor cifrado com a chave da aplicação) e `display_timezone`; lida só por `App\Support\TenantSettings` |
 
 ### Storage
 
@@ -120,18 +136,23 @@ Fonte: 21 migrations em `database/migrations/` (esquema inicial consolidado: 1 a
 |---|---|
 | Engine | PostgreSQL 18 (`compose.yaml`: `postgres:18-alpine`); extensão `unaccent` criada por migration; SQL próprio do Postgres no código (`pg_advisory_xact_lock`, `unaccent(lower(...))`, índice por expressão, `check`) |
 | ORM | Eloquent (Laravel ^13.17) |
-| Schema location | `database/migrations/` (21 arquivos: 3 do framework `0001_01_01_*`, a extensão `unaccent`, 1 por tabela de `2026_12_19_100100` a `2026_12_19_101600` e `2026_12_19_109900_insert_initial_content`, a última) |
-| Migration tool | `php artisan migrate` |
-| Conteúdo inicial | `App\Support\InitialContent::install()` (permissões, papéis de sistema, etapas, motivos de fechamento; nenhum usuário), chamado pela última migration, `2026_12_19_109900_insert_initial_content.php`; pulado sob testes (`app()->runningUnitTests()`) |
+| Schema location | central: `database/migrations/` (`0001_01_01_000002_create_jobs_table`, `2026_12_19_000100_create_tenants_table`, `2026_12_19_000200_create_domains_table`); empresa: `database/migrations/tenant/` (20 arquivos: `0001_01_01_000000_create_users_table`, a extensão `unaccent`, 1 por tabela de `2026_12_19_100100` a `2026_12_19_101700` e `2026_12_19_109900_insert_initial_content`, a última) |
+| Migration tool | `php artisan migrate` (só o central); `php artisan tenants:migrate` (cada empresa pronta; a falha de uma não para as outras); `tenants:create` aplica as de empresa no banco que acabou de criar |
+| Conteúdo inicial | `App\Support\InitialContent::install()` (permissões, papéis de sistema, etapas, motivos de fechamento; nenhum usuário), chamado por `tenants:create` (`CreateTenant`, sempre) e pela última migration de empresa, `2026_12_19_109900_insert_initial_content.php` (só a migration é pulada sob testes, `app()->runningUnitTests()`) |
 | Preenchimentos | `ContactBackfill`, `WhatsappBackfill`, `AwaitingReplyBackfill`, `ContactEmailBackfill` (`app/Support/`); nenhuma migration os chama |
-| Factories / seeders | 13 factories; `DatabaseSeeder`, `DemoSeeder` (só em `APP_ENV=local`: cria `admin@example.com` como Super Admin, atendentes de exemplo em `example.com`, contatos e conversas) |
-| Arquivos | disco `s3`, raiz `Str::slug(config('app.name'))` (`config/filesystems.php`); mídia de mensagens em `messages.media_path`, imagens em `quick_messages.images` |
-| Tabelas de infraestrutura | `cache`, `cache_locks`, `jobs`, `job_batches`, `failed_jobs`, `sessions`, `password_reset_tokens` (migrations `0001_01_01_*`) |
+| Factories / seeders | 13 factories; `DatabaseSeeder`, `DemoSeeder` (só em `APP_ENV=local`: cria as empresas `exemplo` e `exemplo2` pelo `CreateTenant`; a primeira com `admin@example.com` como Super Admin, atendentes de exemplo em `example.com`, 30 contatos e 44 conversas; a segunda, menor, também com `admin@example.com`; para com erro, sem apagar nada, se o banco de uma delas já existe) |
+| Arquivos | disco `s3`, raiz `Str::slug(config('app.name'))` (`config/filesystems.php`) e, dentro de uma empresa, `<raiz>/empresas/<empresa>` (`tenancy.filesystem`); mídia de mensagens em `messages.media_path` (sempre em `whatsapp/`, `Message::isMediaPath`), imagens em `quick_messages.images` |
+| Tabelas de infraestrutura | central: `jobs`, `job_batches`, `failed_jobs`; empresa: `sessions`, `password_reset_tokens`. As tabelas `cache` e `cache_locks` não existem mais |
+| Bancos de teste | central `testing`; empresas com o prefixo `teste_empresa_`, criadas uma vez por rodada e apagadas no fim (`Tests\Support\TestTenants`) |
 
 ### Cache
 
-- Store padrão `database` (`config/cache.php`, `CACHE_STORE`); testes usam `array` (`phpunit.xml`).
-- Rate limiter `integrations` (300/min por IP) guarda contadores no cache (`AppServiceProvider`).
+- Store padrão `redis` (`config/cache.php`, `CACHE_STORE`); a suíte também usa o Redis, num banco só de teste (`phpunit.xml`, `Tests\Support\TestCache`).
+- Dentro de uma empresa, a fachada `Cache` e o helper `cache()` recebem a etiqueta `empresa_<id>` (`tenancy.cache.tag_base`): uma chave de uma empresa não é lida por outra nem fora de empresa. `Cache::store()`, `Cache::driver()` e `Cache::lock()` não são etiquetados.
+- Cache de permissões (`spatie/laravel-permission`): chave `spatie.permission.cache.tenant.<id>`, trocada pelo `TenancyServiceProvider` ao iniciar e encerrar a empresa.
+- Rate limiter `integrations` (300/min por IP, por empresa) guarda contadores no cache, com a empresa na chave (`AppServiceProvider`).
+- Avisos com intervalo (`AiFallbackAlerter`, `RefusedWhatsappNumberAlerter`): `Cache::add`, um intervalo por empresa.
+- Fuso da empresa: lembrado durante a requisição num vínculo `scoped`, esvaziado ao iniciar ou encerrar a empresa e ao fim de cada requisição.
 - Estado por requisição: `App\Support\Realtime` é registrado como `scoped` e acumula eventos pendentes até o commit.
 - Navegador: miniaturas de PDF em `Map` por endereço e largura (`resources/js/chat-pdf.js`).
 

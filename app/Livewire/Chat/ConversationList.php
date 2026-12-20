@@ -7,6 +7,7 @@ use App\Actions\Atendimento\StartConversationWithContact;
 use App\Actions\Atendimento\UnpinConversation;
 use App\Exceptions\Atendimento\ConversationActionNotAllowed;
 use App\Filament\Resources\Contacts\Schemas\ContactForm;
+use App\Livewire\Concerns\ListensOnTenantChannel;
 use App\Models\Contact;
 use App\Models\Conversation;
 use App\Models\User;
@@ -40,6 +41,7 @@ class ConversationList extends Component implements HasActions, HasSchemas
 {
     use InteractsWithActions;
     use InteractsWithSchemas;
+    use ListensOnTenantChannel;
 
     /** @var list<string> */
     public const array TABS = ['ativos', 'pendentes', 'todas', 'fechados'];
@@ -247,8 +249,8 @@ class ConversationList extends Component implements HasActions, HasSchemas
     }
 
     #[On('conversation-updated')]
-    #[On('echo-private:atendimento,.conversation.changed')]
-    #[On('echo-private:atendimento,.stages.changed')]
+    #[On('echo-private:{tenantChannel},.conversation.changed')]
+    #[On('echo-private:{tenantChannel},.stages.changed')]
     #[On('lara-realtime-reconnected')]
     public function refreshList(): void
     {

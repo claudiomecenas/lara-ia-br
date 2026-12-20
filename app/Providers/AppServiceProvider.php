@@ -18,10 +18,8 @@ use App\Services\Speech\UnavailableSpeechToText;
 use App\Services\Whatsapp\GraphWhatsappCloudApi;
 use App\Services\Whatsapp\UnconfiguredWhatsappCloudApi;
 use App\Services\Whatsapp\WhatsappCloudApi;
-use App\Support\LocalTime;
 use App\Support\Realtime;
 use Carbon\CarbonImmutable;
-use Filament\Support\Facades\FilamentTimezone;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
@@ -68,14 +66,15 @@ class AppServiceProvider extends ServiceProvider
 
         $this->app->bind(N8nClient::class, function (): N8nClient {
             $url = (string) config('services.n8n.simulation_webhook_url');
+            $platformSecret = (string) config('services.n8n.platform_secret');
 
-            if ($url === '') {
+            if ($url === '' || $platformSecret === '') {
                 return new UnconfiguredN8nClient;
             }
 
             return new HttpN8nClient(
                 $url,
-                (string) config('services.n8n.secret'),
+                $platformSecret,
                 (int) config('services.n8n.simulation_timeout'),
             );
         });
@@ -108,10 +107,9 @@ class AppServiceProvider extends ServiceProvider
         // Numbers on screen follow the Brazilian format (12.918), whatever APP_LOCALE says.
         Number::useLocale('pt_BR');
 
-        // Dates on screen follow the display timezone (São Paulo); storage stays in UTC.
-        FilamentTimezone::set(LocalTime::timezone());
-
-        RateLimiter::for('integrations', fn (Request $request): Limit => Limit::perMinute(300)->by('integrations:'.$request->ip()));
+        // Counted per company and per IP: the limiter keeps its own cache store, which the company tag does not reach.
+        RateLimiter::for('integrations', fn (Request $request): Limit => Limit::perMinute(300)
+            ->by('integrations:'.tenant()?->getTenantKey().':'.$request->ip()));
 
         // The super admin passes every check; everyone else goes through permissions and policies.
         Gate::before(fn (User $user): ?bool => $user->isSuperAdmin() ? true : null);

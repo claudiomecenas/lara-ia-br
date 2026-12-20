@@ -1,6 +1,6 @@
 # Workflow da IA no n8n
 
-Como o n8n liga o número da empresa na Meta ao modelo de IA e ao sistema de atendimento (daqui em diante, "o sistema"). A API que ele chama está em `docs/api-n8n.md`; o prompt, em `docs/ia/prompt.md`.
+Como o n8n liga o número da empresa na Meta ao modelo de IA e ao sistema de atendimento (daqui em diante, "o sistema"). A API que ele chama, no subdomínio da empresa, está em `docs/api-n8n.md`; o prompt, em `docs/ia/prompt.md`.
 
 > **`workflow.json` é um ponto de partida, nunca executado.** O arquivo `docs/ia/workflow.json` implementa os nós abaixo para importar no n8n, mas foi escrito sem o número da Meta e sem rodar num n8n real. Depois de importar, confira cada nó, ligue as credenciais e teste com o roteiro do fim deste documento antes de ativar. A cópia que vale é sempre a do repositório: o que mudar no n8n volta para cá (exporte e substitua o arquivo).
 
@@ -25,7 +25,7 @@ Os nomes entre aspas são os do `workflow.json`.
 
 ### 2. Inbound
 
-**"Inbound"**: `POST {app_url}/api/integrations/whatsapp/inbound` com o `value`, sem alterar. Idempotente pelo `wamid`, então repete até 3 vezes em erro.
+**"Inbound"**: `POST {app_url}/api/integrations/whatsapp/inbound` com o `value`, sem alterar. A URL deste nó é montada só com `Configuração.app_url`: a Meta não diz de que empresa é a mensagem (ver "Endereço da API em cada nó"). Idempotente pelo `wamid`, então repete até 3 vezes em erro.
 
 ### 3. Filtro
 
@@ -96,7 +96,7 @@ Um 409 aqui (alguém da equipe assumiu ou fechou no meio do caminho) é ignorado
 
 O Simulador da IA (página "Simulador" do painel) testa a IA sem a Meta. A mensagem do "lead" simulado entra no workflow no mesmo ponto das mensagens reais, de modo que agrupamento, "Decidir", teto, modelo, IA de Fallback, gravação, transferência e fechamento são exatamente os do WhatsApp:
 
-- **"Webhook Simulação"**, `POST /webhook/ia-simulacao`: o sistema chama com `{ "conversation_id": N, "message_id": M }` e o header `X-Integration-Secret` (contrato em `docs/api-n8n.md`). O nó exige autenticação por cabeçalho com a credencial `Atendimento (X-Integration-Secret)`: header certo responde 200 na hora; errado ou ausente, o próprio n8n responde 403 e nada roda.
+- **"Webhook Simulação"**, `POST /webhook/ia-simulacao`: o sistema chama com `{ "conversation_id": N, "message_id": M, "company_url": "https://acme.exemplo.test" }` e o header `X-Platform-Secret`, o segredo da plataforma (contrato em `docs/api-n8n.md`). `company_url` é o endereço da empresa em que a chamada nasceu. O nó exige autenticação por cabeçalho com a credencial `Plataforma (X-Platform-Secret)`: header certo responde 200 na hora; errado ou ausente, o próprio n8n responde 403 e nada roda.
 - **"Simulação: montar item"**: devolve `{ conversation_id, message_id, wa_id: null, status: "recorded" }`, o formato do "Filtro", e entra em **"Um por vez"**.
 - **"É simulação?"**, entre "Tem resposta?" e "Enviar WhatsApp" (depois da conferência do passo 8, que vale também para a simulação): com `conversation.is_simulation = true` no `GET` de "Consultar conversa", pula o envio e vai direto a "Gravar resposta". A resposta aparece no simulador pelo tempo real do sistema.
 
@@ -106,10 +106,14 @@ Fica de fora só o que é da Meta: recepção, inbound, filtro e mídia (o simul
 
 Configuração:
 
-- no n8n, a credencial `Atendimento (X-Integration-Secret)` ligada ao nó "Webhook Simulação" (a mesma dos outros nós; valor = `N8N_INTEGRATION_SECRET` do sistema);
-- no `.env` do sistema, `N8N_SIMULATION_WEBHOOK_URL` com a URL de **produção** do webhook (`https://SEU-N8N/webhook/ia-simulacao`; a URL de teste do n8n só vale com o editor aberto). Vazia, o simulador avisa e não deixa começar.
+- no n8n, a credencial `Plataforma (X-Platform-Secret)` ligada ao nó "Webhook Simulação" (só a ele; valor = `N8N_PLATFORM_SECRET` do sistema). Não é a credencial dos nós que chamam a API: o segredo da API não é enviado ao n8n pelo sistema;
+- no `.env` do sistema, `N8N_SIMULATION_WEBHOOK_URL` com a URL de **produção** do webhook (`https://SEU-N8N/webhook/ia-simulacao`; a URL de teste do n8n só vale com o editor aberto) e `N8N_PLATFORM_SECRET` com o segredo da plataforma. Com qualquer um dos dois vazio, o simulador avisa e não deixa começar e nada é enviado ao n8n.
 
-Segredo errado: o n8n responde 403, o sistema grava na conversa o evento "Não foi possível acionar a IA: … HTTP 403" e avisa na tela do simulador.
+O `ai:publish-workflow` copia para cada nó a credencial que ele já tem no n8n: num workflow publicado antes desta mudança, troque à mão a credencial do nó "Webhook Simulação" para `Plataforma (X-Platform-Secret)` depois de publicar.
+
+Segredo da plataforma errado: o n8n responde 403, o sistema grava na conversa o evento "Não foi possível acionar a IA: … HTTP 403" e avisa na tela do simulador.
+
+**Limitação até a fase 3: uma empresa só.** A credencial `Atendimento (X-Integration-Secret)` guarda o segredo da API de uma única empresa. O Simulador e o "Fazer a IA responder" funcionam para essa empresa; nas outras, o workflow chama a API no endereço certo (`company_url`), a API recusa o segredo (401), a execução falha e a tela mostra o aviso que já mostra quando a IA não responde ("A IA não respondeu desta vez"). Não há tela nem mensagem nova para esse caso.
 
 ### Publicar o workflow pelo terminal: `ai:publish-workflow`
 
@@ -134,16 +138,19 @@ Segredos ficam em **credenciais** do n8n (tipo *Header Auth*), nunca em nó de c
 
 | Credencial (nome no JSON) | Header | Valor |
 |---|---|---|
-| `Atendimento (X-Integration-Secret)` | `X-Integration-Secret` | o `N8N_INTEGRATION_SECRET` do `.env` do sistema |
+| `Atendimento (X-Integration-Secret)` | `X-Integration-Secret` | o segredo da API da empresa (o que `tenants:create` ou `tenants:settings <empresa> --new-secret` mostra uma única vez); vai nos nós que chamam `/api/integrations/*` |
+| `Plataforma (X-Platform-Secret)` | `X-Platform-Secret` | o `N8N_PLATFORM_SECRET` do `.env` do sistema; só no nó "Webhook Simulação", que confere o que o sistema manda |
 | `Meta WhatsApp (Bearer)` | `Authorization` | `Bearer <WHATSAPP_TOKEN>` (token permanente do usuário de sistema da Meta) |
 | `Anthropic (x-api-key)` | `x-api-key` | `ANTHROPIC_API_KEY` |
 | `OpenAI (Bearer)` | `Authorization` | `Bearer <OPENAI_API_KEY>` |
+
+São **dois segredos distintos**, com valores diferentes: o da plataforma (`X-Platform-Secret`) autentica a chamada do sistema ao n8n e é um só para todas as empresas; o da empresa (`X-Integration-Secret`) autentica as chamadas do n8n à API, no subdomínio da empresa. O sistema nunca manda ao n8n o segredo da API.
 
 Configurações sem segredo ficam no nó **"Configuração"** (Set), logo depois dos webhooks: abra o nó no n8n e edite os valores; os outros nós leem `$('Configuração').first().json.<campo>`. Nada de variável de ambiente: nem toda instalação tem acesso ao servidor do n8n, e o recurso Variables é pago. O `ai:publish-workflow` preserva o que foi digitado nesse nó.
 
 | Campo | Uso |
 |---|---|
-| `app_url` | URL base do sistema, sem barra no fim (ex.: `https://atende.exemplo.invalido`) |
+| `app_url` | endereço da empresa que tem WhatsApp: o subdomínio dela, com esquema e sem barra no fim (ex.: `https://acme.exemplo.test`). Até a fase 2 só uma empresa tem WhatsApp, e é a ela que este campo aponta; o domínio do produto sem subdomínio não atende a API |
 | `debounce_seconds` | espera do agrupamento, em segundos (padrão 5) |
 | `whatsapp_phone_number_id` | id do número principal na Meta: usado no envio quando o sistema não informa o número da conversa |
 | `whatsapp_graph_version` | versão da Graph API (padrão `v23.0`, a mesma do sistema) |
@@ -154,11 +161,30 @@ Configurações sem segredo ficam no nó **"Configuração"** (Set), logo depois
 
 O nó **"Entrada?"**, logo depois de "Configuração", separa mensagens da Meta de simulação (`body.conversation_id`); a verificação da Meta tem caminho próprio.
 
+### Endereço da API em cada nó
+
+Todo nó que chama `/api/integrations/*` monta a URL com uma de duas bases:
+
+- **"Inbound"** (`/api/integrations/whatsapp/inbound`) usa **só** `Configuração.app_url`. A execução começou no webhook da Meta, que não diz de que empresa é a mensagem; até a fase 2, `app_url` é o subdomínio da única empresa com WhatsApp.
+- **Os demais** ("Consultar conversa", "Reconsultar conversa", "Gravar resposta", "Transferir", "Fechar", os dois "Handoff por…" e os três "Incidente: …") usam o endereço recebido no corpo, `company_url`, quando ele existe, e `Configuração.app_url` quando não existe:
+
+```
+{{ $('Webhook Simulação').isExecuted && $('Webhook Simulação').first().json.body?.company_url || $('Configuração').first().json.app_url }}
+```
+
+O endereço do corpo só é lido do nó "Webhook Simulação", que confere o segredo da plataforma. O webhook da Meta não tem segredo conferido pelo n8n: um `company_url` mandado para ele é ignorado, senão qualquer um faria o n8n entregar o segredo da API a um endereço à escolha.
+
+Assim, a execução que veio do sistema (Simulador e "Fazer a IA responder") fala com a empresa que a pediu, e a que veio da Meta fala com a empresa de `app_url`.
+
+### Limitação do fuso, até a fase 3
+
+O workflow formata o histórico e o dia da semana do prompt em `America/Sao_Paulo` (a constante `tz` de "Montar pedido" e o `timezone` das configurações do workflow), mesmo para uma empresa com outro fuso. O painel e a API seguem o fuso da empresa. Limitação conhecida e aceita; o fuso do `workflow.json` não muda nesta fase.
+
 ## Como importar e o que ajustar
 
 1. No n8n: *Workflows* → *Import from File* → `docs/ia/workflow.json`. O workflow entra desativado, com o nome `Atendimento-IA` (se renomear no n8n, ponha o mesmo nome em `N8N_WORKFLOW_NAME`). Para atualizar um workflow já importado, use `ai:publish-workflow` (seção "Publicar o workflow pelo terminal"), que preserva as credenciais.
-2. Crie as quatro credenciais da tabela e escolha cada uma nos nós HTTP que pedirem (os nós com credencial faltando ficam marcados).
-3. Abra o nó "Configuração" e preencha os campos (ao menos `app_url`).
+2. Crie as cinco credenciais da tabela e escolha cada uma nos nós HTTP que pedirem (os nós com credencial faltando ficam marcados).
+3. Abra o nó "Configuração" e preencha os campos (ao menos `app_url`, com o subdomínio da empresa que tem WhatsApp).
 4. Confira o nó "Modelo: prompt da IA (colar aqui)": o texto tem que ser igual ao bloco de `docs/ia/prompt.md`.
 5. Na Meta (app do número atendido pela IA, produto WhatsApp → Configuration): URL de callback `https://<n8n>/webhook/ia-whatsapp`, token de verificação igual ao campo `whatsapp_verify_token` do nó "Configuração (verificação)", e assinatura do campo `messages`.
 6. Ajustes prováveis depois do primeiro teste real:

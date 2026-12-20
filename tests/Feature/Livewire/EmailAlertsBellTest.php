@@ -71,7 +71,7 @@ it('recounts on a conversation change', function () {
 
     ($this->alert)();
 
-    $component->dispatch('echo-private:atendimento,.conversation.changed')->assertSet('count', 1);
+    $component->dispatch('echo-private:atendimento.principal,.conversation.changed')->assertSet('count', 1);
 });
 
 it('opens the list across the screen on the phone and under the icon on the computer', function () {

@@ -27,6 +27,24 @@ beforeEach(function () {
 
 it('makes Filament tables, entries and pickers use the display timezone', function () {
     expect(FilamentTimezone::get())->toBe('America/Sao_Paulo');
+
+    useDisplayTimezone('America/Manaus');
+
+    expect(FilamentTimezone::get())->toBe('America/Manaus');
+
+    tenancy()->end();
+
+    expect(FilamentTimezone::get())->toBe('America/Sao_Paulo');
+});
+
+it('shows table dates in the timezone the company chose', function () {
+    useDisplayTimezone('America/Manaus');
+    $conversation = Conversation::factory()->create(['last_message_at' => $this->late]);
+
+    expect($conversation->formattedLastActivity())->toBe('09/11/2026');
+
+    Livewire::test(ListConversations::class)
+        ->assertTableColumnFormattedStateSet('last_message_at', '09/11/2026 22:53', $conversation);
 });
 
 it('shows the last activity of a card in local time, as an hour while it is still the local day', function () {
