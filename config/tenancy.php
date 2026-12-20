@@ -4,6 +4,7 @@ use App\Models\Tenant;
 use Stancl\Tenancy\Bootstrappers\CacheTenancyBootstrapper;
 use Stancl\Tenancy\Bootstrappers\DatabaseTenancyBootstrapper;
 use Stancl\Tenancy\Bootstrappers\FilesystemTenancyBootstrapper;
+use Stancl\Tenancy\Bootstrappers\QueueTenancyBootstrapper;
 use Stancl\Tenancy\Database\Models\Domain;
 use Stancl\Tenancy\TenantDatabaseManagers\PostgreSQLDatabaseManager;
 
@@ -74,7 +75,11 @@ return [
     | Bootstrappers
     |--------------------------------------------------------------------------
     |
-    | What follows the company once it is started: the database, the cache and the files.
+    | What follows the company once it is started: the database, the cache, the files and the queue.
+    |
+    | The queue one works both ways: a job dispatched inside a company carries the id of that company in its
+    | payload, and the worker starts that company before running the job and ends it afterwards. One worker
+    | serves every company; a job dispatched outside of a company runs outside of any.
     |
     */
 
@@ -82,6 +87,7 @@ return [
         DatabaseTenancyBootstrapper::class,
         CacheTenancyBootstrapper::class,
         FilesystemTenancyBootstrapper::class,
+        QueueTenancyBootstrapper::class,
     ],
 
     /*

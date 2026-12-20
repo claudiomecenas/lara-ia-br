@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\File;
 use Stancl\Tenancy\Bootstrappers\CacheTenancyBootstrapper;
 use Stancl\Tenancy\Bootstrappers\DatabaseTenancyBootstrapper;
 use Stancl\Tenancy\Bootstrappers\FilesystemTenancyBootstrapper;
+use Stancl\Tenancy\Bootstrappers\QueueTenancyBootstrapper;
 use Stancl\Tenancy\Events\TenancyEnded;
 use Stancl\Tenancy\Events\TenancyInitialized;
 use Stancl\Tenancy\Events\TenantCreated;
@@ -71,9 +72,9 @@ test('the package is required at ^3.10 and the application provider is registere
         ->and(app()->getProviders(TenancyServiceProvider::class))->not->toBeEmpty();
 });
 
-test('the company model is ours and the database, the cache and the files follow a started company', function () {
+test('the company model is ours and the database, the cache, the files and the queue follow a started company', function () {
     expect(config('tenancy.tenant_model'))->toBe(Tenant::class)
-        ->and(config('tenancy.bootstrappers'))->toBe([DatabaseTenancyBootstrapper::class, CacheTenancyBootstrapper::class, FilesystemTenancyBootstrapper::class])
+        ->and(config('tenancy.bootstrappers'))->toBe([DatabaseTenancyBootstrapper::class, CacheTenancyBootstrapper::class, FilesystemTenancyBootstrapper::class, QueueTenancyBootstrapper::class])
         ->and(config('tenancy.database.central_connection'))->toBe(config('database.default'))
         ->and(config('tenancy.migration_parameters.--path'))->toBe([database_path('migrations/tenant')]);
 });

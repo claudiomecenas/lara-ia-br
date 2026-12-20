@@ -3,6 +3,12 @@
 /*
  * The queue tables (jobs, job_batches, failed_jobs) belong to the platform: they stay on the central
  * connection by name, so a started company never moves them to its own database.
+ *
+ * The jobs themselves belong to the company that dispatched them: the queue bootstrapper of config/tenancy.php
+ * writes the id of the company in the payload and the worker runs each job inside that company. No connection
+ * here is marked as "central" (the option that would leave the company out of the payload). A job is
+ * dispatched while the company is still started, which is the case of the dispatches after commit of the
+ * sending Actions: the transaction commits inside the request.
  */
 $centralConnection = env('DB_CONNECTION', 'sqlite');
 
