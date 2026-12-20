@@ -63,6 +63,11 @@ class Message extends Model
 
     public const string MEDIA_DISK = 's3';
 
+    /**
+     * The folder of the media disk every message file lives under (`whatsapp/<conversation>/<file>`).
+     */
+    public const string MEDIA_DIRECTORY = 'whatsapp';
+
     public const int MEDIA_URL_MINUTES = 15;
 
     /**
@@ -206,6 +211,16 @@ class Message extends Model
     public function hasMedia(): bool
     {
         return $this->media_path !== null;
+    }
+
+    /**
+     * Whether a path is a message file: inside MEDIA_DIRECTORY, without climbing out. A path that is not
+     * (forged with `..`, or carrying the root of another company) is never handed out as an address.
+     */
+    public static function isMediaPath(string $path): bool
+    {
+        return str_starts_with($path, self::MEDIA_DIRECTORY.'/')
+            && ! in_array('..', explode('/', str_replace('\\', '/', $path)), strict: true);
     }
 
     /**

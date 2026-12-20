@@ -2,6 +2,7 @@
 
 use App\Models\Tenant;
 use Stancl\Tenancy\Bootstrappers\DatabaseTenancyBootstrapper;
+use Stancl\Tenancy\Bootstrappers\FilesystemTenancyBootstrapper;
 use Stancl\Tenancy\Database\Models\Domain;
 use Stancl\Tenancy\TenantDatabaseManagers\PostgreSQLDatabaseManager;
 
@@ -72,12 +73,13 @@ return [
     | Bootstrappers
     |--------------------------------------------------------------------------
     |
-    | What follows the company once it is started. Only the database for now.
+    | What follows the company once it is started: the database and the files.
     |
     */
 
     'bootstrappers' => [
         DatabaseTenancyBootstrapper::class,
+        FilesystemTenancyBootstrapper::class,
     ],
 
     /*
@@ -101,6 +103,35 @@ return [
         'managers' => [
             'pgsql' => PostgreSQLDatabaseManager::class,
         ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Files
+    |--------------------------------------------------------------------------
+    |
+    | Each company gets its own root on the disks below: the root of the disk (for "s3", the folder named
+    | after the product, see config/filesystems.php) followed by suffix_base and the id of the company. No
+    | root is overridden and none is written by hand. storage_path() and asset() stay the application's:
+    | logs, compiled views and the build are shared, and the package's asset route is off.
+    |
+    | Livewire keeps temporary uploads on the default disk (FILESYSTEM_DISK), which has to be one of these.
+    |
+    */
+
+    'filesystem' => [
+        'suffix_base' => 'empresas/',
+
+        'disks' => [
+            's3',
+            'local',
+        ],
+
+        'root_override' => [],
+
+        'suffix_storage_path' => false,
+
+        'asset_helper_tenancy' => false,
     ],
 
     'features' => [],

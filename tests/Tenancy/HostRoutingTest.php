@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Livewire\Livewire;
+use Tests\Support\TenantDisks;
 
 /**
  * Starts the given company and signs a new Super Admin of it in, as the browser of that company would be:
@@ -89,11 +90,8 @@ function pathsOfEverySurface(): array
     return ['/', '/admin', '/admin/login', '/api/integrations/conversations/1', '/media/1', '/up'];
 }
 
-beforeEach(function () {
-    Storage::fake(Message::MEDIA_DISK)->buildTemporaryUrlsUsing(
-        fn (string $path, DateTimeInterface $expiration, array $options): string => '/assinado/'.$path,
-    );
-});
+// The media disk follows the company: a fake folder per company, with the root the configuration gives it.
+beforeEach(fn () => TenantDisks::fake(Message::MEDIA_DISK));
 
 /*
 |--------------------------------------------------------------------------
@@ -169,12 +167,15 @@ test('media.show reads the message of the company of the host', function () {
     expect($ofA)->toBe($ofB);
 
     $inB = $this->get(tenantUrl($this->b, "/media/{$ofB}"))->assertRedirect();
+    $rootOfB = TenantDisks::root(Message::MEDIA_DISK);
 
     signInAt($this->a);
     $inA = $this->get(tenantUrl($this->a, "/media/{$ofA}"))->assertRedirect();
+    $rootOfA = TenantDisks::root(Message::MEDIA_DISK);
 
-    expect($inA->headers->get('Location'))->toEndWith('/assinado/whatsapp/1/voz-da-a.ogg')
-        ->and($inB->headers->get('Location'))->toEndWith('/assinado/whatsapp/1/voz-da-b.ogg');
+    expect($inA->headers->get('Location'))->toEndWith('/assinado/'.$rootOfA.'/whatsapp/1/voz-da-a.ogg')
+        ->and($inB->headers->get('Location'))->toEndWith('/assinado/'.$rootOfB.'/whatsapp/1/voz-da-b.ogg')
+        ->and($rootOfA)->not->toBe($rootOfB);
 });
 
 test('media.show answers 404 on the host of the company that does not have the message', function () {
@@ -208,11 +209,10 @@ test('media.preview serves the document of the company of the host', function ()
 test('quick-messages.image serves the image of the company of the host', function () {
     signInAt($this->a);
     $ofA = QuickMessage::factory()->withImages(1)->create();
+    Storage::disk(Message::MEDIA_DISK)->put($ofA->images[0], 'imagem da empresa A');
 
     signInAt($this->b);
     $ofB = QuickMessage::factory()->withImages(1)->create();
-
-    Storage::disk(Message::MEDIA_DISK)->put($ofA->images[0], 'imagem da empresa A');
     Storage::disk(Message::MEDIA_DISK)->put($ofB->images[0], 'imagem da empresa B');
 
     expect($ofA->id)->toBe($ofB->id)

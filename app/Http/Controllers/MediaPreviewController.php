@@ -10,6 +10,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /**
  * Serves a message's PDF through the app (same origin), so the browser can read its bytes to draw
  * the thumbnail without S3 CORS. `media.show` keeps redirecting to the presigned URL for opening.
+ * Only a path inside the folder of the message files is looked up on the disk: one that climbs out
+ * of it is a 404 before the disk is asked.
  */
 class MediaPreviewController extends Controller
 {
@@ -21,6 +23,7 @@ class MediaPreviewController extends Controller
         abort_unless(
             $message->hasMedia()
                 && is_string($path)
+                && Message::isMediaPath($path)
                 && $message->kind === MessageKind::Document
                 && $message->media_mime === 'application/pdf'
                 && $disk->exists($path),

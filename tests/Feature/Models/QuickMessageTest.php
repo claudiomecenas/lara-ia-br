@@ -89,7 +89,8 @@ it('keeps saving when the disk fails to delete', function () {
 
     $disk = Mockery::mock();
     $disk->shouldReceive('delete')->andThrow(new RuntimeException('boom'));
-    Storage::shouldReceive('disk')->with('s3')->andReturn($disk);
+    // The disk is swapped, not the whole Storage facade: ending the company asks the facade to forget its disks.
+    Storage::set('s3', $disk);
     Log::spy();
 
     $message->update(['images' => [$a]]);
