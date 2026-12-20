@@ -7,6 +7,7 @@ use App\Support\LocalTime;
 use App\Support\TenantSettings;
 use App\Support\TenantUrl;
 use Filament\Support\Facades\FilamentTimezone;
+use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use Stancl\Tenancy\Contracts\TenantWithDatabase;
@@ -44,7 +45,8 @@ class TenancyServiceProvider extends ServiceProvider
      * Dates on screen follow the display timezone of the started company; storage stays in UTC. Filament
      * (tables, entries, pickers) asks for the timezone when it formats a date, so nothing is read from the
      * company database just for starting it, and nothing of one company is left for the next one started in
-     * the same process. Outside of a company the default timezone is back.
+     * the same process. Outside of a company the default timezone is back. What was read is dropped at the end
+     * of each request, so every request reads the timezone once, whatever ran before it in the process.
      */
     private function followTenantInDisplayTimezone(): void
     {
@@ -59,6 +61,8 @@ class TenancyServiceProvider extends ServiceProvider
             LocalTime::forgetTimezone();
             FilamentTimezone::set(TenantSettings::DEFAULT_DISPLAY_TIMEZONE);
         });
+
+        Event::listen(RequestHandled::class, fn () => LocalTime::forgetTimezone());
     }
 
     /**

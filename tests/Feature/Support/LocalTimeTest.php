@@ -42,6 +42,18 @@ it('reads the timezone of the company once and again when it changes', function 
     expect(LocalTime::timezone())->toBe('America/Recife');
 });
 
+it('reads the timezone of the company again on the next request', function () {
+    useDisplayTimezone('America/Manaus');
+    LocalTime::timezone();
+
+    $this->get('/')->assertRedirect();
+
+    DB::connection('tenant')->enableQueryLog();
+
+    expect(LocalTime::timezone())->toBe('America/Manaus')
+        ->and(DB::connection('tenant')->getQueryLog())->toHaveCount(1);
+});
+
 it('goes back to São Paulo outside of a company, whatever the company chose', function () {
     useDisplayTimezone('America/Manaus');
 
