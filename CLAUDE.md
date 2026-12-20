@@ -31,7 +31,7 @@ Estas regras não admitem exceção, justificativa técnica, "só para verificar
 
 - **Só um workflow pode ser lido ou alterado: o que tem o nome guardado em `N8N_WORKFLOW_NAME`.** Nunca listar, ler, editar nem ativar outro workflow do n8n. O comando `ai:publish-workflow` recusa sem essa variável e recusa quando o nome do workflow remoto é outro; essa trava não se contorna.
 - `N8N_API_URL`, `N8N_API_KEY`, `N8N_WORKFLOW_ID` e `N8N_WORKFLOW_NAME` ficam só no `.env` local, nunca no repositório, nunca ecoados na saída.
-- As credenciais (provedores de IA, Meta, segredo da integração) são criadas pelo dono na tela do n8n; o Claude Code não cria nem lê segredos.
+- As credenciais que o workflow de `N8N_WORKFLOW_NAME` usa (provedores de IA, Meta, segredo da plataforma, segredo da integração) podem ser criadas ou trocadas pelo Claude Code pela API do n8n, **só quando o dono pede no turno atual** e sem ecoar nenhum valor na saída, em log ou em commit. Nenhuma outra credencial do n8n é listada, lida, alterada ou apagada. Execução sem supervisão (`ralph.sh`) nunca toca o n8n. Decisão do dono em 2026-12-20: o produto vai passar a criar no n8n, sozinho, o que a IA de cada empresa precisa.
 
 ## Empresas
 
