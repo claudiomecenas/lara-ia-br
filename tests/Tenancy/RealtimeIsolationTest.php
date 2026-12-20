@@ -17,6 +17,7 @@ use App\Support\Realtime;
 use App\Support\TenantChannel;
 use Illuminate\Broadcasting\Broadcasters\Broadcaster;
 use Illuminate\Support\Facades\Broadcast;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Livewire\Livewire;
 
@@ -193,6 +194,32 @@ test('each of the five events fired in a company leaves on its channel, never on
 
     expect($fromB->pluck('event')->unique())->toHaveCount(5)
         ->and($fromB->pluck('channel')->unique()->values()->all())->toBe(['private-atendimento.b']);
+});
+
+test('what a rolled back transaction left pending in a company never leaves on the channel of the other', function () {
+    $sent = recordBroadcasts();
+
+    inTenant($this->a, function (): void {
+        try {
+            DB::transaction(function (): void {
+                Realtime::conversationChanged(4321);
+                Realtime::stagesChanged();
+                Realtime::send(new ConversationClosedByAi(4321, 'Contato Inventado', 'Motivo', 'IA'));
+
+                throw new RuntimeException('desfaz a transação');
+            });
+        } catch (RuntimeException) {
+            // The transaction is undone: nothing of it may ever be sent.
+        }
+    });
+
+    inTenant($this->b, fn () => DB::transaction(fn () => Realtime::stagesChanged()));
+    inTenant($this->a, fn () => DB::transaction(fn () => Realtime::stagesChanged()));
+
+    expect($sent->getArrayCopy())->toBe([
+        ['channel' => 'private-atendimento.b', 'event' => 'stages.changed'],
+        ['channel' => 'private-atendimento.a', 'event' => 'stages.changed'],
+    ]);
 });
 
 test('every event names the channel of the company it is built in', function (Closure $event) {

@@ -76,6 +76,18 @@ class TenancyServiceProvider extends ServiceProvider
         $this->followTenantInPermissionCache();
         $this->followTenantInDisplayTimezone();
         $this->followTenantInGeneratedUrls();
+        $this->followTenantInRealtime();
+    }
+
+    /**
+     * Real-time changes wait for the commit in one object per request or job. A command that goes through
+     * the companies is one process: what an undone transaction left waiting in a company is dropped when a
+     * company starts or ends, so it never leaves on the channel of the next one.
+     */
+    private function followTenantInRealtime(): void
+    {
+        Event::listen(TenancyInitialized::class, fn () => Realtime::reset());
+        Event::listen(TenancyEnded::class, fn () => Realtime::reset());
     }
 
     /**
