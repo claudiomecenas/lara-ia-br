@@ -7,6 +7,7 @@ use App\Enums\MessageType;
 use App\Exceptions\Atendimento\ConversationActionNotAllowed;
 use App\Models\Conversation;
 use App\Support\AiClosingReasons;
+use App\Support\LocalTime;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -18,7 +19,7 @@ class CloseSilentAiConversations extends Command
     public function handle(CloseConversationByAi $close): int
     {
         $limit = now()->utc()->subHours((int) config('services.ai.silence_hours'));
-        $timezone = (string) config('services.ai.timezone');
+        $timezone = LocalTime::timezone();
         $aiName = (string) config('services.n8n.ai_name');
         $closed = 0;
 

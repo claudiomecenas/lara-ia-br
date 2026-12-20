@@ -42,6 +42,18 @@ class Realtime
         $instance->scheduleFlush();
     }
 
+    /**
+     * Drops what is pending without sending it. A transaction that is undone leaves its changes here; when
+     * the process goes on to another company, they must not leave on the channel of that one.
+     */
+    public static function reset(): void
+    {
+        $instance = self::instance();
+        $instance->conversationIds = [];
+        $instance->stagesChanged = false;
+        $instance->events = [];
+    }
+
     private static function instance(): self
     {
         return app(self::class);

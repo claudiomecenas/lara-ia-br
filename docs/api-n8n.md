@@ -1,6 +1,6 @@
 # API para o n8n (workflow da IA)
 
-Rotas que o workflow da IA chama no sistema. Base: `{APP_URL}/api/integrations`. O contrato formal está em `.spec/features/fase-0-fundacao/openapi.yaml`; os nós do workflow, em `docs/ia/workflow.md`; o prompt, em `docs/ia/prompt.md`.
+Rotas que o workflow da IA chama no sistema, sempre no subdomínio da empresa. Base: `{endereço da empresa}/api/integrations`, por exemplo `https://acme.exemplo.test/api/integrations`; o domínio do produto sem subdomínio não atende a API. O contrato formal das rotas está em `.spec/features/fase-0-fundacao/openapi.yaml` e o da chamada no sentido contrário em `.spec/features/fase-1-empresas/openapi.yaml`; os nós do workflow, em `docs/ia/workflow.md`; o prompt, em `docs/ia/prompt.md`.
 
 São seis rotas, e nenhuma outra:
 
@@ -17,15 +17,24 @@ São seis rotas, e nenhuma outra:
 
 ## Autenticação, limite e erros
 
-Todas exigem o header `X-Integration-Secret` com o valor de `N8N_INTEGRATION_SECRET` (middleware `integration.secret`). Sem o segredo configurado no servidor, as rotas respondem 404. Limite: 300 requisições por minuto por IP. Respostas sempre em JSON; erros trazem `message` em português.
+Todas exigem o header `X-Integration-Secret` com o segredo da API da empresa do host, que é uma configuração da empresa, guardada cifrada no banco dela (middleware `integration.secret`; `App\Support\TenantSettings`). Esse segredo vale só neste sentido, do n8n para a API: o sistema nunca o manda ao n8n (ver "Dois segredos distintos"). Empresa sem segredo gravado responde 404 nas rotas; o segredo de uma empresa no subdomínio de outra responde 401. Limite: 300 requisições por minuto por IP, contado por empresa. Respostas sempre em JSON; erros trazem `message` em português.
 
 | Código | Quando |
 |---|---|
 | 401 | header ausente ou segredo errado (`Segredo de integração inválido.`) |
-| 404 | segredo não configurado no servidor, ou conversa inexistente |
+| 404 | empresa sem segredo gravado, conversa inexistente nesta empresa, ou host sem empresa pronta |
 | 409 | a operação não se aplica ao estado da conversa (fechada, com humano, sem etapa humana ativa, motivo indisponível) |
 | 422 | corpo inválido (`message` + `errors`, por campo) |
 | 429 | limite de requisições |
+
+### Dois segredos distintos
+
+| Segredo | Header | Sentido | Onde fica |
+|---|---|---|---|
+| da plataforma, um só para todas as empresas | `X-Platform-Secret` | o sistema chama o webhook do n8n | `N8N_PLATFORM_SECRET` no `.env` do sistema; no n8n, a credencial `Plataforma (X-Platform-Secret)` |
+| da API da empresa | `X-Integration-Secret` | o n8n chama `/api/integrations/*` no subdomínio da empresa | no sistema, nas configurações da empresa (gerado por `tenants:create`, trocado por `tenants:settings <empresa> --new-secret`, mostrado uma única vez); no n8n, a credencial `Atendimento (X-Integration-Secret)` |
+
+Um não serve no lugar do outro, e os dois devem ter valores diferentes. Quem conhece o segredo da plataforma só consegue pedir uma resposta da IA; não consegue ler nem gravar nada pela API.
 
 ## Fluxo esperado do workflow
 
@@ -135,7 +144,7 @@ Vêm em todo item do inbound com `with_ai = true` e sempre no `GET /conversation
 - `ai_messages`: `sent` conta as mensagens `ai` da conversa atual; `limit` é `N8N_AI_MESSAGE_LIMIT` (padrão 30); `remaining` = `limit - sent`, nunca negativo.
 - `ai`: configuração da IA vinda do `.env`: `name` (`N8N_AI_NAME`, padrão `IA`), `google_reviews_url` (`AI_GOOGLE_REVIEWS_URL`, `null` se vazio) e `business_hours` (`AI_BUSINESS_HOURS`, padrão `em horário comercial`). O prompt não tem nada disso fixo.
 - `knowledge`: o que a equipe ensinou em Cadastros → Conhecimento da IA e está em vigor (situação "Ativo" e dentro do "vale até", contado no dia de São Paulo), em ordem de título: `title`, `keywords` (como os clientes chamam o assunto; `null` se vazio) e `content`. Lista vazia quando não há nada. Conversa do Simulador recebe também os registros "Em teste"; conversa de verdade, nunca. No máximo 30 registros de até 1.000 caracteres. O workflow preenche com ela o `{{knowledge}}` do prompt.
-- `now`: data e hora atuais em São Paulo (ISO 8601 com o deslocamento), para a IA entender "amanhã" e datas sem ano.
+- `now`: data e hora atuais no fuso de exibição da empresa, padrão São Paulo (ISO 8601 com o deslocamento), para a IA entender "amanhã" e datas sem ano.
 - `message.id` é o que o n8n compara no agrupamento das mensagens picadas.
 
 Respostas 5xx ou 409 no inbound são seguras de repetir: a gravação é idempotente pelo `wamid`.
@@ -226,13 +235,20 @@ Resposta `202`: `{ "message": "Incidente registrado" }`. O sistema grava no log 
 
 ## No sentido contrário: o webhook do n8n que o sistema chama
 
-Não é rota do sistema: é o único ponto em que o sistema chama o workflow. Ao gravar a mensagem do "lead" no Simulador da IA, e no botão "Fazer a IA responder" do Chat, o sistema faz uma chamada HTTP `POST` para o endereço de `N8N_SIMULATION_WEBHOOK_URL` (o webhook `ia-simulacao` do workflow, por exemplo `https://SEU-N8N/webhook/ia-simulacao`), com o header `X-Integration-Secret` (o mesmo `N8N_INTEGRATION_SECRET`) e o corpo:
+Não é rota do sistema: é o único ponto em que o sistema chama o workflow. Ao gravar a mensagem do "lead" no Simulador da IA, e no botão "Fazer a IA responder" do Chat, o sistema faz uma chamada HTTP `POST` para o endereço de `N8N_SIMULATION_WEBHOOK_URL` (o webhook `ia-simulacao` do workflow, por exemplo `https://SEU-N8N/webhook/ia-simulacao`), com o header `X-Platform-Secret` (o segredo da plataforma, de `N8N_PLATFORM_SECRET`) e o corpo:
 
 ```json
-{ "conversation_id": 42, "message_id": 1001 }
+{ "conversation_id": 42, "message_id": 1001, "company_url": "https://acme.exemplo.test" }
 ```
 
-O nó do webhook confere o header com a credencial `Atendimento (X-Integration-Secret)` (errado → 403) e segue pelo caminho normal: agrupamento, `GET /conversations/{conversation}`, teto, modelo, gravação e ação. Quando `conversation.is_simulation` vem `true`, o envio pelo WhatsApp é pulado, e a resposta da IA chega à tela do simulador pelo `POST /conversations/{conversation}/ai-messages`. Tempo limite da chamada: `N8N_SIMULATION_TIMEOUT` (padrão 5 s); falha grava um evento na conversa e avisa na tela. No código, é `N8nClient::triggerSimulation` e `N8nClient::triggerReply`. Detalhes dos nós em `docs/ia/workflow.md`, seção "Simulação".
+- `conversation_id` e `message_id`: ids no banco da empresa.
+- `company_url`: o endereço da empresa em que a chamada nasceu, isto é, a base da URL do subdomínio dela, com esquema e host e sem barra no fim. O esquema e a porta vêm de `APP_URL` e o host é o subdomínio mais o domínio do produto, também quando a chamada parte de job ou comando. O workflow usa esse endereço como base das chamadas a `/api/integrations/*` daquela execução.
+
+O segredo da API de uma empresa nunca aparece nessa requisição, nem em header nem no corpo. Com `N8N_SIMULATION_WEBHOOK_URL` ou `N8N_PLATFORM_SECRET` vazio a chamada é "não configurada": nada é enviado, o simulador avisa e não deixa começar, e o botão "Fazer a IA responder" não aparece.
+
+O nó do webhook confere o header com a credencial `Plataforma (X-Platform-Secret)` (errado → 403) e segue pelo caminho normal: agrupamento, `GET /conversations/{conversation}`, teto, modelo, gravação e ação. Quando `conversation.is_simulation` vem `true`, o envio pelo WhatsApp é pulado, e a resposta da IA chega à tela do simulador pelo `POST /conversations/{conversation}/ai-messages`. Tempo limite da chamada: `N8N_SIMULATION_TIMEOUT` (padrão 5 s); falha grava um evento na conversa e avisa na tela. No código, é `N8nClient::triggerSimulation` e `N8nClient::triggerReply`. Detalhes dos nós em `docs/ia/workflow.md`, seção "Simulação".
+
+Enquanto o workflow guardar o segredo da API de uma única empresa (até a fase 3), o Simulador e o "Fazer a IA responder" funcionam para essa empresa. Nas outras, o workflow chama a API no endereço certo, a API recusa o segredo (401) e a tela mostra o aviso de sempre, "A IA não respondeu desta vez".
 
 ## Comandos agendados ligados à IA
 
@@ -250,9 +266,11 @@ Rodar as filas: `vendor/bin/sail artisan queue:work --queue=whatsapp,media,defau
 
 ## Variáveis do `.env`
 
+O segredo da API (`X-Integration-Secret`) e o fuso de exibição não são variáveis do `.env`: são configurações de cada empresa, trocadas por `tenants:settings`.
+
 | Variável | Uso |
 |---|---|
-| `N8N_INTEGRATION_SECRET` | segredo do header; vazio desliga as rotas |
+| `N8N_PLATFORM_SECRET` | segredo da plataforma, um só para todas as empresas, que o sistema manda ao n8n no header `X-Platform-Secret`; vazio, o simulador avisa e não deixa começar, e o botão "Fazer a IA responder" não aparece |
 | `N8N_AI_NAME` | nome da IA (padrão `IA`) |
 | `N8N_HISTORY_MAX_MESSAGES` | teto do histórico (padrão 500) |
 | `N8N_AI_MESSAGE_LIMIT` | máximo de mensagens da IA por conversa (padrão 30) |

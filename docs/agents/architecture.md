@@ -6,7 +6,7 @@
 
 ### Style
 
-Monólito Laravel em camadas: painel Filament/Livewire e API de integração na borda, regras de negócio em classes Action (`app/Actions/`), Eloquent na persistência e integrações externas atrás de interfaces em `app/Services/`.
+Monólito Laravel em camadas, com várias empresas na mesma instalação (um banco PostgreSQL por empresa, identificação pelo subdomínio, `stancl/tenancy` 3.x): painel Filament/Livewire e API de integração na borda, regras de negócio em classes Action (`app/Actions/`), Eloquent na persistência e integrações externas atrás de interfaces em `app/Services/`.
 
 ### Directory layout
 
@@ -14,30 +14,31 @@ Monólito Laravel em camadas: painel Filament/Livewire e API de integração na 
 app/
 ├── Actions/
 │   ├── Atendimento/      # 39 Actions de conversa + Concerns/ (LocksConversation, ChecksReplyTarget, ...)
-│   └── Contacts/         # 14 arquivos: e-mails, telefones, união, perfil, lixeira
-├── Broadcasting/         # AtendimentoChannel (autorização do canal privado)
-├── Console/Commands/     # 5 comandos artisan (ai:*, contacts:harvest-emails)
+│   ├── Contacts/         # 14 arquivos: e-mails, telefones, união, perfil, lixeira
+│   └── Tenants/          # CreateTenant, RotateIntegrationSecret, SetDisplayTimezone, TenantCreationFailed
+├── Broadcasting/         # AtendimentoChannel (autorização do canal privado da empresa)
+├── Console/Commands/     # 9 comandos artisan (ai:*, contacts:harvest-emails, tenants:create, tenants:settings, tenants:each, tenants:migrate)
 ├── Enums/                # 20 enums (estados, permissões, tipos)
 ├── Events/               # 5 eventos de broadcast
 ├── Exceptions/           # Atendimento/ConversationActionNotAllowed
 ├── Filament/             # Pages/ (Atendimento, Chat, Dashboard, AiSimulator, MarketingAudience), Resources/ (11)
-├── Http/                 # Controllers/ (4 web + Api/Integrations/ 3), Middleware/, Requests/, Resources/
+├── Http/                 # Controllers/ (4 web + Api/Integrations/ 3), Middleware/ (IdentifyTenantByHost, EnsureTenant, BindSessionToTenant, EnsureIntegrationSecret), Requests/, Resources/
 ├── Jobs/                 # DeliverWhatsappMessage, ProcessInboundMedia
-├── Livewire/             # Chat/, Simulator/, sinos, MobileNav, RealtimeAlerts
+├── Livewire/             # Chat/, Simulator/, sinos, MobileNav, RealtimeAlerts, Concerns/ListensOnTenantChannel
 ├── Mail/                 # 3 mailables em fila
-├── Models/               # 15 models + Scopes/ (NotSimulated)
+├── Models/               # 17 models (Tenant é o único do banco central; Setting guarda as configurações da empresa) + Scopes/ (NotSimulated)
 ├── Observers/            # Conversation, Stage, QuickMessage
 ├── Policies/             # 13 policies
-├── Providers/            # AppServiceProvider, Filament/AdminPanelProvider
+├── Providers/            # AppServiceProvider, TenancyServiceProvider, Filament/AdminPanelProvider
 ├── Rules/                # CanonicalPhone
 ├── Services/             # Ai/, N8n/, Speech/, Whatsapp/
-└── Support/              # 37 helpers (PhoneNormalizer, Realtime, LocalTime, ContactPhones, InitialContent, ...)
+└── Support/              # 42 helpers (PhoneNormalizer, Realtime, LocalTime, ContactPhones, InitialContent, Subdomain, TenantUrl, TenantSettings, TenantChannel, ...)
 bootstrap/                # app.php (rotas, middleware, exceções), providers.php
-config/                   # 16 arquivos; services.php concentra as integrações
-database/                 # migrations/ (21: esquema inicial consolidado), factories/ (13), seeders/ (2)
+config/                   # 17 arquivos; services.php concentra as integrações, tenancy.php as empresas
+database/                 # migrations/ (3 centrais) e migrations/tenant/ (20 de empresa: esquema inicial consolidado), factories/ (13), seeders/ (2)
 resources/                # css/, js/ (chat-emoji, chat-images, chat-pdf, chat-recorder), views/
 routes/                   # api.php, web.php, console.php (agenda), channels.php
-tests/                    # Feature/ (19 subpastas), Unit/Support, Fixtures/meta, Support/ (fakes)
+tests/                    # Feature/ (dentro da empresa principal), Tenancy/ (duas empresas, a e b), Unit/Support, Fixtures/meta, Support/ (fakes e arranjo das empresas de teste)
 compose.yaml              # Sail: laravel.test, pgsql, redis
 ```
 
@@ -48,7 +49,9 @@ compose.yaml              # Sail: laravel.test, pgsql, redis
 | `app/Filament`, `app/Livewire` | Telas, formulários, tabelas, estado de tela; converte `ConversationActionNotAllowed` em notificação | Regra de negócio; chamada direta a `WhatsappCloudApi` |
 | `app/Http/Controllers/Api/Integrations` + `Requests` + `Resources` | Validação de forma, serialização do estado para o n8n, códigos HTTP | Decisão de estado da conversa (delegada às Actions) |
 | `app/Http/Controllers` (web) | Servir mídia, prévia de PDF, imagem de mensagem rápida, CSV de marketing | Geração de URL assinada do S3 para o navegador |
-| `app/Actions` | Uma operação por classe (`handle()`), transação, trava de linha, pré-condições, eventos gravados | Renderização; transporte HTTP |
+| `app/Actions` | Uma operação por classe (`handle()`), transação, trava de linha, pré-condições, eventos gravados | Renderização; transporte HTTP; saber em que empresa está (nenhum `handle()` de `Atendimento/` ou `Contacts/` recebe empresa) |
+| `app/Http/Middleware` + `TenancyServiceProvider` | Achar a empresa pelo host, guardar as rotas de empresa, prender a sessão à empresa, trocar o que segue a empresa (fuso do Filament, chave do cache de permissões, raiz de URL) | Regra de negócio |
+| `app/Console/Commands` | Casca fina: `tenants:create` e `tenants:settings` chamam as Actions de `app/Actions/Tenants/`; `tenants:each` entra em cada empresa pronta | Regra de negócio |
 | `app/Models` | Colunas, casts, relações, escopos, predicados de estado (`isOpen`, `isHandledByAi`, `whatsappWindowOpen`), hooks `creating`/`saving` | Chamadas externas |
 | `app/Policies` + `Gate::before` | Autorização por permissão (`App\Enums\Permission`) e nível (`RoleHierarchy`) | Regras de estado da conversa |
 | `app/Services` | Clientes externos: interface + implementação real + implementação "não configurada" | Persistência de domínio |
@@ -61,13 +64,31 @@ compose.yaml              # Sail: laravel.test, pgsql, redis
 | System | Client/config | Notes |
 |---|---|---|
 | Meta WhatsApp Cloud API | `App\Services\Whatsapp\WhatsappCloudApi` → `GraphWhatsappCloudApi`; `services.whatsapp.token`, `graph_version` (`v23.0`) | Token vazio liga `UnconfiguredWhatsappCloudApi`: nada sai |
-| n8n (entrada) | `routes/api.php`, middleware `integration.secret`; `services.n8n.secret` | Segredo vazio → rotas respondem 404 |
-| n8n (saída) | `App\Services\N8n\N8nClient` → `HttpN8nClient`; `services.n8n.simulation_webhook_url`, `simulation_timeout` | `POST` com `conversation_id` e `message_id` |
+| n8n (entrada) | `routes/api.php`, middleware `integration.secret`; `TenantSettings::integrationSecret()` (configuração da empresa, cifrada) | Empresa sem segredo → rotas dela respondem 404; segredo de outra empresa → 401 |
+| n8n (saída) | `App\Services\N8n\N8nClient` → `HttpN8nClient`; `services.n8n.simulation_webhook_url`, `simulation_timeout`, `platform_secret` (`N8N_PLATFORM_SECRET`) | `POST` com cabeçalho `X-Platform-Secret` e corpo `conversation_id`, `message_id` e `company_url`; URL ou segredo da plataforma vazio → `UnconfiguredN8nClient` |
 | n8n (API pública) | Comando `ai:publish-workflow` (só local); `N8N_API_URL`, `N8N_API_KEY`, `N8N_WORKFLOW_ID`, `N8N_WORKFLOW_NAME` | Header `X-N8N-API-KEY`; recusa sem `N8N_WORKFLOW_NAME` ou quando o nome do workflow remoto difere |
 | Anthropic | `Anthropic\Client` singleton + `ClaudeConversationSummarizer`; `services.anthropic.*` | Timeout 20 s, 0 retentativas; sem chave → `NullConversationSummarizer` |
 | Gemini / OpenAI | `SpeechToText` → `GeminiSpeechToText`, `OpenAiSpeechToText`, `FallbackSpeechToText` | Sem chave → `UnavailableSpeechToText` |
-| S3 | Disco `s3` em `config/filesystems.php`, `root` = `Str::slug(config('app.name'))` (padrão `laraia`) | `Message::MEDIA_DISK = 's3'` |
-| Reverb | `config/broadcasting.php`, `config/reverb.php`, `routes/channels.php` | Canal privado único `atendimento` |
+| S3 | Disco `s3` em `config/filesystems.php`, `root` = `Str::slug(config('app.name'))` (padrão `laraia`); dentro de uma empresa, `<root>/empresas/<empresa>` (`tenancy.filesystem`) | `Message::MEDIA_DISK = 's3'` |
+| Reverb | `config/broadcasting.php`, `config/reverb.php`, `routes/channels.php` | Um canal privado por empresa, `atendimento.{tenant}` (`App\Support\TenantChannel`) |
+| Redis | `config/cache.php` (`CACHE_STORE=redis`), `tenancy.cache.tag_base` | Cache com etiqueta por empresa |
+
+### Empresas
+
+| Piece | Where | What it does |
+|---|---|---|
+| Banco central | `database/migrations/` (`migrate`) | Só `tenants`, `domains`, `jobs`, `job_batches`, `failed_jobs` |
+| Banco da empresa | `database/migrations/tenant/` (`tenants:migrate`) | Tabelas de negócio, `sessions`, `settings`; nome = `TENANT_DB_PREFIX` (padrão `empresa_`) + subdomínio |
+| Identificação | `IdentifyTenantByHost` (global, `bootstrap/app.php`) | Host = domínio do produto (`config('tenancy.product_domain')`, `PRODUCT_DOMAIN`) segue sem empresa; `subdominio.dominio` de empresa pronta inicia a empresa; qualquer outro host responde 404 |
+| Guarda | `EnsureTenant` (apelido `tenant`) | Primeiro middleware dos grupos `web` e `api` e do painel (persistente no Livewire): sem empresa iniciada, 404 |
+| Sessão | `BindSessionToTenant` | Grava a empresa na sessão; sessão de outra empresa é invalidada e a pessoa vai ao login do host |
+| Bootstrappers | `config/tenancy.php` | Banco, cache, arquivos e fila seguem a empresa iniciada |
+| Ao iniciar e encerrar | `TenancyServiceProvider` | Fuso do Filament, chave do cache de permissões, raiz de URL fora de requisição (`TenantUrl`) |
+| Criação | `tenants:create` → `App\Actions\Tenants\CreateTenant` | Banco, migrations, `InitialContent`, configurações, primeira pessoa como Super Admin; falha desfaz o que a execução criou |
+| Configurações | `tenants:settings` → `RotateIntegrationSecret`, `SetDisplayTimezone` | Segredo da API e fuso de exibição, na tabela `settings` |
+| Domínio central | `resources/views/central.blade.php` | `/` responde 200 sem sessão; `/admin` e as rotas de empresa respondem 404; `/up` responde |
+
+Ambiente local: o `DemoSeeder` cria as empresas `exemplo` e `exemplo2`, em `exemplo.localhost` e `exemplo2.localhost`. Na suíte: `tests/Feature` dentro da empresa `principal`, `tests/Tenancy` com `a` e `b`, bancos de prefixo `teste_empresa_`.
 
 ### Macro flow: mensagem recebida do WhatsApp
 
@@ -75,7 +96,10 @@ compose.yaml              # Sail: laravel.test, pgsql, redis
 Meta webhook
     |
     v
-  n8n  --POST /api/integrations/whatsapp/inbound (X-Integration-Secret)-->
+  n8n  --POST https://<empresa>.<dominio>/api/integrations/whatsapp/inbound (X-Integration-Secret da empresa)-->
+    |
+    v
+IdentifyTenantByHost -> EnsureTenant -> EnsureIntegrationSecret   (tudo abaixo no banco da empresa)
     |
     v
 WhatsappInboundController
@@ -91,7 +115,7 @@ WhatsappInboundController
     v
 JSON: results[] (estado; com a IA: history, previous, knowledge) + statuses_applied
     |
-    '-- commit --> ConversationObserver -> Realtime -> Reverb canal "atendimento" -> painel
+    '-- commit --> ConversationObserver -> Realtime -> Reverb canal "atendimento.<empresa>" -> painel da empresa
 ```
 
 ### Macro flow: mensagem enviada pela equipe
@@ -104,7 +128,7 @@ SendAgentMessage / SendAgentMedia / SendTemplateMessage / RetryMessageDelivery
     |-- DB::transaction + LocksConversation
     |-- checa conversa gravavel, numero ativo, janela de 24 h
     |-- messages (delivery_status = pending)
-    '-- depois do commit: dispatch DeliverWhatsappMessage --> fila "whatsapp"
+    '-- depois do commit: dispatch DeliverWhatsappMessage --> fila "whatsapp" (tabela jobs central; o job leva a empresa)
                                                                 |
                                                                 v
                                           WhatsappCloudApi (texto / upload + midia / modelo)
@@ -117,12 +141,16 @@ SendAgentMessage / SendAgentMedia / SendTemplateMessage / RetryMessageDelivery
 ### Macro flow: agenda
 
 ```
-scheduler (routes/console.php)
-    |-- hourly         ai:close-silent              -> CloseConversationByAi (motivo "Sem resposta")
-    |-- hourly         ai:abandon-simulations
-    |-- everyMinute    ai:watch-replies             -> MarkAiReplyFailed -> AiReplyFailedMail (fila "default"); sem sobreposicao
-    '-- 03:00          contacts:harvest-emails --open  (fuso de app.display_timezone; sem sobreposicao)
+scheduler (routes/console.php)   cada entrada passa por tenants:each: entra em cada empresa pronta, roda, sai
+    |-- hourly            tenants:each ai:close-silent         -> CloseConversationByAi (motivo "Sem resposta")
+    |-- hourly            tenants:each ai:abandon-simulations
+    |-- everyMinute       tenants:each ai:watch-replies        -> MarkAiReplyFailed -> AiReplyFailedMail (fila "default"); sem sobreposicao
+    '-- everyFifteenMin   tenants:each "contacts:harvest-emails --open" --local-time=03:00
+                          (so nas empresas em que sao 03:00 no fuso delas; sem sobreposicao)
 ```
+
+- Falha de um comando numa empresa: 1 linha `error` no log com o subdomínio, e a rodada segue para as outras (`RunForEachTenant`).
+- Link gerado na agenda ou em job (e-mail "abrir no Chat") sai no host da empresa (`TenantUrl`).
 
 ## Related documents
 

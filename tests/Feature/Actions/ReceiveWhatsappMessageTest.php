@@ -23,10 +23,10 @@ use App\Support\InboundWhatsappMessage;
 use App\Support\InitialContent;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Events\QueryExecuted;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
+use Tests\Support\TestCache;
 
 beforeEach(function () {
     Queue::fake();
@@ -350,7 +350,7 @@ it('does not move the window when Meta delivers the same message twice', functio
 
 it('e-mails the administrators, once per window, when a message is refused for an unknown number', function () {
     Mail::fake();
-    Cache::flush();
+    TestCache::flush();
     app(InitialContent::class)->installPermissionsAndRoles();
     $admin = User::factory()->create();
     $admin->assignRole(UserRole::Administrator->value);

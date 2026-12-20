@@ -1,12 +1,16 @@
 <?php
 
 use App\Enums\UserRole;
+use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Whatsapp\WhatsappCloudApi;
 use App\Support\InitialContent;
+use App\Support\TenantSettings;
+use App\Support\TenantUrl;
 use Filament\Facades\Filament;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\FakeWhatsappCloudApi;
+use Tests\Support\InTestTenant;
+use Tests\Support\TwoTenants;
 use Tests\TestCase;
 
 /*
@@ -21,8 +25,12 @@ use Tests\TestCase;
 */
 
 pest()->extend(TestCase::class)
-    ->use(RefreshDatabase::class)
+    ->use(InTestTenant::class)
     ->in('Feature');
+
+pest()->extend(TestCase::class)
+    ->use(TwoTenants::class)
+    ->in('Tenancy');
 
 /*
 |--------------------------------------------------------------------------
@@ -53,6 +61,7 @@ expect()->extend('toBeOne', function () {
 /**
  * Authenticate a fresh user holding the given system role against the admin panel.
  * Installs the permissions and system roles first (the content migration does not run in tests).
+ * The user, the roles and the permissions are written in the started company: `principal` in `tests/Feature`.
  */
 function loginAs(UserRole $role): User
 {
@@ -88,7 +97,55 @@ function loginAsSuperAdmin(): User
 }
 
 /**
- * Headers the n8n sends to the integrations API. Pair with config(['services.n8n.secret' => 'segredo-n8n']).
+ * Runs the callback inside the given company and goes back to where the test was (no company, in
+ * `tests/Tenancy`). Models read inside belong to the company connection: return plain values.
+ *
+ * @template TReturn
+ *
+ * @param  Closure(Tenant): TReturn  $callback
+ * @return TReturn
+ */
+function inTenant(Tenant $tenant, Closure $callback): mixed
+{
+    return $tenant->run($callback);
+}
+
+/**
+ * The absolute URL of a path on the host of the given company, built from the configuration.
+ */
+function tenantUrl(Tenant $tenant, string $path = '/'): string
+{
+    return TenantUrl::base($tenant).'/'.ltrim($path, '/');
+}
+
+/**
+ * The absolute URL of a path on the central domain (the bare product domain), built from the configuration.
+ */
+function centralUrl(string $path = '/'): string
+{
+    return TenantUrl::central().'/'.ltrim($path, '/');
+}
+
+/**
+ * Stores the API secret of the started company (`principal` in `tests/Feature`), the one `integrationHeaders()`
+ * sends by default. In `tests/Tenancy`, call it inside `inTenant()`.
+ */
+function useIntegrationSecret(string $secret = 'segredo-n8n'): void
+{
+    TenantSettings::setIntegrationSecret($secret);
+}
+
+/**
+ * Stores the display timezone of the started company (`principal` in `tests/Feature`), the one every date on
+ * screen follows. In `tests/Tenancy`, call it inside `inTenant()`.
+ */
+function useDisplayTimezone(string $timezone): void
+{
+    TenantSettings::setDisplayTimezone($timezone);
+}
+
+/**
+ * Headers the n8n sends to the integrations API. Pair with useIntegrationSecret().
  *
  * @return array<string, string>
  */

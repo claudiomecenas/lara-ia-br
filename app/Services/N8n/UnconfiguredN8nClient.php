@@ -3,7 +3,7 @@
 namespace App\Services\N8n;
 
 /**
- * Ligado enquanto não há webhook do n8n para o simulador: todo disparo falha.
+ * Ligado enquanto falta o endereço do webhook do n8n ou o segredo da plataforma: todo disparo falha e nada é enviado.
  */
 final class UnconfiguredN8nClient implements N8nClient
 {

@@ -5,6 +5,8 @@ namespace App\Providers\Filament;
 use App\Filament\Auth\EditProfile;
 use App\Filament\Auth\Login;
 use App\Filament\Pages\Atendimento;
+use App\Http\Middleware\BindSessionToTenant;
+use App\Http\Middleware\EnsureTenant;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -92,10 +94,16 @@ class AdminPanelProvider extends PanelProvider
                 PanelsRenderHook::USER_MENU_BEFORE,
                 fn (): string => auth()->check() ? Blade::render('@livewire(\'email-alerts-bell\')@livewire(\'ai-reply-failures-bell\')@livewire(\'ai-closures-bell\')') : '',
             )
+            // The panel only exists inside a company. Persistent, so the Livewire updates of the panel are
+            // guarded too; first, so nothing reaches the session without a company.
+            ->middleware([
+                EnsureTenant::class,
+            ], isPersistent: true)
             ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
                 StartSession::class,
+                BindSessionToTenant::class,
                 AuthenticateSession::class,
                 ShareErrorsFromSession::class,
                 PreventRequestForgery::class,

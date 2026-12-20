@@ -83,13 +83,13 @@ it('adds nothing on a second run', function () {
     $this->artisan('contacts:harvest-emails')->expectsOutput('E-mails gravados: 0')->assertSuccessful();
 });
 
-it('is scheduled every night at 3am São Paulo time', function () {
+it('is scheduled for 3am of each company, looked for every 15 minutes', function () {
     $event = collect(app(Schedule::class)->events())
         ->first(fn ($event) => str_contains((string) $event->command, 'contacts:harvest-emails --open'));
 
     expect($event)->not->toBeNull()
-        ->and($event->expression)->toBe('0 3 * * *')
-        ->and($event->timezone)->toBe(config('app.display_timezone'))
+        ->and((string) $event->command)->toContain('tenants:each', '--local-time=03:00')
+        ->and($event->expression)->toBe('*/15 * * * *')
         ->and($event->withoutOverlapping)->toBeTrue();
 });
 

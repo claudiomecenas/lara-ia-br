@@ -6,34 +6,38 @@
 
 ### Purpose
 
-O sistema (nome do produto em `config('app.name')`, padrão `Lara.IA`) recebe conversas de clientes pelo WhatsApp, entrega a primeira etapa a uma IA (orquestrada no n8n; nome visível em `services.n8n.ai_name`, padrão `IA`) e organiza o atendimento da equipe num quadro Kanban e num Chat dentro de um painel Filament em `/admin`.
+O sistema (nome do produto em `config('app.name')`, padrão `Lara.IA`) serve várias empresas na mesma instalação, cada uma com o seu banco PostgreSQL e o seu subdomínio, sem que uma enxergue a outra (`stancl/tenancy` 3.x, `App\Models\Tenant`). Para cada empresa ele recebe conversas de clientes pelo WhatsApp, entrega a primeira etapa a uma IA (orquestrada no n8n; nome visível em `services.n8n.ai_name`, padrão `IA`) e organiza o atendimento da equipe num quadro Kanban e num Chat dentro de um painel Filament em `/admin`, no subdomínio da empresa.
 
 ### Business problem
 
 - Sem README na raiz; os pontos abaixo saem do comportamento observado no código.
 - Mensagem do WhatsApp sem registro central: `ReceiveWhatsappMessage` cria contato e conversa por telefone e grava cada mensagem uma única vez (`wamid` único).
 - Lead sem triagem: a conversa nova nasce na etapa marcada `stages.handled_by_ai` e a IA qualifica antes de entregar à equipe (`HandOffFromAi`).
-- Equipe sem visão de fila: quadro por etapas ou por pessoa (`App\Filament\Pages\Atendimento`), pendentes por pessoa (`Conversation::pendingFor`), avisos em tempo real (canal privado `atendimento`).
+- Equipe sem visão de fila: quadro por etapas ou por pessoa (`App\Filament\Pages\Atendimento`), pendentes por pessoa (`Conversation::pendingFor`), avisos em tempo real (canal privado da empresa, `atendimento.{id da empresa}`).
 - IA calada sem ninguém perceber: `ai:watch-replies` (a cada minuto) marca `conversations.ai_reply_failed_at` e avisa por e-mail e sino.
 - Envio pela equipe fora das regras da Meta: janela de 24 h por número (`Conversation::whatsappWindowOpen`) e retomada por modelo (`SendTemplateMessage`).
+- Várias empresas numa instalação só: banco, sessão, cache, arquivos, fila, agenda, tempo real e segredo da API são de cada empresa; a prova está em `tests/Tenancy/` (11 pontos fixados em `IsolationMatrixTest`).
 - Cadastro de cliente espalhado: e-mails colhidos das conversas (`HarvestEmailsFromConversation`), outros números do contato (`contact_phones`), união de contatos duplicados (`MergeContacts`), exportação de público para marketing (`MarketingEmailExport`).
 
 ### Consumers and integrations
 
 | System | Role |
 |---|---|
-| Equipe de atendimento (navegador) | Usa o painel Filament `admin`: Atendimento (Kanban), Chat, Dashboard, Simulador da IA, Marketing → Público, 11 Resources de cadastro |
-| n8n | Único cliente de `/api/integrations/*` (segredo em `X-Integration-Secret`); encaminha o webhook da Meta, lê estado e histórico, grava respostas da IA, transfere e fecha; recebe o disparo `N8nClient::triggerReply` / `triggerSimulation` |
+| Dono da plataforma (terminal) | Cria empresas (`tenants:create`), troca segredo da API e fuso (`tenants:settings`), aplica migrations de empresa (`tenants:migrate`); a agenda roda por `tenants:each`. Não há painel de plataforma |
+| Visitante do domínio central | Vê uma página simples com o nome do produto; `/admin` responde 404 |
+| Equipe de atendimento (navegador) | Entra em `subdominio.dominio-do-produto` e usa o painel Filament `admin` da própria empresa: Atendimento (Kanban), Chat, Dashboard, Simulador da IA, Marketing → Público, 11 Resources de cadastro |
+| n8n | Único cliente de `/api/integrations/*`, chamado no subdomínio da empresa com o segredo dela em `X-Integration-Secret`; encaminha o webhook da Meta, lê estado e histórico, grava respostas da IA, transfere e fecha; recebe o disparo `N8nClient::triggerReply` / `triggerSimulation` com o segredo da plataforma (`N8N_PLATFORM_SECRET`, cabeçalho `X-Platform-Secret`) e o endereço da empresa (`company_url`) |
 | Meta WhatsApp Cloud API | Envio de texto, mídia e modelo e download de mídia (`GraphWhatsappCloudApi`, `graph.facebook.com`) |
 | Anthropic (Claude) | Sugestão de resumo ao fechar conversa (`ClaudeConversationSummarizer`) |
 | Gemini / OpenAI | Transcrição de áudio recebido; Gemini primeiro, OpenAI como reserva (`FallbackSpeechToText`) |
-| S3 | Mídia das mensagens e imagens de mensagens rápidas (disco `s3`, raiz derivada de `app.name`) |
-| Reverb | WebSocket do painel (eventos `conversation.changed`, `message.received`, ...) |
+| S3 | Mídia das mensagens e imagens de mensagens rápidas (disco `s3`, raiz derivada de `app.name`, com uma pasta por empresa abaixo dela) |
+| Redis | Cache, com etiqueta por empresa |
+| Reverb | WebSocket do painel, um canal privado por empresa (eventos `conversation.changed`, `message.received`, ...) |
 | SMTP | E-mails de alerta em fila (`AiFallbackAlertMail`, `AiReplyFailedMail`, `RefusedWhatsappNumberMail`) |
 
 ### Macro flow
 
-1. Cliente escreve no WhatsApp; a Meta chama o n8n, que repassa o objeto `value` para `POST /api/integrations/whatsapp/inbound`.
+1. Cliente escreve no WhatsApp; a Meta chama o n8n, que repassa o objeto `value` para `POST /api/integrations/whatsapp/inbound` no subdomínio da empresa; `IdentifyTenantByHost` inicia a empresa pelo host e tudo a seguir acontece no banco dela.
 2. `ReceiveWhatsappMessage` valida o número da empresa, normaliza o telefone, trava por telefone (`pg_advisory_xact_lock`), acha ou cria o `Contact`, reusa a conversa aberta ou abre uma na etapa da IA e grava a `Message`.
 3. Mídia (áudio, imagem, PDF) vai para o job `ProcessInboundMedia` (fila `media`): download da Meta, gravação no S3, transcrição do áudio.
 4. A resposta HTTP devolve o estado da conversa; com a IA, vai junto histórico, conversas anteriores, dados da IA (`ai`) e conhecimento em vigor.
@@ -44,8 +48,12 @@ O sistema (nome do produto em `config('app.name')`, padrão `Lara.IA`) recebe co
 
 ### Out of scope
 
+- Painel do dono da plataforma, cadastro público, planos e cobrança: empresas nascem só pelo comando `tenants:create`.
+- WhatsApp e IA por empresa: `WHATSAPP_TOKEN`, as chaves de IA, `N8N_AI_NAME`, `AI_*` e `N8N_SIMULATION_WEBHOOK_URL` vêm do `.env`, iguais para todas as empresas.
+- Apagar, renomear ou trocar o subdomínio de uma empresa: não há comando.
+- Exemplos locais: o `DemoSeeder` cria as empresas `exemplo` e `exemplo2` (banco central e prefixo `teste_empresa_` da suíte em [`data_model.md`](data_model.md)).
 - Geração da resposta da IA e envio dela ao WhatsApp: feitos no n8n; aqui só se grava o texto (`RecordAiMessage`) e se dispara o webhook (`HttpN8nClient`).
-- Autenticação de usuário na API: `/api/integrations/*` é servidor-a-servidor por segredo compartilhado (`EnsureIntegrationSecret`), sem login.
+- Autenticação de usuário na API: `/api/integrations/*` é servidor-a-servidor pelo segredo da empresa do host (`EnsureIntegrationSecret`), sem login.
 - Ids de número do WhatsApp em configuração: números e modelos são dados (`whatsapp_numbers`, `whatsapp_templates`), cadastrados no painel.
 - Envio de campanhas de marketing: o sistema só exporta o CSV de público (`MarketingEmailExportController`).
 

@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Filament\Pages\Chat;
+use App\Livewire\Concerns\ListensOnTenantChannel;
 use App\Models\Conversation;
 use App\Support\AiReplyFailureCounter;
 use Carbon\CarbonInterface;
@@ -15,6 +16,8 @@ use Livewire\Component;
  */
 class AiReplyFailuresBell extends Component
 {
+    use ListensOnTenantChannel;
+
     private const int LISTED = 50;
 
     public int $count = 0;
@@ -24,7 +27,7 @@ class AiReplyFailuresBell extends Component
         $this->recount();
     }
 
-    #[On('echo-private:atendimento,.conversation.changed')]
+    #[On('echo-private:{tenantChannel},.conversation.changed')]
     #[On('lara-realtime-reconnected')]
     public function recount(): void
     {

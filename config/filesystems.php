@@ -35,7 +35,8 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
-            'serve' => true,
+            // Not served by the framework: its route answers outside of the company guard, on any host.
+            'serve' => false,
             'throw' => false,
             'report' => false,
         ],

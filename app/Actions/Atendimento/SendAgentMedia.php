@@ -141,7 +141,7 @@ class SendAgentMedia
                 $made = [];
 
                 foreach ($prepared as $index => $file) {
-                    $path = sprintf('whatsapp/%d/%s.%s', $locked->id, Str::uuid(), MediaMime::extension($file['mime']));
+                    $path = sprintf('%s/%d/%s.%s', Message::MEDIA_DIRECTORY, $locked->id, Str::uuid(), MediaMime::extension($file['mime']));
                     $written[] = $path;
 
                     // The disk does not throw: a false return is the only sign the file is not there.

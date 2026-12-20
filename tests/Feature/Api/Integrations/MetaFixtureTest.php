@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Queue;
 
 it('processes a real-shaped Meta webhook with every message type', function () {
     Queue::fake();
-    config(['services.n8n.secret' => 'segredo-n8n']);
+    useIntegrationSecret();
     Stage::factory()->handledByAi()->create(['name' => 'SDR']);
     $value = json_decode((string) file_get_contents(base_path('tests/Fixtures/meta/inbound-mixed.json')), true);
 

@@ -1,6 +1,6 @@
 # Guia para o Claude Code
 
-Sistema de atendimento ao cliente por WhatsApp, para uma empresa só. O núcleo é um Kanban de conversas com um Chat; a primeira etapa é atendida por uma IA de pré-atendimento, orquestrada no n8n, que qualifica o lead e entrega à equipe. O nome do produto vem de `config('app.name')` (padrão `Lara.IA`) e o nome visível da IA de `config('services.n8n.ai_name')` (padrão `IA`): nenhum dos dois é escrito à mão em código, view ou teste.
+Sistema de atendimento ao cliente por WhatsApp que serve várias empresas na mesma instalação: cada empresa tem o seu banco PostgreSQL e o seu subdomínio, e nenhuma enxerga a outra. O núcleo é um Kanban de conversas com um Chat; a primeira etapa é atendida por uma IA de pré-atendimento, orquestrada no n8n, que qualifica o lead e entrega à equipe. O nome do produto vem de `config('app.name')` (padrão `Lara.IA`) e o nome visível da IA de `config('services.n8n.ai_name')` (padrão `IA`): nenhum dos dois é escrito à mão em código, view ou teste.
 
 `AGENTS.md` e `docs/agents/` descrevem o código como ele está (comandos, camadas, modelo de dados, contratos, regras de domínio); são gerados pelo `/ai-context`. Este arquivo guarda as regras do dono e os padrões que não podem ser quebrados. Visão do domínio em `docs/dominio.md`; contrato da API em `docs/api-n8n.md`; envio pelo WhatsApp em `docs/envio-whatsapp.md`; notas e times em `docs/notas-e-times.md`; prompt e fluxo da IA em `docs/ia/`.
 
@@ -12,7 +12,7 @@ Estas regras não admitem exceção, justificativa técnica, "só para verificar
 
 - **NUNCA rodar comando que apague, recrie ou altere dados em massa**, em nenhum ambiente, inclusive o banco local do Sail. Isso inclui, sem se limitar a: `migrate:fresh`, `migrate:refresh`, `migrate:reset`, `migrate:rollback`, `db:wipe`, `db:seed` fora do banco de teste, `DELETE`/`UPDATE`/`TRUNCATE`/`DROP` via tinker, MCP ou SQL direto, e `docker compose down -v` ou qualquer remoção de volume (`sail-pgsql`, `sail-redis`).
 - Recriar o banco local (`migrate:fresh --seed`) é **para o dono rodar**. Se for preciso, escrever o comando e entregá-lo a ele.
-- **Permitido:** leitura (`SELECT`, tinker só leitura), `migrate` para frente quando a tarefa pede uma migration nova, e a suíte de testes. O Pest usa `RefreshDatabase` no banco `testing` do `phpunit.xml`; esse é o **único** lugar onde o esquema é recriado.
+- **Permitido:** leitura (`SELECT`, tinker só leitura), `migrate` para frente quando a tarefa pede uma migration nova, e a suíte de testes. O Pest recria o esquema no banco `testing` do `phpunit.xml` e nos bancos de empresa que a própria suíte cria e apaga (prefixo `teste_empresa_`); esses são os **únicos** lugares onde o esquema é recriado.
 
 ### 2. Servidores de produção
 
@@ -33,15 +33,31 @@ Estas regras não admitem exceção, justificativa técnica, "só para verificar
 - `N8N_API_URL`, `N8N_API_KEY`, `N8N_WORKFLOW_ID` e `N8N_WORKFLOW_NAME` ficam só no `.env` local, nunca no repositório, nunca ecoados na saída.
 - As credenciais (provedores de IA, Meta, segredo da integração) são criadas pelo dono na tela do n8n; o Claude Code não cria nem lê segredos.
 
+## Empresas
+
+A separação por empresa é feita pelo pacote `stancl/tenancy` 3.x, com um banco por empresa e identificação pelo subdomínio. No código a empresa é `App\Models\Tenant`; em tela, saída de comando e mensagem a palavra é sempre "empresa".
+
+- **Dois bancos.** O banco central guarda só o que é da plataforma: `tenants`, `domains`, `jobs`, `job_batches` e `failed_jobs`. Cada empresa tem um banco próprio (prefixo `TENANT_DB_PREFIX`, padrão `empresa_`, mais o subdomínio com `-` trocado por `_`) com as tabelas de negócio, `sessions` e `settings`. Não existe usuário de plataforma: Super Admin continua sendo um papel dentro da empresa.
+- **Duas pastas de migrations.** As centrais ficam em `database/migrations/` e são aplicadas por `migrate`; as de empresa ficam em `database/migrations/tenant/` e são aplicadas por `tenants:migrate`, em cada empresa pronta, sem parar quando uma falha. Migration de tabela de negócio vai sempre para a pasta de empresa.
+- **Endereço.** A empresa responde em `subdominio.dominio-do-produto`; o domínio do produto vem de `config('tenancy.product_domain')` (`PRODUCT_DOMAIN`; sem valor, o host de `APP_URL`) e nunca é escrito à mão em código, rota, view ou teste. No Sail: `subdominio.localhost`. O domínio central mostra uma página simples e não tem painel; subdomínio desconhecido ou de empresa não pronta responde 404 em qualquer caminho.
+- **Identificação.** `IdentifyTenantByHost` (middleware global) inicia a empresa pelo host; `EnsureTenant` (apelido `tenant`) guarda os grupos `web` e `api` e o painel; `BindSessionToTenant` prende a sessão à empresa. URL gerada fora de requisição (job, agenda, e-mail) sai no host da empresa por `App\Support\TenantUrl`.
+- **O que segue a empresa iniciada:** banco, cache (Redis, com etiqueta por empresa), arquivos (raiz própria nos discos `s3` e `local`) e fila (o job leva a empresa de quem o despachou; um worker só atende todas). Só o que passa pela fachada `Cache` ou pelo helper `cache()` é separado: dentro de uma empresa não usar `Cache::store()`, `Cache::driver()`, `Cache::lock()` nem repositório de cache injetado.
+- **Configurações da empresa.** Ficam na tabela `settings` do banco dela, lidas por `App\Support\TenantSettings`: o segredo da API `integrations/*` (cifrado) e o fuso de exibição (padrão `America/Sao_Paulo`). Nenhum dos dois vem do `.env`. A chamada do sistema ao n8n usa outro segredo, o da plataforma (`N8N_PLATFORM_SECRET`, cabeçalho `X-Platform-Secret`), e leva o endereço da empresa em `company_url`.
+- **Comandos.** `tenants:create {name} {subdomain} {admin_name} {admin_email}` cria a empresa pronta (banco, esquema, conteúdo inicial, configurações e a primeira pessoa como Super Admin) e mostra uma única vez a senha gerada e o segredo da API; `tenants:settings {subdomain} --new-secret --timezone=` troca o segredo e o fuso; `tenants:each {comando}` roda um comando dentro de cada empresa pronta (é como a agenda roda); `tenants:migrate` aplica as migrations de empresa. Os dois primeiros são casca fina sobre as Actions de `app/Actions/Tenants/`. **Nenhum deles é rodado pelo Claude Code no ambiente local nem em produção:** são escritos e entregues ao dono; só a suíte os exercita.
+- **Nenhuma Action de `app/Actions/Atendimento` ou `app/Actions/Contacts` recebe empresa:** dentro de um banco o código continua enxergando só os dados daquela empresa. `tests/Feature/Config/RepositoryAuditTest.php` confere.
+- **Limites até as próximas fases:** `WHATSAPP_TOKEN`, as chaves de IA, `N8N_AI_NAME`, `AI_*` e `N8N_SIMULATION_WEBHOOK_URL` continuam no `.env`, iguais para todas as empresas.
+
 ## Ambiente
 
 - O PostgreSQL roda só no Docker (Sail). O host não resolve `pgsql`. Tudo que toca o banco vai com `vendor/bin/sail`: `sail artisan migrate`, `sail artisan make:*`, `sail test --compact`, `sail artisan tinker`.
+- O cache fica no Redis do Sail (`CACHE_STORE=redis`); a sessão fica em banco, na tabela `sessions` de cada empresa, com `SESSION_DOMAIN` vazio (o cookie vale só para o host).
 - npm e git rodam no host. Pint e PHPStan rodam pelo Sail (`vendor/bin/sail bin pint`, `vendor/bin/sail bin phpstan`), como todo comando PHP.
 - O painel usa um tema Tailwind customizado (`resources/css/filament/admin/theme.css`). Mudou view Blade ou classe Tailwind em `app/`, `resources/views/filament/`, `resources/views/livewire/` ou `resources/views/components/`? Rode `npm run build`.
-- As migrations são um esquema inicial consolidado (um arquivo por tabela); a última chama `App\Support\InitialContent::install()`, que instala etapas, motivos de fechamento, permissões e papéis de sistema e **não cria usuário**. O `DemoSeeder` (só em `APP_ENV=local`) cria `admin@example.com` (Super Admin, senha `password`), atendentes de exemplo em `example.com` e contatos e conversas inventados.
+- As migrations de empresa são um esquema inicial consolidado (um arquivo por tabela); a última chama `App\Support\InitialContent::install()`, que instala etapas, motivos de fechamento, permissões e papéis de sistema e **não cria usuário**. O `DemoSeeder` (só em `APP_ENV=local`) cria duas empresas de exemplo: `exemplo` (banco `empresa_exemplo`), com `admin@example.com` (Super Admin, senha `password`), atendentes de exemplo em `example.com` e contatos e conversas inventados, e `exemplo2` (banco `empresa_exemplo2`), menor, também com `admin@example.com` e `password`. Elas abrem em `exemplo.localhost` e `exemplo2.localhost`. Se o banco de uma delas já existe, o seeder para com uma mensagem e não apaga nada.
 - O MCP `laravel-boost` roda pelo Sail (`vendor/bin/sail artisan boost:mcp`, em `.mcp.json`), então precisa dos containers de pé. Para consultar dados, use `database-query` do Boost ou `sail artisan tinker --execute '...'`, sempre só com leitura.
 - Fila local: `vendor/bin/sail artisan queue:work --queue=whatsapp,media,default` (envio pela equipe e mídia do WhatsApp). O `.env` local fica sem `WHATSAPP_TOKEN`: nada é enviado de verdade daqui.
-- Agenda (`routes/console.php`): `ai:close-silent` e `ai:abandon-simulations` de hora em hora, `ai:watch-replies` a cada minuto e `contacts:harvest-emails --open` todo dia às 03:00 no fuso de exibição.
+- Agenda (`routes/console.php`): toda entrada passa por `tenants:each`, que roda o comando dentro de cada empresa pronta e segue adiante quando uma falha (a falha vai ao log com o subdomínio). `ai:close-silent` e `ai:abandon-simulations` de hora em hora, `ai:watch-replies` a cada minuto e `contacts:harvest-emails --open` às 03:00 do fuso de cada empresa (a entrada roda a cada 15 minutos com `--local-time=03:00`).
+- Testes: `tests/Feature` roda dentro da empresa de teste `principal` (trait `Tests\Support\InTestTenant`, transação por teste); `tests/Tenancy` roda com duas empresas, `a` e `b` (trait `Tests\Support\TwoTenants`, helpers `inTenant()`, `tenantUrl()` e `centralUrl()`). Os bancos de empresa da suíte têm o prefixo `teste_empresa_`, são criados uma vez por rodada e apagados no fim, sempre atrás da guarda de `Tests\Support\TestTenants` (`APP_ENV=testing`, banco central `testing`, prefixo de teste). A suíte usa o Redis num banco só de teste e o esvazia só por `Tests\Support\TestCache::flush()`. Toda separação nova entre empresas ganha um teste em `tests/Tenancy` com as duas empresas.
 
 ## Portões antes de todo commit
 
@@ -81,11 +97,11 @@ Telefone de contato é sempre canônico (E.164 com `+`, 9º dígito aplicado): o
 
 ### 4. Horário por `LocalTime`
 
-O banco e a aplicação ficam em UTC (`app.timezone`); o que a pessoa lê é o fuso de exibição (`app.display_timezone`, `APP_DISPLAY_TIMEZONE`, padrão `America/Sao_Paulo`). Toda data mostrada em Blade, model ou texto passa por `App\Support\LocalTime` (`of`, `format`, `now`); nunca `->format()` direto numa coluna de data para exibir. O Filament segue o mesmo fuso por `FilamentTimezone::set` no `AppServiceProvider`, mas coluna só de data (`->date()`) precisa do fuso passado à mão. Filtro por dia e contador por mês usam o dia local convertido para UTC (`LocalTime::dayStart`/`dayEnd`, `->utc()` antes de ir para a consulta). Não mudar `app.timezone`: deslocaria os dados já gravados.
+O banco e a aplicação ficam em UTC (`app.timezone`); o que a pessoa lê é o fuso de exibição da empresa (`TenantSettings::displayTimezone()`, padrão `America/Sao_Paulo`, trocado por `tenants:settings`). Toda data mostrada em Blade, model ou texto passa por `App\Support\LocalTime` (`of`, `format`, `now`); nunca `->format()` direto numa coluna de data para exibir. O Filament segue o mesmo fuso por `FilamentTimezone::set`, definido no `TenancyServiceProvider` quando a empresa é iniciada, mas coluna só de data (`->date()`) precisa do fuso passado à mão. Filtro por dia e contador por mês usam o dia local convertido para UTC (`LocalTime::dayStart`/`dayEnd`, `->utc()` antes de ir para a consulta). Não mudar `app.timezone`: deslocaria os dados já gravados.
 
 ### 5. Tempo real pelos observers
 
-Toda gravação de `Conversation` e `Stage` avisa as telas pelos observers (`ConversationChanged`, `StagesChanged`), um evento por conversa por transação, depois do commit, via `App\Support\Realtime`. Avisos à equipe (som, notificação, contador) saem só de `MessageReceived` e `ConversationHandedOff`, enviados nas Actions por `Realtime::send`. Gravação que não passa pelo model (update em massa, job que só mexe na mensagem) chama `Realtime::conversationChanged()`/`stagesChanged()` à mão. Falha do Reverb nunca quebra a operação. Canal privado único: `atendimento`.
+Toda gravação de `Conversation` e `Stage` avisa as telas pelos observers (`ConversationChanged`, `StagesChanged`), um evento por conversa por transação, depois do commit, via `App\Support\Realtime`. Avisos à equipe (som, notificação, contador) saem só de `MessageReceived` e `ConversationHandedOff`, enviados nas Actions por `Realtime::send`. Gravação que não passa pelo model (update em massa, job que só mexe na mensagem) chama `Realtime::conversationChanged()`/`stagesChanged()` à mão. Falha do Reverb nunca quebra a operação. Um canal privado por empresa, `atendimento.{id da empresa}`: o nome vem sempre de `App\Support\TenantChannel` (nos componentes Livewire, pelo trait `ListensOnTenantChannel`), nunca escrito à mão, e a autorização confere a empresa.
 
 ### 6. Um corte de layout em `lg`
 
@@ -93,7 +109,7 @@ Um corte só, `lg` (1024px). Abaixo dele vale o layout de celular; de `lg` para 
 
 ### 7. Upload com `preventFilePathTampering`
 
-Todo `FileUpload` do Filament leva `preventFilePathTampering()` (sem ele, um caminho forjado no Livewire entra no registro e o sistema passa a servir ou apagar qualquer arquivo do bucket); quem serve ou apaga o arquivo confere também a pasta (como `QuickMessage::isImagePath`). Imagem passa pelo `ImageCompressor` no `saveUploadedFileUsing` antes de ir ao S3. A prévia de arquivo já salvo aponta para uma rota da própria aplicação (`getUploadedFileUsing`), nunca para o endereço assinado do S3. Arquivo que sai do registro é apagado por observer depois do commit. Tudo vai pelo disco `s3` com caminho relativo: a raiz do disco é derivada do nome do produto (`Str::slug(config('app.name'))` em `config/filesystems.php`), nunca escrita à mão nem gravada por outro disco.
+Todo `FileUpload` do Filament leva `preventFilePathTampering()` (sem ele, um caminho forjado no Livewire entra no registro e o sistema passa a servir ou apagar qualquer arquivo do bucket); quem serve ou apaga o arquivo confere também a pasta (como `QuickMessage::isImagePath`). Imagem passa pelo `ImageCompressor` no `saveUploadedFileUsing` antes de ir ao S3. A prévia de arquivo já salvo aponta para uma rota da própria aplicação (`getUploadedFileUsing`), nunca para o endereço assinado do S3. Arquivo que sai do registro é apagado por observer depois do commit. Tudo vai pelo disco `s3` com caminho relativo: a raiz do disco é derivada do nome do produto (`Str::slug(config('app.name'))` em `config/filesystems.php`) e, dentro de uma empresa, ganha `empresas/<empresa>` abaixo dela; nunca é escrita à mão nem gravada por outro disco. Quem serve mídia de mensagem confere `Message::isMediaPath()`.
 
 ### 8. Aspas duplas no `x-data` do campo
 
@@ -101,7 +117,7 @@ Todo `FileUpload` do Filament leva `preventFilePathTampering()` (sem ele, um cam
 
 ## Fora de escopo até nova fase
 
-Qualquer funcionalidade nova sem spec aprovada. Separação por empresa, configurações por empresa (inclusive a tela para escolher o nome da IA), cadastro e cobrança são fases futuras do produto, descritas em `docs/superpowers/specs/`.
+Qualquer funcionalidade nova sem spec aprovada. WhatsApp e IA por empresa, telas de configurações da empresa (inclusive a tela para escolher o nome da IA), painel do dono da plataforma, cadastro e cobrança são fases futuras do produto, descritas em `docs/superpowers/specs/`.
 
 ===
 

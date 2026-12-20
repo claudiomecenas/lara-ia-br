@@ -10,6 +10,7 @@ use App\Enums\MessageType;
 use App\Enums\SimulationOutcome;
 use App\Enums\SimulationVerdict;
 use App\Exceptions\Atendimento\ConversationActionNotAllowed;
+use App\Livewire\Concerns\ListensOnTenantChannel;
 use App\Models\Message;
 use App\Models\Simulation;
 use App\Models\User;
@@ -33,6 +34,8 @@ use Livewire\Component;
  */
 class SimulationThread extends Component
 {
+    use ListensOnTenantChannel;
+
     /** Seconds the AI has to answer before the thread says she did not. */
     public const int REPLY_TIMEOUT = 60;
 
@@ -51,7 +54,7 @@ class SimulationThread extends Component
     /**
      * @param  array{conversation_id?: int}  $payload
      */
-    #[On('echo-private:atendimento,.conversation.changed')]
+    #[On('echo-private:{tenantChannel},.conversation.changed')]
     public function onConversationChanged(array $payload): void
     {
         if ((int) ($payload['conversation_id'] ?? 0) !== $this->simulation->conversation_id) {

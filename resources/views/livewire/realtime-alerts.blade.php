@@ -34,7 +34,7 @@
         },
 
         listen() {
-            const channel = window.Echo.private('atendimento')
+            const channel = window.Echo.private(@js(\App\Support\TenantChannel::name()))
 
             channel.listen('.message.received', (event) => {
                 if (! this.concernsMe(event)) return

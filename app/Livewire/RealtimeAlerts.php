@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Filament\Pages\Chat;
+use App\Livewire\Concerns\ListensOnTenantChannel;
 use App\Models\User;
 use App\Support\AttentionCounter;
 use Illuminate\Contracts\View\View;
@@ -15,6 +16,8 @@ use Livewire\Component;
  */
 class RealtimeAlerts extends Component
 {
+    use ListensOnTenantChannel;
+
     public int $count = 0;
 
     /** @var list<int> */
@@ -25,10 +28,10 @@ class RealtimeAlerts extends Component
         $this->recount();
     }
 
-    #[On('echo-private:atendimento,.message.received')]
-    #[On('echo-private:atendimento,.conversation.handed-off')]
-    #[On('echo-private:atendimento,.conversation.changed')]
-    #[On('echo-private:atendimento,.stages.changed')]
+    #[On('echo-private:{tenantChannel},.message.received')]
+    #[On('echo-private:{tenantChannel},.conversation.handed-off')]
+    #[On('echo-private:{tenantChannel},.conversation.changed')]
+    #[On('echo-private:{tenantChannel},.stages.changed')]
     #[On('lara-realtime-reconnected')]
     public function recount(): void
     {

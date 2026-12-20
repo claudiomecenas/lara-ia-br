@@ -46,3 +46,14 @@ it('answers 404 for a message that does not exist or a non numeric id', function
     $this->get('/media/999999/preview')->assertNotFound();
     $this->get('/media/abc/preview')->assertNotFound();
 });
+
+it('answers 404, without asking the disk, for a path climbing out of the folder of the message files', function (string $path) {
+    loginAsAttendant();
+    $message = Message::factory()->document()->stored($path, 'application/pdf')->create();
+
+    $this->get(route('media.preview', $message))->assertNotFound();
+})->with([
+    'climbing out' => '../whatsapp/1/contrato.pdf',
+    'climbing from inside' => 'whatsapp/../../outra/whatsapp/1/contrato.pdf',
+    'another folder' => 'quick-messages/contrato.pdf',
+]);

@@ -11,7 +11,13 @@
         <testsuite name="Feature">
             <directory>tests/Feature</directory>
         </testsuite>
+        <testsuite name="Tenancy">
+            <directory>tests/Tenancy</directory>
+        </testsuite>
     </testsuites>
+    <extensions>
+        <bootstrap class="Tests\Support\DropTestTenantDatabases"/>
+    </extensions>
     <source>
         <include>
             <directory>app</directory>
@@ -22,9 +28,18 @@
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
-        <env name="CACHE_STORE" value="array"/>
-        <env name="DB_DATABASE" value="testing"/>
+        <env name="CACHE_STORE" value="redis"/>
+        <env name="CACHE_PREFIX" value="test-cache-"/>
+        <env name="REDIS_DB" value="14"/>
+        <env name="REDIS_CACHE_DB" value="15"/>
+        <env name="REDIS_CACHE_CONNECTION" value="cache"/>
+        <env name="REDIS_CACHE_LOCK_CONNECTION" value="cache"/>
+        <env name="REDIS_URL" value=""/>
+        <env name="DB_DATABASE" value="testing" force="true"/>
+        <server name="DB_DATABASE" value="testing"/>
         <env name="DB_URL" value=""/>
+        <env name="TENANT_DB_PREFIX" value="teste_empresa_"/>
+        <env name="PRODUCT_DOMAIN" value="produto.test"/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
@@ -35,6 +50,6 @@
         <env name="WHATSAPP_TOKEN" value=""/>
         <env name="OPENAI_API_KEY" value=""/>
         <env name="GEMINI_API_KEY" value=""/>
-        <env name="N8N_INTEGRATION_SECRET" value=""/>
+        <env name="N8N_PLATFORM_SECRET" value=""/>
     </php>
 </phpunit>

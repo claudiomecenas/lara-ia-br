@@ -16,7 +16,7 @@ use App\Models\WhatsappNumber;
 use Carbon\CarbonImmutable;
 
 beforeEach(function () {
-    config(['services.n8n.secret' => 'segredo-n8n']);
+    useIntegrationSecret();
     $this->sdr = Stage::factory()->handledByAi()->create(['name' => 'SDR', 'position' => 0]);
     $this->atendimento = Stage::factory()->create(['name' => 'ATENDIMENTO', 'position' => 1]);
     $this->contact = Contact::factory()->create(['name' => 'Mariana', 'phone' => '+5511999990000']);

@@ -27,7 +27,7 @@ it('recounts when a conversation is closed by the AI', function () {
 
     Conversation::factory()->closedByAi()->create();
 
-    $component->dispatch('echo-private:atendimento,.conversation.closed-by-ai')
+    $component->dispatch('echo-private:atendimento.principal,.conversation.closed-by-ai')
         ->assertSet('count', 3)
         ->assertSee('3');
 });

@@ -3,6 +3,7 @@
 namespace App\Events;
 
 use App\Models\Conversation;
+use App\Support\TenantChannel;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 
@@ -36,7 +37,7 @@ class ConversationChanged implements ShouldBroadcastNow
      */
     public function broadcastOn(): array
     {
-        return [new PrivateChannel('atendimento')];
+        return [new PrivateChannel(TenantChannel::name())];
     }
 
     public function broadcastAs(): string

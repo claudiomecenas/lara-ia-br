@@ -57,7 +57,7 @@ it('has the simulation entry feeding "Um por vez" like the Filtro does', functio
         ->and($webhook['typeVersion'])->toBe(2)
         ->and($webhook['webhookId'])->toBe('ia-simulacao-post')
         ->and($webhook['parameters'])->toMatchArray(['httpMethod' => 'POST', 'path' => 'ia-simulacao', 'responseMode' => 'onReceived', 'authentication' => 'headerAuth'])
-        ->and($webhook['credentials'])->toBe(['httpHeaderAuth' => ['name' => 'Atendimento (X-Integration-Secret)']]);
+        ->and($webhook['credentials'])->toBe(['httpHeaderAuth' => ['name' => 'Plataforma (X-Platform-Secret)']]);
 
     expect(aiTargets($workflow, 'Webhook Simulação', 0))->toBe(['Configuração'])
         ->and(aiTargets($workflow, 'Webhook Meta (mensagens)', 0))->toBe(['Configuração'])
@@ -366,4 +366,140 @@ it('names no company, old system or old assistant in the three documents of the 
             ->and(preg_match('/\bbe'.'la\b/iu', $text))->toBe(0, $file)
             ->and(preg_match("/{$service}/iu", $text))->toBe(0, $file);
     }
+});
+
+/**
+ * The nodes of the workflow that call the integrations API of the application, by name.
+ *
+ * @return array<string, array<string, mixed>>
+ */
+function aiIntegrationNodes(): array
+{
+    return collect(aiNodesByName(aiWorkflow()))
+        ->filter(fn (array $node): bool => str_contains((string) ($node['parameters']['url'] ?? ''), '/api/integrations/'))
+        ->all();
+}
+
+it('checks the platform secret in the simulation webhook and the api secret of the company in the api nodes', function () {
+    $nodes = aiNodesByName(aiWorkflow());
+
+    expect($nodes['Webhook Simulação']['parameters']['authentication'])->toBe('headerAuth')
+        ->and($nodes['Webhook Simulação']['credentials']['httpHeaderAuth']['name'])->toBe('Plataforma (X-Platform-Secret)');
+
+    $withPlatformSecret = collect($nodes)
+        ->filter(fn (array $node): bool => str_contains(json_encode($node['credentials'] ?? []), 'X-Platform-Secret'))
+        ->keys()
+        ->all();
+
+    expect($withPlatformSecret)->toBe(['Webhook Simulação'])
+        ->and(aiIntegrationNodes())->not->toBeEmpty();
+
+    foreach (aiIntegrationNodes() as $name => $node) {
+        expect($node['credentials'])->toBe(['httpHeaderAuth' => ['name' => 'Atendimento (X-Integration-Secret)']], $name);
+    }
+});
+
+it('builds the url of the whatsapp inbound node with the configured address only', function () {
+    $inbound = collect(aiIntegrationNodes())
+        ->filter(fn (array $node): bool => str_contains($node['parameters']['url'], '/api/integrations/whatsapp/inbound'));
+
+    expect($inbound->keys()->all())->toBe(['Inbound'])
+        ->and($inbound['Inbound']['parameters']['url'])
+        ->toBe("={{ \$('Configuração').first().json.app_url }}/api/integrations/whatsapp/inbound")
+        ->not->toContain('company_url');
+});
+
+it('builds the url of every other api node with the address of the body, falling back to the configured one', function () {
+    $base = "={{ \$('Webhook Simulação').isExecuted && \$('Webhook Simulação').first().json.body?.company_url || \$('Configuração').first().json.app_url }}/api/integrations/";
+    $others = collect(aiIntegrationNodes())->except('Inbound');
+
+    expect($others->keys()->all())->toEqualCanonicalizing([
+        'Consultar conversa', 'Reconsultar conversa', 'Gravar resposta', 'Transferir', 'Fechar',
+        'Handoff por limite', 'Handoff por falha da IA',
+        'Incidente: IA de Fallback usada', 'Incidente: IA de Fallback falhou', 'Incidente: sem IA de Fallback',
+    ]);
+
+    foreach ($others as $name => $node) {
+        expect($node['parameters']['url'])->toStartWith($base, $name)
+            ->and(substr_count($node['parameters']['url'], 'app_url'))->toBe(1, $name);
+    }
+});
+
+it('reads the address of the body only from the webhook that checks the platform secret', function () {
+    foreach (aiWorkflow()['nodes'] as $node) {
+        if ($node['type'] === 'n8n-nodes-base.stickyNote') {
+            continue;
+        }
+
+        $parameters = (string) json_encode($node['parameters'], JSON_UNESCAPED_UNICODE);
+
+        if ($node['type'] === 'n8n-nodes-base.code') {
+            // A code node may mention the field in a comment, never read it.
+            expect($parameters)->not->toContain('.company_url', $node['name']);
+
+            continue;
+        }
+
+        expect(substr_count($parameters, 'company_url'))
+            ->toBe(substr_count($parameters, "\$('Webhook Simulação').isExecuted && \$('Webhook Simulação').first().json.body?.company_url"), $node['name']);
+    }
+});
+
+it('leaves no api address of the application outside of the nodes that follow the address rule', function () {
+    $api = array_keys(aiIntegrationNodes());
+
+    foreach (aiWorkflow()['nodes'] as $node) {
+        if ($node['type'] === 'n8n-nodes-base.stickyNote' || in_array($node['name'], $api, true)) {
+            continue;
+        }
+
+        expect(json_encode($node['parameters'], JSON_UNESCAPED_UNICODE))
+            ->not->toContain('api/integrations', $node['name'])
+            ->not->toContain('.app_url', $node['name']);
+    }
+});
+
+it('keeps the timezone of the workflow where it was', function () {
+    $workflow = aiWorkflow();
+    $raw = (string) file_get_contents(base_path('docs/ia/workflow.json'));
+    $code = aiNodesByName($workflow)['Montar pedido']['parameters']['jsCode'];
+
+    expect($workflow['settings']['timezone'])->toBe('America/Sao_Paulo')
+        ->and($code)->toContain("const tz = 'America/Sao_Paulo';")
+        ->and(substr_count($code, 'America/Sao_Paulo'))->toBe(1)
+        ->and(substr_count($raw, 'America/Sao_Paulo'))->toBe(2);
+});
+
+it('documents the two secrets and the company address in the api contract and in the workflow guide', function (string $file) {
+    $text = (string) file_get_contents(base_path($file));
+
+    expect($text)->toContain('X-Platform-Secret')
+        ->toContain('company_url')
+        ->toContain('N8N_PLATFORM_SECRET')
+        ->toContain('X-Integration-Secret')
+        ->toContain('subdomínio da empresa')
+        // What the old contract said: the secret sent to the n8n was the one of the API.
+        ->not->toContain('(o mesmo `N8N_INTEGRATION_SECRET`)')
+        ->not->toContain('a mesma dos outros nós')
+        ->and(preg_match('/"message_id": ?\w+ \}/u', $text))->toBe(0, 'the example of the call still has no company_url');
+
+    foreach (preg_split('/\R/u', $text) ?: [] as $line) {
+        // Every line about the call of the system to the n8n names the platform secret, never the API one alone.
+        if (str_contains($line, 'Webhook Simulação') && str_contains($line, 'X-Integration-Secret')) {
+            expect($line)->toContain('X-Platform-Secret');
+        }
+    }
+})->with(['docs/api-n8n.md', 'docs/ia/workflow.md']);
+
+it('documents the address rule, the single company with WhatsApp and the known limits in the workflow guide', function () {
+    $guide = (string) file_get_contents(base_path('docs/ia/workflow.md'));
+
+    expect($guide)->toContain('### Endereço da API em cada nó')
+        ->toContain("\$('Webhook Simulação').isExecuted && \$('Webhook Simulação').first().json.body?.company_url || \$('Configuração').first().json.app_url")
+        ->toContain('única empresa com WhatsApp')
+        ->toContain('até a fase 2')
+        ->toContain('America/Sao_Paulo')
+        ->toContain('até a fase 3')
+        ->toContain('A IA não respondeu desta vez')
+        ->toContain('Plataforma (X-Platform-Secret)');
 });

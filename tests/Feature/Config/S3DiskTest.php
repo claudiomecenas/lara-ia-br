@@ -4,13 +4,26 @@ use App\Models\Message;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
-test('every object on the media disk lives under the folder named after the product', function () {
+test('outside of a company every object on the media disk lives under the folder named after the product', function () {
+    tenancy()->end();
+
     $root = Str::slug((string) config('app.name'));
     $disk = Storage::build([...config('filesystems.disks.'.Message::MEDIA_DISK), 'region' => 'us-east-1', 'bucket' => 'exemplo']);
 
     expect($root)->not->toBe('')
         ->and(config('filesystems.disks.s3.root'))->toBe($root)
         ->and($disk->path('whatsapp/7/arquivo.ogg'))->toBe($root.'/whatsapp/7/arquivo.ogg');
+});
+
+test('inside a company the root of the media disk starts with the folder named after the product', function () {
+    $root = Str::slug((string) config('app.name'));
+    $company = (string) tenant()?->getTenantKey();
+    $disk = Storage::build([...config('filesystems.disks.'.Message::MEDIA_DISK), 'region' => 'us-east-1', 'bucket' => 'exemplo']);
+
+    expect($company)->not->toBe('')
+        ->and(config('filesystems.disks.s3.root'))->toBe($root.'/'.config('tenancy.filesystem.suffix_base').$company)
+        ->and(config('filesystems.disks.s3.root'))->toStartWith($root.'/')
+        ->and($disk->path('whatsapp/7/arquivo.ogg'))->toBe($root.'/'.config('tenancy.filesystem.suffix_base').$company.'/whatsapp/7/arquivo.ogg');
 });
 
 test('the root of the s3 disk is the slug of app.name', function () {
