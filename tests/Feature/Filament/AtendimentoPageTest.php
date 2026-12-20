@@ -199,12 +199,13 @@ it('refreshes the board on demand from real-time events', function () {
     $component->call('refreshBoard')->assertSee('Lead Em Tempo Real');
 });
 
-it('listens to the team channel and holds refreshes during a drag', function () {
+it('listens to the team channel of the company and holds refreshes during a drag', function () {
     loginAsAttendant();
 
     Livewire::test(Atendimento::class)
         ->assertDontSeeHtml('wire:poll')
-        ->assertSeeHtml("Echo.private('atendimento')")
+        ->assertSeeHtml("Echo.private('atendimento.principal')")
+        ->assertDontSeeHtml("Echo.private('atendimento')")
         ->assertSeeHtml('dragging')
         ->assertSeeHtml('window.laraRealtime?.connected');
 });

@@ -121,7 +121,7 @@ it('reloads when a conversation changes in real time', function () {
     $component = Livewire::test(ConversationList::class)->assertDontSee('Nova Lead');
     Conversation::factory()->assignedTo($this->me)->for(Contact::factory()->state(['name' => 'Nova Lead']))->create();
 
-    $component->dispatch('echo-private:atendimento,.conversation.changed', ['conversation_id' => 1])
+    $component->dispatch('echo-private:atendimento.principal,.conversation.changed', ['conversation_id' => 1])
         ->assertSee('Nova Lead');
 });
 
@@ -136,7 +136,7 @@ it('reloads the pending conversations when the people of a stage change in real 
     $this->me->stages()->attach($this->pending->stage_id);
     $this->actingAs($this->me->fresh()); // the next request resolves the user again
 
-    $component->dispatch('echo-private:atendimento,.stages.changed')->assertSee('Camila Pendente');
+    $component->dispatch('echo-private:atendimento.principal,.stages.changed')->assertSee('Camila Pendente');
     expect($component->instance()->counts['pendentes'])->toBe(1);
 });
 

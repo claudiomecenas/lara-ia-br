@@ -31,6 +31,7 @@ A comparação de cada fase usa a duração informada pelo Pest (`duration_ms`),
 | 8 — Fuso de exibição por empresa | 2026-12-19 | 2.462 (2.461 no portão + 1 novo da correção) | 414,6 s (6 min 55 s) no portão 2 do `ralph.sh`, com 2.461 testes e 1 falha, antes da correção (ver nota) | Sim (1,24 vez a linha de base); a conferir de novo no portão do `ralph.sh` |
 | 9 — Arquivos por empresa | 2026-12-20 | 2.462 + 45 novos (casos executados) | não medida inteira na sessão (ver nota); 89,5 s nos 476 testes que tangem a fase | a conferir no portão do `ralph.sh` |
 | 10 — Cache por empresa | 2026-12-20 | 14 novos (casos executados) | não medida inteira na sessão (ver nota); 155,2 s nos 530 testes que tangem a fase | a conferir no portão do `ralph.sh` |
+| 11 — Tempo real por empresa | 2026-12-20 | 15 novos (casos executados) | não medida inteira na sessão (ver nota); 349,4 s nos 2.124 testes que tangem a fase | a conferir no portão do `ralph.sh` |
 
 Fase 1: 0 falhas, 8.366 asserções. Os 11 testes a mais são `CacheStoreTest` (7) e `CiWorkflowTest` (4). Depois da rodada, os bancos 0 e 1 do Redis (desenvolvimento) seguiam com as mesmas chaves de antes e o banco 15 (cache de teste) ficou vazio.
 
@@ -130,6 +131,11 @@ Fase 10: a suíte completa fica para o portão 2 do `ralph.sh` (instrução da s
 - A ordem em `tenancy.bootstrappers` ficou banco, cache, arquivos.
 - `sail artisan migrate`, `tenants:*` e o `DemoSeeder` não foram rodados no ambiente local; o `.env` não foi lido; o n8n não foi chamado; nenhum `FLUSHALL`: o Redis de teste só é esvaziado por `TestCache::flush()`, e a suíte continua no Redis.
 
+Fase 11: a suíte completa fica para o portão 2 do `ralph.sh` (instrução da sessão). Na sessão rodaram juntos `tests/Tenancy` e, de `tests/Feature`, `Actions`, `Api`, `Livewire`, `Filament`, `Broadcasting`, `Support`, `Jobs`, `Console` e `Models`: 2.124 testes, 0 falhas, 8.188 asserções, 349,4 s. PHPStan nível 7 com 0 erros, Pint limpo e `npm run build` concluído. Os 15 casos novos são `tests/Tenancy/RealtimeIsolationTest.php` (14, contando os cinco do conjunto de dados dos eventos) e um em `AtendimentoChannelTest`.
+
+- Fora da lista de arquivos da T26, e necessário para ela: oito componentes Livewire escutavam o canal único pelo atributo `#[On('echo-private:atendimento,...')]` (`RealtimeAlerts`, `MobileNav`, `EmailAlertsBell`, `AiReplyFailuresBell`, `AiClosuresBell`, `Chat\ConversationList`, `Chat\ConversationThread`, `Simulator\SimulationThread`). Sem mudá-los, essas telas parariam de se atualizar (o canal único deixou de existir). Passaram a escutar `echo-private:{tenantChannel},...`, com o nome vindo de `TenantChannel::name()` pelo trait novo `App\Livewire\Concerns\ListensOnTenantChannel`. O plano não previa esse trait nem esses arquivos.
+- `App\Support\Realtime` e os observers não mudaram. Fora de uma empresa `TenantChannel::name()` lança exceção; pelo `Realtime` isso é relatado e nada é enviado, sem quebrar a operação.
+
 ## Testes alterados ou removidos
 
 Nenhum teste removido até aqui.
@@ -168,6 +174,10 @@ Nenhum teste removido até aqui.
 | 9 | `tests/Feature/Models/QuickMessageTest.php` | No teste "keeps saving when the disk fails to delete", `Storage::shouldReceive('disk')` virou `Storage::set('s3', $disk)`: troca só o disco que falha, não a fachada inteira. As afirmações não mudaram. | Nenhum: preparo. Com a fachada inteira trocada por um mock, encerrar a empresa de teste (que manda o `Storage` esquecer os discos) quebrava o teste. |
 | 9 | `tests/Feature/Http/MediaControllerTest.php`, `tests/Feature/Http/MediaPreviewControllerTest.php` | Só ganharam testes (404 para caminho fora de `whatsapp/` ou com `..`; quem grava usa a mesma pasta que a rota serve). Os que já existiam não mudaram. | Nenhum. |
 | 10 | `tests/Feature/Tenancy/PackageSetupTest.php` | "the company model is ours and the database and the files follow a started company" virou "... and the database, the cache and the files follow a started company": a lista afirmada de bootstrappers ganhou `CacheTenancyBootstrapper`, entre o do banco e o dos arquivos. | O cache era um só para todas as empresas. |
+| 11 | `tests/Feature/Broadcasting/AtendimentoChannelTest.php` | "the atendimento channel is registered and admits panel users" virou "the atendimento channel of the company is registered and admits its panel users": afirma o canal `atendimento.{tenant}` registrado, o canal `atendimento` ausente e `join($user, 'principal')`. Ganhou o teste "the channel of another company, or no company started, admits nobody". | O canal único `atendimento` deixou de existir; a autorização passou a conferir a empresa (RF-34, RF-35). |
+| 11 | `tests/Feature/Filament/AtendimentoPageTest.php` | "listens to the team channel and holds refreshes during a drag" virou "listens to the team channel of the company and holds refreshes during a drag": `Echo.private('atendimento')` passou a `Echo.private('atendimento.principal')` e ganhou a afirmação de que o canal sem empresa não aparece. | O mesmo (RF-36). |
+| 11 | `tests/Feature/Support/RealtimeTest.php` | "broadcasts a small conversation payload on the atendimento channel" ganhou "of the company" no nome e o canal afirmado passou de `private-atendimento` para `private-atendimento.principal`. Corpo e nome do evento afirmados não mudaram; os testes de "um evento por transação", "nada no rollback" e "falha do Reverb" não mudaram. | O mesmo (RF-34). |
+| 11 | `tests/Feature/Livewire/AiClosuresBellTest.php`, `AiReplyFailuresBellTest.php`, `EmailAlertsBellTest.php`, `MobileNavTest.php`, `RealtimeAlertsTest.php`, `Chat/ConversationListTest.php`, `Chat/ConversationThreadTest.php`, `Simulator/SimulationThreadTest.php` | O evento disparado nos testes passou de `echo-private:atendimento,...` para `echo-private:atendimento.principal,...` (13 lugares). Em `MobileNavTest`, "listens to the real-time channel, the reconnection and local updates" lê os atributos da classe e passou a afirmar `echo-private:{tenantChannel},...`. O que cada teste afirma depois do evento não mudou. | Os componentes escutavam o canal único; agora escutam o da empresa do host. |
 
 ## Passos do dono
 

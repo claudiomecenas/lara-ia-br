@@ -5,6 +5,7 @@ namespace App\Livewire;
 use App\Filament\Pages\Atendimento;
 use App\Filament\Pages\Chat;
 use App\Filament\Resources\Contacts\ContactResource;
+use App\Livewire\Concerns\ListensOnTenantChannel;
 use App\Models\Contact;
 use App\Models\User;
 use App\Support\PendingCounter;
@@ -22,6 +23,8 @@ use Livewire\Component;
  */
 class MobileNav extends Component
 {
+    use ListensOnTenantChannel;
+
     /** Which item is the page being shown; decided at mount, while the request is still the page's. */
     #[Locked]
     public string $current = '';
@@ -44,8 +47,8 @@ class MobileNav extends Component
         return $user instanceof User ? PendingCounter::count($user) : 0;
     }
 
-    #[On('echo-private:atendimento,.conversation.changed')]
-    #[On('echo-private:atendimento,.stages.changed')]
+    #[On('echo-private:{tenantChannel},.conversation.changed')]
+    #[On('echo-private:{tenantChannel},.stages.changed')]
     #[On('lara-realtime-reconnected')]
     #[On('conversation-updated')]
     public function refreshCounts(): void

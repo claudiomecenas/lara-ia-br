@@ -76,7 +76,7 @@ it('reports stage reordering and stage creation', function () {
     Event::assertDispatchedTimes(StagesChanged::class, 2);
 });
 
-it('broadcasts a small conversation payload on the atendimento channel', function () {
+it('broadcasts a small conversation payload on the atendimento channel of the company', function () {
     $conversation = Conversation::factory()->create();
 
     $event = ConversationChanged::for($conversation);
@@ -88,5 +88,5 @@ it('broadcasts a small conversation payload on the atendimento channel', functio
         'closed' => false,
     ])
         ->and($event->broadcastAs())->toBe('conversation.changed')
-        ->and($event->broadcastOn()[0]->name)->toBe('private-atendimento');
+        ->and($event->broadcastOn()[0]->name)->toBe('private-atendimento.principal');
 });

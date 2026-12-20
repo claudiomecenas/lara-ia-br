@@ -55,7 +55,7 @@ it('recounts on a conversation change', function () {
 
     ($this->failed)('Ana Exemplo', 12);
 
-    $component->dispatch('echo-private:atendimento,.conversation.changed')->assertSet('count', 1);
+    $component->dispatch('echo-private:atendimento.principal,.conversation.changed')->assertSet('count', 1);
     expect(AiReplyFailureCounter::count())->toBe(1);
 });
 
