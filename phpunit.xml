@@ -22,7 +22,13 @@
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
-        <env name="CACHE_STORE" value="array"/>
+        <env name="CACHE_STORE" value="redis"/>
+        <env name="CACHE_PREFIX" value="test-cache-"/>
+        <env name="REDIS_DB" value="14"/>
+        <env name="REDIS_CACHE_DB" value="15"/>
+        <env name="REDIS_CACHE_CONNECTION" value="cache"/>
+        <env name="REDIS_CACHE_LOCK_CONNECTION" value="cache"/>
+        <env name="REDIS_URL" value=""/>
         <env name="DB_DATABASE" value="testing"/>
         <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
