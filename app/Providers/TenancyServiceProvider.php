@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Console\Commands\MigrateTenants;
 use App\Models\Tenant;
 use App\Support\LocalTime;
 use App\Support\TenantSettings;
@@ -11,6 +12,7 @@ use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use Spatie\Permission\PermissionRegistrar;
+use Stancl\Tenancy\Commands\Migrate;
 use Stancl\Tenancy\Contracts\TenantWithDatabase;
 use Stancl\Tenancy\DatabaseConfig;
 use Stancl\Tenancy\Events\TenancyEnded;
@@ -25,6 +27,16 @@ use Stancl\Tenancy\Listeners\RevertToCentralContext;
  */
 class TenancyServiceProvider extends ServiceProvider
 {
+    /**
+     * `tenants:migrate` is the application's version: the package registers its command by this class name,
+     * so whoever asks for it gets ours, which goes on to the next company when one fails. This provider is
+     * registered after the package's one, so this binding is the one that stays.
+     */
+    public function register(): void
+    {
+        $this->app->singleton(Migrate::class, fn ($app): MigrateTenants => new MigrateTenants($app['migrator'], $app['events']));
+    }
+
     public function boot(): void
     {
         DatabaseConfig::generateDatabaseNamesUsing(function (TenantWithDatabase $tenant): string {
