@@ -50,3 +50,10 @@ it('looks every 15 minutes, without overlapping, for the companies where it is 0
         ->and((string) $event->timezone)->toBe('UTC')
         ->and($event->withoutOverlapping)->toBeTrue();
 });
+
+it('lets the lock of the watch expire in 5 minutes and the one of the harvest in 15, so an interrupted run does not block the next ones for a day', function () {
+    $commands = scheduledCommands();
+
+    expect($commands['tenants:each ai:watch-replies']->expiresAt)->toBe(5)
+        ->and($commands[HARVEST_ENTRY]->expiresAt)->toBe(15);
+});

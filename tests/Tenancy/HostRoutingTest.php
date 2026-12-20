@@ -81,13 +81,14 @@ function refreshBoardOf(string $html, string $updateUrl): TestResponse
 }
 
 /**
- * The paths a host that is no ready company must answer 404 on: home, panel, login, API and the health route.
+ * The paths a host that is no ready company must answer 404 on: home, panel, login, API and media. The health
+ * route is the one exception: it answers on any host.
  *
  * @return list<string>
  */
 function pathsOfEverySurface(): array
 {
-    return ['/', '/admin', '/admin/login', '/api/integrations/conversations/1', '/media/1', '/up'];
+    return ['/', '/admin', '/admin/login', '/api/integrations/conversations/1', '/media/1'];
 }
 
 // The media disk follows the company: a fake folder per company, with the root the configuration gives it.
@@ -429,6 +430,40 @@ test('the host is matched without regard to case', function () {
 
     expect(tenant()?->getTenantKey())->toBe('a');
 });
+
+/*
+|--------------------------------------------------------------------------
+| The health route answers on any host (RF-63)
+|--------------------------------------------------------------------------
+*/
+
+test('the health route answers 200 on any host, without looking for a company and without starting one', function (Closure $url) {
+    // A company left started by the request before, as in a worker that serves many requests.
+    $this->get(tenantUrl($this->b, '/admin/login'))->assertOk();
+
+    $queries = 0;
+
+    DB::listen(function () use (&$queries): void {
+        $queries++;
+    });
+
+    $this->get($url($this))->assertOk();
+
+    expect(tenant())->toBeNull()
+        ->and(tenancy()->initialized)->toBeFalse()
+        ->and($queries)->toBe(0);
+})->with([
+    'the central domain' => [fn (): string => centralUrl('/up')],
+    'the host of a ready company' => [fn ($test): string => tenantUrl($test->a, '/up')],
+    'an unknown subdomain' => [fn (): string => subdomainUrl('inexistente', '/up')],
+    'a host that is not of the product' => [fn ($test): string => str_replace(TenantUrl::productDomain(), 'fora-'.TenantUrl::productDomain(), tenantUrl($test->a, '/up'))],
+]);
+
+test('no other path of an unknown subdomain gains the exception of the health route', function (string $path) {
+    $this->get(subdomainUrl('inexistente', $path))->assertNotFound();
+
+    expect(tenant())->toBeNull();
+})->with(['/', '/admin', '/up/outro', '/upx', '/admin/up']);
 
 /*
 |--------------------------------------------------------------------------
