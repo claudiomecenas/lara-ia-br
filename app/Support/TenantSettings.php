@@ -72,6 +72,8 @@ final class TenantSettings
     public static function setDisplayTimezone(string $timezone): void
     {
         self::write(self::DISPLAY_TIMEZONE, $timezone);
+
+        LocalTime::forgetTimezone();
     }
 
     private static function read(string $key): ?string

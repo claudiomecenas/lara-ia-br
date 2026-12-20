@@ -136,6 +136,15 @@ function useIntegrationSecret(string $secret = 'segredo-n8n'): void
 }
 
 /**
+ * Stores the display timezone of the started company (`principal` in `tests/Feature`), the one every date on
+ * screen follows. In `tests/Tenancy`, call it inside `inTenant()`.
+ */
+function useDisplayTimezone(string $timezone): void
+{
+    TenantSettings::setDisplayTimezone($timezone);
+}
+
+/**
  * Headers the n8n sends to the integrations API. Pair with useIntegrationSecret().
  *
  * @return array<string, string>

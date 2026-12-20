@@ -2,6 +2,7 @@
 
 use App\Support\LocalTime;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 
 it('shows times in São Paulo by default', function () {
     expect(LocalTime::timezone())->toBe('America/Sao_Paulo');
@@ -20,10 +21,33 @@ it('gives the UTC instants that bound a local day', function () {
         ->and(LocalTime::dayEnd('2026-11-10')->format('Y-m-d H:i:s T'))->toBe('2026-11-11 02:59:59 UTC');
 });
 
-it('follows the configured display timezone', function () {
-    config(['app.display_timezone' => 'America/Manaus']);
+it('follows the display timezone of the company', function () {
+    useDisplayTimezone('America/Manaus');
 
     expect(LocalTime::format(CarbonImmutable::parse('2026-11-10 02:53:00', 'UTC'), 'H:i'))->toBe('22:53');
+});
+
+it('reads the timezone of the company once and again when it changes', function () {
+    useDisplayTimezone('America/Manaus');
+
+    DB::connection('tenant')->enableQueryLog();
+
+    expect(LocalTime::timezone())->toBe('America/Manaus')
+        ->and(LocalTime::timezone())->toBe('America/Manaus')
+        ->and(LocalTime::format(CarbonImmutable::parse('2026-11-10 02:53:00', 'UTC'), 'H:i'))->toBe('22:53')
+        ->and(DB::connection('tenant')->getQueryLog())->toHaveCount(1);
+
+    useDisplayTimezone('America/Recife');
+
+    expect(LocalTime::timezone())->toBe('America/Recife');
+});
+
+it('goes back to São Paulo outside of a company, whatever the company chose', function () {
+    useDisplayTimezone('America/Manaus');
+
+    tenancy()->end();
+
+    expect(LocalTime::timezone())->toBe('America/Sao_Paulo');
 });
 
 it('tells the local now', function () {

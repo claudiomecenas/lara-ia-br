@@ -3,7 +3,10 @@
 namespace App\Providers;
 
 use App\Models\Tenant;
+use App\Support\LocalTime;
+use App\Support\TenantSettings;
 use App\Support\TenantUrl;
+use Filament\Support\Facades\FilamentTimezone;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use Stancl\Tenancy\Contracts\TenantWithDatabase;
@@ -33,7 +36,29 @@ class TenancyServiceProvider extends ServiceProvider
         Event::listen(TenancyInitialized::class, BootstrapTenancy::class);
         Event::listen(TenancyEnded::class, RevertToCentralContext::class);
 
+        $this->followTenantInDisplayTimezone();
         $this->followTenantInGeneratedUrls();
+    }
+
+    /**
+     * Dates on screen follow the display timezone of the started company; storage stays in UTC. Filament
+     * (tables, entries, pickers) asks for the timezone when it formats a date, so nothing is read from the
+     * company database just for starting it, and nothing of one company is left for the next one started in
+     * the same process. Outside of a company the default timezone is back.
+     */
+    private function followTenantInDisplayTimezone(): void
+    {
+        FilamentTimezone::set(TenantSettings::DEFAULT_DISPLAY_TIMEZONE);
+
+        Event::listen(TenancyInitialized::class, function (): void {
+            LocalTime::forgetTimezone();
+            FilamentTimezone::set(fn (): string => LocalTime::timezone());
+        });
+
+        Event::listen(TenancyEnded::class, function (): void {
+            LocalTime::forgetTimezone();
+            FilamentTimezone::set(TenantSettings::DEFAULT_DISPLAY_TIMEZONE);
+        });
     }
 
     /**

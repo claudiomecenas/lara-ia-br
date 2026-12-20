@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\TenantSettings;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 
@@ -45,6 +46,6 @@ it('harvests the e-mails of the open conversations at 03:00 of the display timez
     $event = scheduledCommands()['contacts:harvest-emails --open'];
 
     expect($event->expression)->toBe('0 3 * * *')
-        ->and((string) $event->timezone)->toBe(config('app.display_timezone'))
+        ->and((string) $event->timezone)->toBe(TenantSettings::DEFAULT_DISPLAY_TIMEZONE)
         ->and($event->withoutOverlapping)->toBeTrue();
 });

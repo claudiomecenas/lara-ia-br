@@ -89,7 +89,6 @@ return [
         'business_hours' => env('AI_BUSINESS_HOURS') ?: 'em horário comercial',
         // Horas de silêncio do lead até a conversa ser encerrada por "Sem resposta".
         'silence_hours' => (int) env('AI_SILENCE_HOURS', 24),
-        'timezone' => env('APP_DISPLAY_TIMEZONE', 'America/Sao_Paulo'),
         // Minutos de espera do lead sem resposta da IA até o aviso (ai:watch-replies, a cada minuto).
         'reply_alert_minutes' => (int) env('AI_REPLY_ALERT_MINUTES', 5),
         // Quem recebe o e-mail "A IA não respondeu", separados por vírgula. Vazio: só o sino.

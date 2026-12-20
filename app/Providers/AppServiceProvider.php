@@ -18,10 +18,8 @@ use App\Services\Speech\UnavailableSpeechToText;
 use App\Services\Whatsapp\GraphWhatsappCloudApi;
 use App\Services\Whatsapp\UnconfiguredWhatsappCloudApi;
 use App\Services\Whatsapp\WhatsappCloudApi;
-use App\Support\LocalTime;
 use App\Support\Realtime;
 use Carbon\CarbonImmutable;
-use Filament\Support\Facades\FilamentTimezone;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
@@ -108,9 +106,6 @@ class AppServiceProvider extends ServiceProvider
     {
         // Numbers on screen follow the Brazilian format (12.918), whatever APP_LOCALE says.
         Number::useLocale('pt_BR');
-
-        // Dates on screen follow the display timezone (São Paulo); storage stays in UTC.
-        FilamentTimezone::set(LocalTime::timezone());
 
         RateLimiter::for('integrations', fn (Request $request): Limit => Limit::perMinute(300)->by('integrations:'.$request->ip()));
 

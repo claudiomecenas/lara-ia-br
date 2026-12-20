@@ -7,6 +7,7 @@ use App\Models\ContactEmail;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\Stage;
+use App\Support\TenantSettings;
 use Illuminate\Console\Scheduling\Schedule;
 
 function harvestConversation(string $text, array $state = [], ?Contact $contact = null): Conversation
@@ -89,7 +90,7 @@ it('is scheduled every night at 3am São Paulo time', function () {
 
     expect($event)->not->toBeNull()
         ->and($event->expression)->toBe('0 3 * * *')
-        ->and($event->timezone)->toBe(config('app.display_timezone'))
+        ->and($event->timezone)->toBe(TenantSettings::DEFAULT_DISPLAY_TIMEZONE)
         ->and($event->withoutOverlapping)->toBeTrue();
 });
 

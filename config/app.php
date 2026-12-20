@@ -69,19 +69,6 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Display Timezone
-    |--------------------------------------------------------------------------
-    |
-    | The application and the database stay in UTC. This is the timezone of
-    | the clock people read: every date shown in the panel, typed into a date
-    | filter or counted "this month" goes through App\Support\LocalTime.
-    |
-    */
-
-    'display_timezone' => env('APP_DISPLAY_TIMEZONE', 'America/Sao_Paulo'),
-
-    /*
-    |--------------------------------------------------------------------------
     | Application Locale Configuration
     |--------------------------------------------------------------------------
     |

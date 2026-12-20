@@ -7,7 +7,7 @@ use App\Models\AiKnowledge;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Support\AiMessageBudget;
-use Carbon\CarbonImmutable;
+use App\Support\LocalTime;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
@@ -66,7 +66,7 @@ class ConversationStateResource extends JsonResource
                 'business_hours' => config('services.ai.business_hours'),
             ],
             'knowledge' => self::knowledge($this->conversation),
-            'now' => CarbonImmutable::now((string) config('services.ai.timezone'))->toIso8601String(),
+            'now' => LocalTime::now()->toIso8601String(),
         ];
     }
 
