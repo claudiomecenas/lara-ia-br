@@ -3,8 +3,10 @@
 namespace App\Providers;
 
 use App\Console\Commands\MigrateTenants;
+use App\Console\RefusedTenantCommand;
 use App\Models\Tenant;
 use App\Support\LocalTime;
+use App\Support\Realtime;
 use App\Support\TenantSettings;
 use App\Support\TenantUrl;
 use Filament\Support\Facades\FilamentTimezone;
@@ -13,6 +15,10 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use Spatie\Permission\PermissionRegistrar;
 use Stancl\Tenancy\Commands\Migrate;
+use Stancl\Tenancy\Commands\MigrateFresh;
+use Stancl\Tenancy\Commands\Rollback;
+use Stancl\Tenancy\Commands\Run;
+use Stancl\Tenancy\Commands\Seed;
 use Stancl\Tenancy\Contracts\TenantWithDatabase;
 use Stancl\Tenancy\DatabaseConfig;
 use Stancl\Tenancy\Events\TenancyEnded;
@@ -28,6 +34,19 @@ use Stancl\Tenancy\Listeners\RevertToCentralContext;
 class TenancyServiceProvider extends ServiceProvider
 {
     /**
+     * Commands of the package that wipe, roll back or seed every company at once, or run anything in every
+     * company (ready or not) and stop at the first failure. They stay registered under their names, but refuse.
+     *
+     * @var array<string, class-string>
+     */
+    public const array REFUSED_PACKAGE_COMMANDS = [
+        'tenants:migrate-fresh' => MigrateFresh::class,
+        'tenants:rollback' => Rollback::class,
+        'tenants:seed' => Seed::class,
+        'tenants:run' => Run::class,
+    ];
+
+    /**
      * `tenants:migrate` is the application's version: the package registers its command by this class name,
      * so whoever asks for it gets ours, which goes on to the next company when one fails. This provider is
      * registered after the package's one, so this binding is the one that stays.
@@ -35,6 +54,10 @@ class TenancyServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(Migrate::class, fn ($app): MigrateTenants => new MigrateTenants($app['migrator'], $app['events']));
+
+        foreach (self::REFUSED_PACKAGE_COMMANDS as $name => $class) {
+            $this->app->singleton($class, fn (): RefusedTenantCommand => new RefusedTenantCommand($name));
+        }
     }
 
     public function boot(): void
