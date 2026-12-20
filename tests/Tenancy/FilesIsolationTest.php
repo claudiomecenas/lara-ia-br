@@ -263,6 +263,14 @@ test('a temporary upload made on the host of one company is not in the temporary
     }
 });
 
+test('the route of the framework that serves the local disk exists on no host', function () {
+    expect(config('filesystems.disks.local.serve'))->toBeFalse();
+
+    $this->get(tenantUrl($this->a, '/storage/pasta/arquivo.txt'))->assertNotFound();
+    $this->get(tenantUrl($this->b, '/storage/arquivo.txt'))->assertNotFound();
+    $this->get(centralUrl('/storage/pasta/arquivo.txt'))->assertNotFound();
+});
+
 test('the preview of a temporary upload of one company is not served on the host of the other', function () {
     fakeTemporaryUploadDisk();
 
