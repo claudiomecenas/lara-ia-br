@@ -11,7 +11,13 @@
         <testsuite name="Feature">
             <directory>tests/Feature</directory>
         </testsuite>
+        <testsuite name="Tenancy">
+            <directory>tests/Tenancy</directory>
+        </testsuite>
     </testsuites>
+    <extensions>
+        <bootstrap class="Tests\Support\DropTestTenantDatabases"/>
+    </extensions>
     <source>
         <include>
             <directory>app</directory>
@@ -31,6 +37,8 @@
         <env name="REDIS_URL" value=""/>
         <env name="DB_DATABASE" value="testing"/>
         <env name="DB_URL" value=""/>
+        <env name="TENANT_DB_PREFIX" value="teste_empresa_"/>
+        <env name="PRODUCT_DOMAIN" value="produto.test"/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>

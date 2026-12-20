@@ -49,6 +49,8 @@ test('the base takes the host from the product domain, never from APP_URL', func
 });
 
 test('without a company given or started there is no base to build', function () {
+    tenancy()->end();
+
     expect(fn () => TenantUrl::base())->toThrow(RuntimeException::class);
 });
 

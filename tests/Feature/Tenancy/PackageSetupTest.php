@@ -11,6 +11,12 @@ use Stancl\Tenancy\Events\TenantCreated;
 use Stancl\Tenancy\Events\TenantDeleted;
 use Stancl\Tenancy\Events\TenantSaved;
 
+/*
+ * These tests are about the central database and the configuration outside of any company, so each one leaves
+ * the test company first: the default connection goes back to the central one.
+ */
+beforeEach(fn () => tenancy()->end());
+
 /**
  * Loads config/tenancy.php again with the given environment variables (null removes the variable),
  * putting the environment back afterwards.
