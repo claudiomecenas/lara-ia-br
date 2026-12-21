@@ -24,6 +24,7 @@ Medida na tarefa T01, em 2026-12-21, antes de qualquer mudança de código, na b
 | Fase 2 (T04 a T06) | 3.150 esperados (44 novos: `PlatformUserTest.php`, `CreatePlatformUserTest.php`, `ResetPlatformUserAccessTest.php`, `PlatformUserCommandTest.php` e +2 em `CentralSchemaTest.php`) | a anotar depois do portão 2 do ralph (ver nota da fase 2) | — |
 | Fase 3 (T07 a T10) | 3.189 esperados (39 novos: `PlatformAuthConfigTest.php` 5, `PlatformPanelTest.php` 11, `PlatformTwoFactorTest.php` 11, `PlatformIsolationTest.php` 10, +1 em `UserTest.php` e +1 no dataset de `SessionIsolationTest.php`) | a anotar depois do portão 2 do ralph (ver nota da fase 3) | — |
 | Fase 4 (T11 a T13) | 3.237 esperados (48 novos: `CreateCompanyActionTest.php` 7, `CreateCompanyPageTest.php` 27, `CreateCompanyDeliveryTest.php` 5, `TenantPolicyTest.php` 9) | a anotar depois do portão 2 do ralph (ver nota da fase 4) | — |
+| Fase 5 (T14) | 3.249 esperados (12 novos: `CompanyListTest.php` 11 e +1 no dataset do visitante em `PlatformPanelTest.php`) | a anotar depois do portão 2 do ralph (ver nota da fase 5) | — |
 
 Nota da fase 1: a suíte inteira rodou uma vez na sessão, para a linha de base. Depois das mudanças ela não rodou de novo: a instrução do orquestrador (ralph) proíbe, porque o portão 2 dele a roda logo depois da sessão, antes do commit da fase. Rodaram juntos os arquivos da fase e os que cobrem o código alterado: em `tests/Tenancy`, `CentralRoutesTest`, `CentralSchemaTest`, `DataIsolationTest`, `TestTenantsGuardTest`, `HostRoutingTest`, `FilesIsolationTest`, `SessionIsolationTest`, `RealtimeIsolationTest`, `IsolationMatrixTest`, `WhatsappIsolationMatrixTest`, `WhatsappWebhookIsolationTest` e `IntegrationsApiIsolationTest`; e `tests/Feature/Http`, `Broadcasting`, `Config`, `Docs`, `Database` e `Tenancy` (485 testes, 4.028 afirmações, todos verdes em 74,8 s). PHPStan com 0 erros e Pint sem ajuste.
 
@@ -65,6 +66,16 @@ Decisões de construção da fase 4, além do plano:
 - `tests/Support/FakeCreateTenant.php` (novo, fora da lista do plano) é o dublê de `CreateTenant` usado em T11 e T12.
 - A tela não foi aberta num navegador: o banco central local ainda não tem as migrations da fase nem uma pessoa da plataforma, que são passos do dono. O HTML, as recusas e a entrega foram conferidos por requisições na suíte; a cópia no navegador e a aparência no celular e no computador ficam para a conferência do dono.
 
+Nota da fase 5: a suíte inteira **não** rodou na sessão, pela mesma instrução do orquestrador; o portão 2 dele a roda antes do commit da fase, e a duração sai de lá. Rodaram juntos os arquivos da fase e os que cobrem o código alterado (`tests/Feature/Config`, `Docs`, `Policies` e, em `tests/Tenancy`, `CompanyListTest`, os de `CreateCompany`, os da plataforma, `CentralRoutesTest`, `HostRoutingTest` e `SessionIsolationTest`): 362 testes, 3.599 afirmações, todos verdes em 58,3 s. PHPStan com 0 erros, Pint sem ajuste e `npm run build` com código 0.
+
+Decisões de construção da fase 5, além do plano:
+
+- O link do subdomínio é escrito em `CompaniesTable`, com os valores escapados, porque o `->url()` da coluna do Filament não põe `rel`.
+- A lista abre com a empresa mais nova primeiro; nome, subdomínio e data podem ser ordenados. Não há busca nem filtro.
+- `homeUrl` é o destino do nome do produto no cabeçalho. Depois do login, a pessoa continua chegando em `/plataforma` (`Home`), que o Filament usa por ter a página na raiz do painel.
+- `create-company.blade.php`, citado no plano, não precisou mudar: o endereço do link vem da página (`exitUrl`).
+- A lista não foi aberta num navegador, pelo mesmo motivo da fase 4; a aparência no celular e no computador fica para a conferência do dono.
+
 ## Duração de uma criação pela tela
 
 Medida na tarefa T13 (RNF-05), em 2026-12-21, na mesma máquina da linha de base, dentro da suíte: tempo da requisição que envia o formulário, com o `CreateTenant` real. As quatro criações levaram 0,58 s, 0,63 s, 0,58 s e 0,57 s (**cerca de 0,6 s**). A suíte usa `BCRYPT_ROUNDS=4`; em produção soma-se o custo normal do hash de uma senha.
@@ -85,6 +96,10 @@ Medida na tarefa T13 (RNF-05), em 2026-12-21, na mesma máquina da linha de base
 | T08 | `tests/Feature/Config/RepositoryAuditTest.php`, "no folder of pages or Resources was added to the panel" (nome acrescido de "and the only other panel is the one of the platform") | a lista de pastas de `app/Filament` ganhou `Platform`; os painéis passam a ser exatamente `admin` e `platform` | existir um painel só |
 | T08 | `tests/Tenancy/SessionIsolationTest.php`, "the session is bound to the company right after it starts, on the panel and on the web group" | acréscimo ao dataset: `filament.platform.auth.login` (decisão 3 do dono) | nenhum |
 | T12 | `tests/Tenancy/PlatformPanelTest.php`, "there is no sign up, no password recovery, no profile and no e-mail verification" | a lista de páginas do painel ganhou `CreateCompany` | o painel da plataforma ter só a página de início. **Fora da lista esperada do RF-42**: o teste nasceu na fase 3 desta entrega |
+| T14 | `tests/Tenancy/PlatformPanelTest.php`, "a visitor is taken to the login of the platform on the central domain" | acréscimo: o caso passa a usar também `/plataforma/empresas` | nenhum |
+| T14 | `tests/Tenancy/PlatformPanelTest.php`, "there is no sign up, no password recovery, no profile and no e-mail verification" | a lista de Resources do painel passou de vazia a `CompanyResource` | o painel da plataforma não ter Resource. **Fora da lista esperada do RF-42**: o teste nasceu na fase 3 desta entrega |
+| T14 | `tests/Tenancy/CreateCompanyPageTest.php`, "the answer of the creation shows the four values, each with a copy button that stays in the browser" | o link de saída esperado passou de `Home` para a lista | a entrega levar ao início. O plano pedia este arquivo sem mudança, mas a afirmação fixava o destino provisório, que a T14 manda trocar |
+| T14 | `tests/Tenancy/CreateCompanyDeliveryTest.php`, "creating a company on the screen creates only it, ready, with the first person as Super Admin, and touches neither a nor b" | o mesmo link, agora `/plataforma/empresas` | o mesmo da linha acima |
 
 Nenhum teste foi removido.
 

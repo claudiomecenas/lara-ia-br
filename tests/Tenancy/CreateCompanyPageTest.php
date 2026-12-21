@@ -4,7 +4,7 @@ use App\Actions\Platform\CompanyCreationInProgress;
 use App\Actions\Tenants\CreateTenant;
 use App\Actions\Tenants\TenantCreationFailed;
 use App\Filament\Platform\Pages\CreateCompany;
-use App\Filament\Platform\Pages\Home;
+use App\Filament\Platform\Resources\Companies\CompanyResource;
 use App\Models\User;
 use App\Policies\TenantPolicy;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -80,7 +80,7 @@ test('the answer of the creation shows the four values, each with a copy button 
 
     $page->assertSee('A senha e o segredo da API não serão mostrados de novo.')
         ->assertSee('Ir para a lista de empresas')
-        ->assertSeeHtml('href="'.Home::getUrl().'"')
+        ->assertSeeHtml('href="'.CompanyResource::getUrl().'"')
         // The form steps aside, so a second click does not throw the delivery away.
         ->assertDontSeeHtml('wire:submit="create"')
         ->assertSet('data', array_fill_keys(array_keys(TYPED_COMPANY), null));

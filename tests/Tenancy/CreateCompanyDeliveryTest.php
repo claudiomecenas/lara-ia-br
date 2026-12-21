@@ -127,7 +127,7 @@ test('creating a company on the screen creates only it, ready, with the first pe
     $delivery = deliveredValues($response);
 
     // The creation leaves the addresses of the page on the central domain.
-    expect((string) $response->json('components.0.effects.html'))->toContain('href="'.platformUrl().'"');
+    expect((string) $response->json('components.0.effects.html'))->toContain('href="'.platformUrl('/empresas').'"');
 
     // The process is back to the central context and the next creation of the subdomain is not held back.
     expect(tenant())->toBeNull();

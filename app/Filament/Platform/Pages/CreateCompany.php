@@ -6,6 +6,7 @@ use App\Actions\Platform\CompanyCreationInProgress;
 use App\Actions\Platform\CreateCompany as CreateCompanyAction;
 use App\Actions\Tenants\CreateTenant;
 use App\Actions\Tenants\TenantCreationFailed;
+use App\Filament\Platform\Resources\Companies\CompanyResource;
 use App\Models\Tenant;
 use App\Support\CreatedTenant;
 use App\Support\TenantUrl;
@@ -157,7 +158,7 @@ class CreateCompany extends Page
             ],
             'failure' => $this->failure,
             'startOver' => self::START_OVER,
-            'exitUrl' => Home::getUrl(),
+            'exitUrl' => CompanyResource::getUrl(),
         ];
     }
 

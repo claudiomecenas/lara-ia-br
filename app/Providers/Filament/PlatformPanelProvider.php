@@ -3,7 +3,7 @@
 namespace App\Providers\Filament;
 
 use App\Filament\Platform\Auth\Login;
-use App\Filament\Platform\Pages\Home;
+use App\Filament\Platform\Resources\Companies\CompanyResource;
 use App\Http\Middleware\BindSessionToTenant;
 use App\Http\Middleware\EnsureCentral;
 use App\Http\Middleware\PreventResponseCaching;
@@ -50,7 +50,7 @@ class PlatformPanelProvider extends PanelProvider
             ])
             ->discoverResources(in: app_path('Filament/Platform/Resources'), for: 'App\Filament\Platform\Resources')
             ->discoverPages(in: app_path('Filament/Platform/Pages'), for: 'App\Filament\Platform\Pages')
-            ->homeUrl(fn (): string => Home::getUrl(panel: PlatformUser::PANEL))
+            ->homeUrl(fn (): string => CompanyResource::getUrl(panel: PlatformUser::PANEL))
             // The panel only exists on the central domain. Persistent, so the Livewire updates of the panel are
             // guarded too; first, so no session is opened in the database of a company.
             ->middleware([

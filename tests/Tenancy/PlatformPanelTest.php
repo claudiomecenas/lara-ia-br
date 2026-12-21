@@ -3,6 +3,7 @@
 use App\Filament\Platform\Auth\Login;
 use App\Filament\Platform\Pages\CreateCompany;
 use App\Filament\Platform\Pages\Home;
+use App\Filament\Platform\Resources\Companies\CompanyResource;
 use App\Http\Middleware\BindSessionToTenant;
 use App\Http\Middleware\EnsureCentral;
 use App\Http\Middleware\UsePlatformGuard;
@@ -145,11 +146,11 @@ test('every route of the panel checks the host and picks the guard before the se
 |--------------------------------------------------------------------------
 */
 
-test('a visitor is taken to the login of the platform on the central domain', function () {
-    $response = $this->get(platformUrl())->assertRedirect(platformUrl('/login'));
+test('a visitor is taken to the login of the platform on the central domain', function (string $path) {
+    $response = $this->get(platformUrl($path))->assertRedirect(platformUrl('/login'));
 
     expect((string) $response->headers->get('Location'))->not->toContain('/admin/login');
-});
+})->with(['start' => '', 'companies' => '/empresas']);
 
 test('there is no sign up, no password recovery, no profile and no e-mail verification', function () {
     $panel = Filament::getPanel('platform');
@@ -162,7 +163,7 @@ test('there is no sign up, no password recovery, no profile and no e-mail verifi
         ->and($panel->hasRegistration())->toBeFalse()
         ->and($panel->hasProfile())->toBeFalse()
         ->and(array_values($panel->getPages()))->toBe([CreateCompany::class, Home::class])
-        ->and($panel->getResources())->toBe([]);
+        ->and(array_values($panel->getResources()))->toBe([CompanyResource::class]);
 });
 
 test('the start page greets the person, out of the menu and with no-store', function () {
