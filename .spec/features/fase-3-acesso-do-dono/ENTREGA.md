@@ -23,6 +23,7 @@ Medida na tarefa T01, em 2026-12-21, antes de qualquer mudança de código, na b
 | Fase 1 (T01 a T03) | 3.106 (saldo de +13: `CentralSchemaTest.php` +3, `CentralRoutesTest.php` 7, `EnsureCentralTest.php` 3) | 526,97 s na primeira passada do portão 2 do ralph (3.105 passaram, 1 falhou; ver nota) | +7,8 s |
 | Fase 2 (T04 a T06) | 3.150 esperados (44 novos: `PlatformUserTest.php`, `CreatePlatformUserTest.php`, `ResetPlatformUserAccessTest.php`, `PlatformUserCommandTest.php` e +2 em `CentralSchemaTest.php`) | a anotar depois do portão 2 do ralph (ver nota da fase 2) | — |
 | Fase 3 (T07 a T10) | 3.189 esperados (39 novos: `PlatformAuthConfigTest.php` 5, `PlatformPanelTest.php` 11, `PlatformTwoFactorTest.php` 11, `PlatformIsolationTest.php` 10, +1 em `UserTest.php` e +1 no dataset de `SessionIsolationTest.php`) | a anotar depois do portão 2 do ralph (ver nota da fase 3) | — |
+| Fase 4 (T11 a T13) | 3.237 esperados (48 novos: `CreateCompanyActionTest.php` 7, `CreateCompanyPageTest.php` 27, `CreateCompanyDeliveryTest.php` 5, `TenantPolicyTest.php` 9) | a anotar depois do portão 2 do ralph (ver nota da fase 4) | — |
 
 Nota da fase 1: a suíte inteira rodou uma vez na sessão, para a linha de base. Depois das mudanças ela não rodou de novo: a instrução do orquestrador (ralph) proíbe, porque o portão 2 dele a roda logo depois da sessão, antes do commit da fase. Rodaram juntos os arquivos da fase e os que cobrem o código alterado: em `tests/Tenancy`, `CentralRoutesTest`, `CentralSchemaTest`, `DataIsolationTest`, `TestTenantsGuardTest`, `HostRoutingTest`, `FilesIsolationTest`, `SessionIsolationTest`, `RealtimeIsolationTest`, `IsolationMatrixTest`, `WhatsappIsolationMatrixTest`, `WhatsappWebhookIsolationTest` e `IntegrationsApiIsolationTest`; e `tests/Feature/Http`, `Broadcasting`, `Config`, `Docs`, `Database` e `Tenancy` (485 testes, 4.028 afirmações, todos verdes em 74,8 s). PHPStan com 0 erros e Pint sem ajuste.
 
@@ -54,9 +55,19 @@ Decisões de construção da fase 3, além do plano:
 - O início do painel responde na raiz, `/plataforma`.
 - `tests/Support/HostBrowser.php` (novo, fora da lista do plano) faz requisições reais com os cookies separados por host e esquece, entre duas requisições, o que o processo de teste guardaria em memória (guarda, sessão e a memória de middlewares do Livewire). `tests/Pest.php` ganhou também `enterPlatform()` e `platformCode()`.
 
+Nota da fase 4: a suíte inteira **não** rodou na sessão, pela mesma instrução do orquestrador; o portão 2 dele a roda antes do commit da fase, e a duração sai de lá. Rodaram juntos os arquivos da fase e os que cobrem o código alterado (`tests/Feature/Config`, `Docs`, `Policies`, `Actions/Platform`, `Models/PlatformUserTest` e, em `tests/Tenancy`, os da plataforma, os de `CreateTenant`, cache, rotas e esquema central e a guarda da suíte): 390 testes, 3.696 afirmações, todos verdes em 61,7 s. PHPStan com 0 erros, Pint sem ajuste e `npm run build` concluído.
+
+Decisões de construção da fase 4, além do plano:
+
+- **Na resposta da criação o formulário não aparece junto da entrega.** Ele é esvaziado, como no plano, e volta na atualização seguinte ou ao reabrir a página. Com o formulário ao lado, um segundo clique em "Criar empresa" apagaria da tela a senha e o segredo, que não voltam.
+- A página não valida nenhum campo: o vazio, o formato e o tamanho são recusados por `CreateTenant`, um campo por vez.
+- Sem acesso à área de transferência (página sem HTTPS, por exemplo), o botão de copiar deixa o valor selecionado para copiar à mão.
+- `tests/Support/FakeCreateTenant.php` (novo, fora da lista do plano) é o dublê de `CreateTenant` usado em T11 e T12.
+- A tela não foi aberta num navegador: o banco central local ainda não tem as migrations da fase nem uma pessoa da plataforma, que são passos do dono. O HTML, as recusas e a entrega foram conferidos por requisições na suíte; a cópia no navegador e a aparência no celular e no computador ficam para a conferência do dono.
+
 ## Duração de uma criação pela tela
 
-A medir na tarefa T13 (RNF-05).
+Medida na tarefa T13 (RNF-05), em 2026-12-21, na mesma máquina da linha de base, dentro da suíte: tempo da requisição que envia o formulário, com o `CreateTenant` real. As quatro criações levaram 0,58 s, 0,63 s, 0,58 s e 0,57 s (**cerca de 0,6 s**). A suíte usa `BCRYPT_ROUNDS=4`; em produção soma-se o custo normal do hash de uma senha.
 
 ## Testes alterados ou removidos
 
@@ -73,6 +84,7 @@ A medir na tarefa T13 (RNF-05).
 | T04 | `tests/Tenancy/MigrateTenantsTest.php`, "migrate on the central database creates no business table" | a lista ganhou `platform_users` | o mesmo da segunda linha de T04. **Fora da lista esperada do RF-42**, já previsto na linha de T02 deste arquivo |
 | T08 | `tests/Feature/Config/RepositoryAuditTest.php`, "no folder of pages or Resources was added to the panel" (nome acrescido de "and the only other panel is the one of the platform") | a lista de pastas de `app/Filament` ganhou `Platform`; os painéis passam a ser exatamente `admin` e `platform` | existir um painel só |
 | T08 | `tests/Tenancy/SessionIsolationTest.php`, "the session is bound to the company right after it starts, on the panel and on the web group" | acréscimo ao dataset: `filament.platform.auth.login` (decisão 3 do dono) | nenhum |
+| T12 | `tests/Tenancy/PlatformPanelTest.php`, "there is no sign up, no password recovery, no profile and no e-mail verification" | a lista de páginas do painel ganhou `CreateCompany` | o painel da plataforma ter só a página de início. **Fora da lista esperada do RF-42**: o teste nasceu na fase 3 desta entrega |
 
 Nenhum teste foi removido.
 

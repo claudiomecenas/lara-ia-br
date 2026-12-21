@@ -1,6 +1,7 @@
 <?php
 
 use App\Filament\Platform\Auth\Login;
+use App\Filament\Platform\Pages\CreateCompany;
 use App\Filament\Platform\Pages\Home;
 use App\Http\Middleware\BindSessionToTenant;
 use App\Http\Middleware\EnsureCentral;
@@ -160,7 +161,7 @@ test('there is no sign up, no password recovery, no profile and no e-mail verifi
         ->and($panel->hasPasswordReset())->toBeFalse()
         ->and($panel->hasRegistration())->toBeFalse()
         ->and($panel->hasProfile())->toBeFalse()
-        ->and(array_values($panel->getPages()))->toBe([Home::class])
+        ->and(array_values($panel->getPages()))->toBe([CreateCompany::class, Home::class])
         ->and($panel->getResources())->toBe([]);
 });
 
