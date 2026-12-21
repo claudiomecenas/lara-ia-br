@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * Changes a WhatsApp number of the started company. When its id at Meta changes, the new id is claimed and
  * the old one freed in the central table, both before the number of the company is written and inside the same
- * central transaction (a failure of either write leaves both as they were). Changing anything else, including
+ * central transaction (a failure of either write leaves both as they were). The old id is read from the locked
+ * row, so two edits of the same number at once never free the wrong id. Changing anything else, including
  * deactivating the number, does not touch the central table: an inactive number keeps its id.
  */
 class UpdateWhatsappNumber
@@ -28,26 +29,22 @@ class UpdateWhatsappNumber
             $data['phone_number_id'] = RegisterWhatsappNumber::validId($data['phone_number_id']);
         }
 
-        $oldId = WhatsappNumber::query()->whereKey($number->id)->value('phone_number_id');
-        $newId = $data['phone_number_id'] ?? $oldId;
+        $updated = WhatsappNumberRegistry::connection()->transaction(
+            fn (): WhatsappNumber => DB::transaction(function () use ($number, $data): WhatsappNumber {
+                $locked = WhatsappNumber::query()->lockForUpdate()->findOrFail($number->id);
+                $oldId = $locked->phone_number_id;
+                $newId = $data['phone_number_id'] ?? $oldId;
 
-        $write = fn (): WhatsappNumber => DB::transaction(function () use ($number, $data): WhatsappNumber {
-            $locked = WhatsappNumber::query()->lockForUpdate()->findOrFail($number->id);
-            $locked->update($data);
+                if ($newId !== $oldId) {
+                    WhatsappNumberRegistry::claim($newId);
+                    WhatsappNumberRegistry::release($oldId);
+                }
 
-            return $locked;
-        });
+                $locked->update($data);
 
-        if (! is_string($oldId) || $newId === $oldId) {
-            $updated = $write();
-        } else {
-            $updated = WhatsappNumberRegistry::connection()->transaction(function () use ($write, $oldId, $newId): WhatsappNumber {
-                WhatsappNumberRegistry::claim($newId);
-                WhatsappNumberRegistry::release($oldId);
-
-                return $write();
-            });
-        }
+                return $locked;
+            }),
+        );
 
         $number->setRawAttributes($updated->getAttributes(), true);
 
