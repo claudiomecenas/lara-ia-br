@@ -179,6 +179,23 @@ test('the platform session is worth nothing on a and the session of a is worth n
     $browser->get(tenantUrl($this->a, '/admin/atendimento'))->assertOk();
 
     expect(auth('web')->id())->toBe($idInA);
+
+    // The same between the platform and b.
+    companyPerson($this->b, 'pessoa@example.com');
+    tryCompany($browser, $this->b, 'pessoa@example.com', 'senha-inventada');
+    $browser->get(tenantUrl($this->b, '/admin/atendimento'))->assertOk();
+
+    $toB = clone $browser;
+    $toB->copyCookies(platformUrl(), tenantUrl($this->b));
+    $toB->get(tenantUrl($this->b, '/admin/atendimento'))->assertRedirect(tenantUrl($this->b, '/admin/login'));
+
+    expect(auth('web')->check())->toBeFalse();
+
+    $fromB = clone $browser;
+    $fromB->copyCookies(tenantUrl($this->b), platformUrl());
+    $fromB->get(platformUrl())->assertRedirect(platformUrl('/login'));
+
+    expect(auth('platform')->check())->toBeFalse();
 })->with(['array', 'database']);
 
 test('the same numeric id on both sides inherits no session', function (string $driver) {

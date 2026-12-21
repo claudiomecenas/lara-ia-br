@@ -198,6 +198,21 @@ test('the password and the secret of the delivery stay out of the log and of the
         ->and(DB::table('jobs')->count())->toBe(0);
     Mail::assertNothingOutgoing();
     Notification::assertNothingSent();
+
+    // Nor does the same browser take them to a or b: not on the page, not in the session kept in each database.
+    foreach ([$this->a, $this->b] as $tenant) {
+        $page = (string) $browser->get(tenantUrl($tenant, '/admin/login'))->assertOk()->getContent();
+        $stored = inTenant($tenant, fn (): string => DB::table('sessions')->pluck('payload')
+            ->map(fn (string $payload): string => (string) base64_decode($payload, true))
+            ->implode("\n"));
+
+        expect($stored)->toContain('_token');
+
+        foreach ([$delivery['password'], $delivery['secret']] as $value) {
+            expect($page)->not->toContain($value)
+                ->and($stored)->not->toContain($value);
+        }
+    }
 });
 
 test('a second submission of the same subdomain, after the first ends, is refused', function () {

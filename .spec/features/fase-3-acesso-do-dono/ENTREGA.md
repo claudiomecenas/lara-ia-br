@@ -21,10 +21,11 @@ Medida na tarefa T01, em 2026-12-21, antes de qualquer mudança de código, na b
 |---|---|---|---|
 | Linha de base (T01) | 3.093 | 519,2 s | — |
 | Fase 1 (T01 a T03) | 3.106 (saldo de +13: `CentralSchemaTest.php` +3, `CentralRoutesTest.php` 7, `EnsureCentralTest.php` 3) | 526,97 s na primeira passada do portão 2 do ralph (3.105 passaram, 1 falhou; ver nota) | +7,8 s |
-| Fase 2 (T04 a T06) | 3.150 esperados (44 novos: `PlatformUserTest.php`, `CreatePlatformUserTest.php`, `ResetPlatformUserAccessTest.php`, `PlatformUserCommandTest.php` e +2 em `CentralSchemaTest.php`) | a anotar depois do portão 2 do ralph (ver nota da fase 2) | — |
-| Fase 3 (T07 a T10) | 3.189 esperados (39 novos: `PlatformAuthConfigTest.php` 5, `PlatformPanelTest.php` 11, `PlatformTwoFactorTest.php` 11, `PlatformIsolationTest.php` 10, +1 em `UserTest.php` e +1 no dataset de `SessionIsolationTest.php`) | a anotar depois do portão 2 do ralph (ver nota da fase 3) | — |
-| Fase 4 (T11 a T13) | 3.237 esperados (48 novos: `CreateCompanyActionTest.php` 7, `CreateCompanyPageTest.php` 27, `CreateCompanyDeliveryTest.php` 5, `TenantPolicyTest.php` 9) | a anotar depois do portão 2 do ralph (ver nota da fase 4) | — |
-| Fase 5 (T14) | 3.249 esperados (12 novos: `CompanyListTest.php` 11 e +1 no dataset do visitante em `PlatformPanelTest.php`) | a anotar depois do portão 2 do ralph (ver nota da fase 5) | — |
+| Fase 2 (T04 a T06) | 3.150 (44 novos: `PlatformUserTest.php`, `CreatePlatformUserTest.php`, `ResetPlatformUserAccessTest.php`, `PlatformUserCommandTest.php` e +2 em `CentralSchemaTest.php`) | 514,35 s no portão 2 do ralph, verde | −4,9 s |
+| Fase 3 (T07 a T10) | 3.189 (39 novos: `PlatformAuthConfigTest.php` 5, `PlatformPanelTest.php` 11, `PlatformTwoFactorTest.php` 11, `PlatformIsolationTest.php` 10, +1 em `UserTest.php` e +1 no dataset de `SessionIsolationTest.php`) | 531,33 s no portão 2 do ralph, verde | +12,1 s |
+| Fase 4 (T11 a T13) | 3.237 (48 novos: `CreateCompanyActionTest.php` 7, `CreateCompanyPageTest.php` 27, `CreateCompanyDeliveryTest.php` 5, `TenantPolicyTest.php` 9) | 536,98 s no portão 2 do ralph, verde | +17,8 s |
+| Fase 5 (T14) | 3.249 (12 novos: `CompanyListTest.php` 11 e +1 no dataset do visitante em `PlatformPanelTest.php`) | 539,85 s no portão 2 do ralph, verde | +20,7 s |
+| Fase 6 (T15) | 3.269 esperados (20 novos: `PlatformIsolationMatrixTest.php` 9 e `PlatformAuditTest.php` 11) | a anotar depois do portão 2 do ralph (ver nota da fase 6) | — |
 
 Nota da fase 1: a suíte inteira rodou uma vez na sessão, para a linha de base. Depois das mudanças ela não rodou de novo: a instrução do orquestrador (ralph) proíbe, porque o portão 2 dele a roda logo depois da sessão, antes do commit da fase. Rodaram juntos os arquivos da fase e os que cobrem o código alterado: em `tests/Tenancy`, `CentralRoutesTest`, `CentralSchemaTest`, `DataIsolationTest`, `TestTenantsGuardTest`, `HostRoutingTest`, `FilesIsolationTest`, `SessionIsolationTest`, `RealtimeIsolationTest`, `IsolationMatrixTest`, `WhatsappIsolationMatrixTest`, `WhatsappWebhookIsolationTest` e `IntegrationsApiIsolationTest`; e `tests/Feature/Http`, `Broadcasting`, `Config`, `Docs`, `Database` e `Tenancy` (485 testes, 4.028 afirmações, todos verdes em 74,8 s). PHPStan com 0 erros e Pint sem ajuste.
 
@@ -76,6 +77,15 @@ Decisões de construção da fase 5, além do plano:
 - `create-company.blade.php`, citado no plano, não precisou mudar: o endereço do link vem da página (`exitUrl`).
 - A lista não foi aberta num navegador, pelo mesmo motivo da fase 4; a aparência no celular e no computador fica para a conferência do dono.
 
+Nota da fase 6: a suíte inteira **não** rodou na sessão, pela mesma instrução do orquestrador; o portão 2 dele a roda antes do commit da fase, e a duração sai de lá. As durações das fases 2 a 5 na tabela acima foram copiadas dos registros desse portão. Rodaram juntos `tests/Feature/Config` e, em `tests/Tenancy`, as três matrizes de isolamento, `PlatformIsolationTest`, `CreateCompanyDeliveryTest`, `CreateTenantTest`, `CreateTenantCommandTest`, `TenantSettingsCommandTest`, `MigrateTenantsTest` e `RefusedPackageCommandsTest`: 185 testes, 2.164 afirmações, todos verdes em 36,7 s. PHPStan com 0 erros e Pint sem ajuste. Nenhum código da aplicação mudou nesta fase.
+
+Decisões de construção da fase 6, além do plano:
+
+- A matriz da plataforma exige que o corpo de cada teste passe por `a`, por `b` e pela plataforma, como a do WhatsApp. Os testes dos pontos 4 e 6 não passavam pelas duas empresas e ganharam acréscimos (ver a tabela de testes alterados).
+- A auditoria de textos olha só as strings das classes, sem nomes de classe nem comentários, e as views inteiras. Além dos dois termos do plano, recusa "usuário de plataforma" (UI-04).
+- A auditoria confere também que página e comando da plataforma não gravam em banco nem decidem por papel (RNF-08).
+- A auditoria foi provada com violações plantadas e apagadas em seguida: uma página que chamava `CreateTenant`, usava o termo proibido e consultava o banco, uma view com script de outro domínio e uma migration de empresa a mais. Os cinco testes correspondentes falharam.
+
 ## Duração de uma criação pela tela
 
 Medida na tarefa T13 (RNF-05), em 2026-12-21, na mesma máquina da linha de base, dentro da suíte: tempo da requisição que envia o formulário, com o `CreateTenant` real. As quatro criações levaram 0,58 s, 0,63 s, 0,58 s e 0,57 s (**cerca de 0,6 s**). A suíte usa `BCRYPT_ROUNDS=4`; em produção soma-se o custo normal do hash de uma senha.
@@ -100,6 +110,8 @@ Medida na tarefa T13 (RNF-05), em 2026-12-21, na mesma máquina da linha de base
 | T14 | `tests/Tenancy/PlatformPanelTest.php`, "there is no sign up, no password recovery, no profile and no e-mail verification" | a lista de Resources do painel passou de vazia a `CompanyResource` | o painel da plataforma não ter Resource. **Fora da lista esperada do RF-42**: o teste nasceu na fase 3 desta entrega |
 | T14 | `tests/Tenancy/CreateCompanyPageTest.php`, "the answer of the creation shows the four values, each with a copy button that stays in the browser" | o link de saída esperado passou de `Home` para a lista | a entrega levar ao início. O plano pedia este arquivo sem mudança, mas a afirmação fixava o destino provisório, que a T14 manda trocar |
 | T14 | `tests/Tenancy/CreateCompanyDeliveryTest.php`, "creating a company on the screen creates only it, ready, with the first person as Super Admin, and touches neither a nor b" | o mesmo link, agora `/plataforma/empresas` | o mesmo da linha acima |
+| T15 | `tests/Tenancy/PlatformIsolationTest.php`, "the platform session is worth nothing on a and the session of a is worth nothing on the central domain" | acréscimo no fim: a mesma prova entre a plataforma e `b` | nenhum |
+| T15 | `tests/Tenancy/CreateCompanyDeliveryTest.php`, "the password and the secret of the delivery stay out of the log and of the session" | acréscimo no fim: a senha e o segredo também não aparecem na página nem na sessão gravada em `a` e em `b` | nenhum |
 
 Nenhum teste foi removido.
 
