@@ -8,6 +8,7 @@ use App\Models\Tenant;
 use App\Services\Whatsapp\WhatsappCloudApi;
 use App\Support\TenantSettings;
 use App\Support\TenantUrl;
+use App\Support\WhatsappNumberRegistry;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -197,4 +198,17 @@ test('media received in a stays only under the files root of a', function () {
         ->and(inTenant($this->a, fn (): string => (string) Storage::disk(Message::MEDIA_DISK)->get((string) $path)))->toBe('%PDF-1.4 arquivo de a')
         ->and(inTenant($this->b, fn (): array => Storage::disk(Message::MEDIA_DISK)->allFiles()))->toBe([])
         ->and(TenantDisks::everything(Message::MEDIA_DISK))->toBe([$rootOfA.'/'.$path]);
+});
+
+test('a number that the central table gives to b records nothing on the host of a, even before a registers any number', function () {
+    Queue::fake();
+    arrangeWebhookCompany($this->a, 'mesmo-segredo');
+    arrangeWebhookCompany($this->b, 'mesmo-segredo');
+    inTenant($this->b, fn () => WhatsappNumberRegistry::claim('100000000000001'));
+
+    signedMetaPost(tenantUrl($this->a, '/webhooks/whatsapp'), metaWebhookEnvelope(isolatedMetaTextValue('wamid.de-b-em-a', 'Oi')), 'mesmo-segredo')
+        ->assertOk();
+
+    expect(webhookCountsIn($this->a))->toBe(['contacts' => 0, 'conversations' => 0, 'messages' => 0]);
+    Queue::assertNothingPushed();
 });

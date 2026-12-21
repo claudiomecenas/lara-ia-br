@@ -10,6 +10,7 @@ use App\Services\N8n\N8nClient;
 use App\Support\InboundResult;
 use App\Support\InboundWhatsappMessage;
 use App\Support\MetaWebhookOutcome;
+use App\Support\WhatsappNumberRegistry;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -19,6 +20,8 @@ use Throwable;
  * `ReceiveWhatsappMessage` with the number that received it, and the delivery statuses through
  * `RecordWhatsappStatuses`, the same way the integrations route does. Any other field, and a body that is not a
  * WhatsApp event, records nothing. A refused, ignored or duplicated item is a normal outcome of the Actions.
+ * A change whose receiving number belongs to another company in the central table records nothing either, even
+ * before this company registers any number: two companies sharing one Meta application never write into each other.
  *
  * Each message and each delivery status is handled on its own: an unexpected failure of one item is logged with
  * only its Meta id and the class of the exception (never the content), the batch goes on and the outcome is marked
@@ -36,6 +39,8 @@ class HandleMetaWebhook
     public const string MESSAGES_FIELD = 'messages';
 
     public const string FAILURE_LOG = 'Webhook da Meta: item do lote falhou por erro inesperado';
+
+    public const string FOREIGN_NUMBER_LOG = 'Webhook da Meta: número de outra empresa recusado';
 
     private bool $failed = false;
 
@@ -111,6 +116,12 @@ class HandleMetaWebhook
     {
         $contacts = self::listOfObjects($value['contacts'] ?? null);
         $phoneNumberId = self::phoneNumberId($value['metadata'] ?? null);
+
+        if ($phoneNumberId !== null && WhatsappNumberRegistry::isTakenByAnother($phoneNumberId)) {
+            Log::warning(self::FOREIGN_NUMBER_LOG, ['phone_number_id' => $phoneNumberId]);
+
+            return;
+        }
 
         foreach (self::listOfObjects($value['messages'] ?? null) as $item) {
             if (! self::isFilledText($item['id'] ?? null) || ! self::isFilledText($item['from'] ?? null)) {

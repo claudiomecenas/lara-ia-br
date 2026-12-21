@@ -10,8 +10,8 @@ use Stancl\Tenancy\Database\Concerns\CentralConnection;
 
 /**
  * The company that owns one WhatsApp number id of Meta: a row of the central database, written only by
- * `App\Support\WhatsappNumberRegistry`. It is a diagnosis for the owner of the platform; no screen reads it
- * and it never decides which company a received message belongs to (the host does).
+ * `App\Support\WhatsappNumberRegistry`. No screen reads it and it never picks the company of a received message
+ * (the host does), but the webhook refuses a number it gives to another company.
  *
  * @property int $id
  * @property string $phone_number_id id of the number at Meta

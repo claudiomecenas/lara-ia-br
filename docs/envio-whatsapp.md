@@ -84,7 +84,7 @@ No painel, com a permissão `gerenciar_whatsapp` (Administrador ou Super Admin):
 - **Id do número na Meta:** a "Identificação do número de telefone" que aparece no Gerenciador do WhatsApp (Configuração da API). É o mesmo valor do campo `whatsapp_phone_number_id` do nó "Configuração" do workflow.
 - **Ativo** e **Padrão** ligados. Pelo padrão saem as conversas que ainda não têm número, como as abertas pela equipe.
 
-Um id de número pertence a uma única empresa: o sistema guarda o dono numa tabela central (`whatsapp_number_owners`) e recusa cadastrar um número que já é de outra empresa, sem dizer de qual.
+Um id de número pertence a uma única empresa: o sistema guarda o dono numa tabela central (`whatsapp_number_owners`) e recusa cadastrar um número que já é de outra empresa, sem dizer de qual. O webhook também recusa, sem gravar nada e respondendo 200 à Meta, o evento de um número que a tabela central dá a outra empresa, mesmo antes de esta cadastrar o primeiro número: duas empresas no mesmo aplicativo da Meta nunca gravam uma na outra.
 
 A partir daqui a equipe já responde dentro da janela de 24 horas, e **mensagem que chegar por um número não cadastrado, ou inativo, é recusada**: não vira conversa. Enquanto nenhum número estiver cadastrado, tudo é aceito.
 
