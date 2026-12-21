@@ -5,6 +5,8 @@ use App\Filament\Pages\Atendimento;
 use App\Filament\Pages\Chat;
 use App\Filament\Pages\Dashboard;
 use App\Filament\Pages\MarketingAudience;
+use App\Filament\Pages\WhatsappSettings;
+use App\Filament\Pages\WhatsappTutorial;
 use App\Filament\Resources\AiKnowledge\AiKnowledgeResource;
 use App\Filament\Resources\ClosingReasons\ClosingReasonResource;
 use App\Filament\Resources\Contacts\ContactResource;
@@ -204,6 +206,8 @@ test('the panel has the pages and the Resources it had before the phase', functi
         Chat::class,
         Dashboard::class,
         MarketingAudience::class,
+        WhatsappSettings::class,
+        WhatsappTutorial::class,
     ])->and($resources)->toBe([
         AiKnowledgeResource::class,
         ClosingReasonResource::class,

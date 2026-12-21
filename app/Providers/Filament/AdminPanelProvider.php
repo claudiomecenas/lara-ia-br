@@ -64,6 +64,7 @@ class AdminPanelProvider extends PanelProvider
                 NavigationGroup::make()->label(fn (): string => (string) config('services.n8n.ai_name')),
                 NavigationGroup::make()->label('Cadastros'),
                 NavigationGroup::make()->label('Marketing'),
+                NavigationGroup::make()->label('Configurações'),
             ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
