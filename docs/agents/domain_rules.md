@@ -34,7 +34,7 @@
 - Passo que falha desfaz linha, domínio e banco criados nesta rodada; se o desfazer falhar, a empresa fica não pronta e a próxima rodada limpa e recria.
 - A senha e o segredo saem 1 vez, no retorno `CreatedTenant`.
 - `tenants:settings {subdomain} --new-secret --timezone=` troca o segredo (o antigo deixa de valer na hora) e o fuso de exibição.
-- `InitialContent` instala 8 permissões, 4 papéis de sistema, 5 etapas (`SDR` com a IA; `ATENDIMENTO`, `FOLLOW UP`, `LOGISTICA`, `POS-VENDA`), `ATENDIMENTO` como etapa de entrega e 7 motivos de fechamento (`Contratou`, `Sem resposta`, `Preço`, `Desrespeito`, `Fora da área`, `Duplicado`, `Outro`). Não cria usuário e não sobrescreve o que existe.
+- `InitialContent` instala 9 permissões (as 8 de antes mais `configurar_whatsapp`, por `installConfigureWhatsappPermission()`), 4 papéis de sistema, 5 etapas (`SDR` com a IA; `ATENDIMENTO`, `FOLLOW UP`, `LOGISTICA`, `POS-VENDA`), `ATENDIMENTO` como etapa de entrega e 7 motivos de fechamento (`Contratou`, `Sem resposta`, `Preço`, `Desrespeito`, `Fora da área`, `Duplicado`, `Outro`). Não cria usuário e não sobrescreve o que existe.
 - `DemoSeeder` (só com `APP_ENV=local`) cria as empresas `exemplo` e `exemplo2`, cada uma com `admin@example.com` e senha `password`; se o banco de uma delas já existe, para com mensagem e não altera nada.
 - `tenants:each` só entra em empresas prontas, por ordem de id; com `--local-time=HH:MM` só nas empresas cuja hora local está nos 15 minutos que começam em `HH:MM` (`RunForEachTenant::WINDOW_MINUTES`).
 
@@ -75,6 +75,22 @@ Implementação: `ReceiveWhatsappMessage`, `RecordInboundMessage`, `InboundWhats
 - Mensagem citada só vira referência quando é do próprio contato.
 - Mídia que precisa de download despacha `ProcessInboundMedia`: imagem reduzida para JPEG, documento só PDF até 10 MB, áudio transcrito (até 4.000 caracteres; corpo `Transcrevendo…` enquanto espera).
 - Para estender: novo formato entra em `MessageKind` e na leitura de `InboundWhatsappMessage::fromMeta`.
+
+### Webhook da Meta na empresa
+
+- Entrada das mensagens e dos avisos de entrega: `/webhooks/whatsapp` no subdomínio da empresa; a Meta não fala com o n8n. A rota `POST /api/integrations/whatsapp/inbound` continua, com as mesmas Actions, mas o fluxo do n8n deixou de usá-la.
+- Verificação (`GET`): `ConfirmMetaWebhookSubscription` aceita só `hub.mode=subscribe` com o código de verificação da empresa, comparado em tempo constante (200 com `hub.challenge`; senão 403). Empresa sem código não aceita assinatura. O código é gerado pelo produto (`EnsureWhatsappVerifyToken`, 40 caracteres) e trocado por `RotateWhatsappVerifyToken` (o anterior deixa de valer na hora).
+- Recebimento (`POST`): `VerifyMetaSignature` confere `X-Hub-Signature-256` (HMAC-SHA256 do corpo bruto com o segredo do aplicativo da empresa) antes de ler o conteúdo; empresa sem segredo: 404; ausente ou errada: 401; nada é gravado.
+- `HandleMetaWebhook`: cada mudança do campo `messages` de cada entrada, na ordem; cada mensagem vai a `ReceiveWhatsappMessage` com o número que recebeu, cada aviso a `RecordWhatsappStatuses`. Outro campo grava nada. Item recusado, ignorado ou duplicado é resultado normal (200). Falha inesperada de um item vai ao log só com o id da Meta e a classe da exceção, os outros seguem e a resposta é 500, para a Meta reenviar; o que já foi gravado volta como duplicado.
+- Acionar a IA: mensagem gravada agora numa conversa aberta com a IA despacha `TriggerAiReply` depois do commit, uma vez por conversa por lote, com a mensagem mais nova. Duplicada, recusada, ignorada, conversa da equipe ou aviso de entrega não acionam. O job chama o n8n (3 tentativas, esperas de 10 s e 30 s) e não lê nem grava a conversa; se o n8n não responde, `ai:watch-replies` avisa a equipe e "Fazer a IA responder" repete o pedido.
+
+### WhatsApp da empresa
+
+- Credenciais: `SaveWhatsappCredentials` grava o identificador da conta sempre e troca o token e o segredo do aplicativo só quando vêm preenchidos (campo vazio mantém o guardado); nada apaga credencial. Token e segredo ficam cifrados e nunca voltam à tela.
+- Tela Configurações → WhatsApp (`WhatsappSettings`) e tutorial Configurações → Tutorial da Meta (`WhatsappTutorial`): permissão `configurar_whatsapp` (`SettingPolicy::configureWhatsapp`).
+- "Testar conexão" (`TestWhatsappConnection`): sem token ou conta diz o que falta sem chamar a Meta; com eles, diz se o token vale, se enxerga a conta e quais números ela tem; só lê e nunca lança para quem chama.
+- "Buscar da Meta": `ListMetaPhoneNumbers` / `ImportMetaPhoneNumbers` em Números do WhatsApp e `ListMetaTemplates` / `ImportMetaTemplates` em Modelos de mensagens (só modelos aprovados e cadastráveis por `MetaTemplateEligibility`); leem a Meta de novo na importação e não escrevem nada nela. Falha de leitura vira `WhatsappActionNotAllowed` com o motivo em português, sem o token.
+- Número da Meta de uma só empresa: `RegisterWhatsappNumber`, `UpdateWhatsappNumber` e `DeleteWhatsappNumber` gravam primeiro a tabela central `whatsapp_number_owners` (`WhatsappNumberRegistry`), numa transação central que envolve a gravação na empresa; id de outra empresa é recusado com "Este número do WhatsApp já está cadastrado em outra empresa.", sem dizer qual. Excluir libera o id; número com conversas ou modelos não é excluído (a saída é desativá-lo). Desativar não mexe na tabela central.
 
 ### Atividade e espera por resposta
 
@@ -130,7 +146,8 @@ Implementação: `ConversationStateResource`.
 - Só em conversa gravável (`isWritable()`); senão "Esta conversa não aceita mensagens".
 - Responder conversa pendente aceita antes; responder conversa de colega passa a conversa para quem respondeu (`RecordsTeamMessage`).
 - Com WhatsApp configurado e conversa não simulada: confere número de envio e janela de 24 h; a mensagem nasce `pending` e `DeliverWhatsappMessage` sai depois do commit.
-- Sem `WHATSAPP_TOKEN` ou em simulação: a mensagem só fica gravada, sem situação de entrega.
+- Empresa sem token gravado em Configurações → WhatsApp, ou em simulação: a mensagem só fica gravada, sem situação de entrega; o Chat mostra "Não enviada: WhatsApp não configurado nesta empresa".
+- O token é o da empresa em que a mensagem nasceu, lido a cada chamada (`TenantWhatsappCloudApi`), inclusive no job.
 - Fora da janela: só modelo (`SendTemplateMessage`); o modelo sai pelo número a que pertence e a conversa passa para esse número.
 - Número de envio: o da conversa enquanto ativo, senão o padrão ativo (`Conversation::sendingNumber()`).
 - Texto sai com o nome de quem responde em negrito na primeira linha (até 80 caracteres); o corpo gravado fica como digitado.
@@ -171,7 +188,7 @@ Implementação: `ConversationStateResource`.
 |---|---|---|
 | `atendente` | 10 | nenhuma |
 | `gerente` | 20 | `excluir_registros`, `gerenciar_usuarios`, `ver_papeis`, `ensinar_ia`, `exportar_contatos`, `unir_contatos` |
-| `administrador` | 30 | as do gerente + `gerenciar_papeis`, `gerenciar_whatsapp` |
+| `administrador` | 30 | as do gerente + `gerenciar_papeis`, `gerenciar_whatsapp`, `configurar_whatsapp` |
 | `super_admin` | 40 | todas; passa em toda checagem (`Gate::before`) |
 
 | Recurso | Ver, criar, editar | Excluir / restaurar |
@@ -181,6 +198,7 @@ Implementação: `ConversationStateResource`.
 | papéis (`RolePolicy`) | ver: `ver_papeis` ou `gerenciar_papeis`; alterar: `gerenciar_papeis` e nível do papel até o próprio | idem, nunca papel de sistema |
 | números e modelos do WhatsApp (`WhatsappRegistryPolicy`) | `gerenciar_whatsapp` | `gerenciar_whatsapp` |
 | conhecimento da IA (`AiKnowledgePolicy`) | `ensinar_ia` | `ensinar_ia` |
+| Configurações → WhatsApp e tutorial (`SettingPolicy`) | `configurar_whatsapp` | — |
 | exportar e-mails / unir contatos (`ContactPolicy`) | `exportar_contatos` / `unir_contatos` | — |
 
 - Para estender: nova permissão entra em `App\Enums\Permission`, em `UserRole::permissions()` e num método de instalação de `InitialContent`.

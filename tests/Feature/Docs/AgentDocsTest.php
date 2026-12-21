@@ -233,3 +233,62 @@ test('the sentence about the test database now covers the company databases the 
         ->toContain('leitura (`SELECT`, tinker só leitura)')
         ->toContain('`migrate` para frente quando a tarefa pede uma migration nova');
 });
+
+test('no set of documents keeps a statement of the WhatsApp of the environment', function (string $set) {
+    skipWithoutLocalIndex(...agentDocSets()[$set]);
+
+    $text = agentDocSet($set);
+
+    $token = 'WHATSAPP_'.'TOKEN';
+
+    $old = [
+        'the token of the environment' => $token,
+        'Meta talking to the n8n' => 'Meta ──webhook──> '.'n8n',
+        'the n8n passing the webhook on' => 'o n8n '.'repassa',
+        'the entrance only through the n8n' => 'a entrada é o '.'repasse do n8n',
+        'no route for the verification of Meta' => 'não há rota de '.'verificação da Meta',
+        'the central database with five tables' => '`tenants`, `domains`, `jobs`, '.'`job_batches`',
+        'eight permissions installed' => 'instala 8 '.'permissões',
+    ];
+
+    foreach ($old as $what => $statement) {
+        expect(str_contains($text, $statement))->toBeFalse("[{$set}] still states {$what}: \"{$statement}\".");
+    }
+})->with(array_keys(agentDocSets()));
+
+test('each set of documents describes the WhatsApp of the company', function (string $set) {
+    skipWithoutLocalIndex(...agentDocSets()[$set]);
+
+    $text = agentDocSet($set);
+
+    $expected = [
+        'the settings screen' => 'Configurações → WhatsApp',
+        'the tutorial' => 'Tutorial da Meta',
+        'the permission of the screen' => 'configurar_whatsapp',
+        'the webhook of the company' => '/webhooks/whatsapp',
+        'the signature check' => 'VerifyMetaSignature',
+        'the job that asks the AI' => 'TriggerAiReply',
+        'the central table of numbers' => 'whatsapp_number_owners',
+        'the folder of the WhatsApp Actions' => 'app/Actions/Whatsapp',
+        'the health route on any host' => '`/up`',
+    ];
+
+    foreach ($expected as $what => $piece) {
+        expect(str_contains($text, $piece))->toBeTrue("[{$set}] does not describe {$what} ({$piece}).");
+    }
+})->with(array_keys(agentDocSets()));
+
+test('the owner guide takes the WhatsApp of the company out of the scope still to come', function () {
+    $guide = agentDoc('CLAUDE.md');
+
+    $start = strpos($guide, '## Fora de escopo até nova fase');
+
+    expect($start)->not->toBeFalse();
+
+    $end = strpos($guide, "\n## ", (int) $start + 1);
+    $outOfScope = substr($guide, (int) $start, ($end === false ? strlen($guide) : $end) - (int) $start);
+
+    expect($outOfScope)->not->toContain('WhatsApp e IA por '.'empresa')
+        ->toContain('IA por empresa')
+        ->and(substr_count(substr($guide, 0, (int) $start), 'WhatsApp da empresa'))->toBeGreaterThanOrEqual(1);
+});

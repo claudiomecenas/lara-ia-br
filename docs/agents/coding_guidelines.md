@@ -28,9 +28,10 @@
 ### 5. Mudança de estado: transação, trava de linha, exceção de domínio
 
 - Dentro de `DB::transaction`, a linha é relida com `lockForUpdate` pelo trait `LocksConversation` (`AcceptConversation`, `TransferConversation`, `RecordAiMessage`) ou `LocksContact` (Actions de `app/Actions/Contacts`).
-- Pré-condição violada lança `ConversationActionNotAllowed` ou `ContactActionNotAllowed` com mensagem em português.
+- Pré-condição violada lança `ConversationActionNotAllowed` ou `ContactActionNotAllowed` com mensagem em português; as Actions de `app/Actions/Whatsapp` lançam `WhatsappActionNotAllowed`, que a tela converte em aviso.
+- Gravação em duas conexões (Actions de número do WhatsApp): a linha central (`WhatsappNumberRegistry`) primeiro, dentro de uma transação da conexão central (`WhatsappNumberRegistry::connection()->transaction`) que envolve a gravação na empresa; o índice único decide a corrida.
 - A API devolve 409 com a mensagem (`bootstrap/app.php`).
-- Job de entrega sai depois do commit: `DeliverWhatsappMessage::dispatch($id)->afterCommit()` (`SendAgentMessage`, `SendTemplateMessage`, `RetryMessageDelivery`).
+- Job de entrega sai depois do commit: `DeliverWhatsappMessage::dispatch($id)->afterCommit()` (`SendAgentMessage`, `SendTemplateMessage`, `RetryMessageDelivery`); do mesmo jeito, `HandleMetaWebhook` despacha `TriggerAiReply` depois do commit.
 
 ### 6. Models com atributos PHP e modo estrito
 
@@ -41,16 +42,19 @@
 
 ### 7. Integração externa atrás de interface, com implementação "não configurada"
 
-- Interface em `app/Services/<Nome>/` e escolha da implementação em `AppServiceProvider::register()` conforme a configuração.
+- Interface em `app/Services/<Nome>/` e escolha da implementação em `AppServiceProvider::register()` conforme a configuração. No WhatsApp a interface é ligada a um cliente por empresa que não guarda credencial: a cada chamada lê `TenantSettings` e entrega à implementação real ou à não configurada.
 
 | Interface | Configurada | Sem configuração |
 |---|---|---|
-| `WhatsappCloudApi` | `GraphWhatsappCloudApi` | `UnconfiguredWhatsappCloudApi` |
+| `WhatsappCloudApi` (via `TenantWhatsappCloudApi`) | `GraphWhatsappCloudApi` com o token da empresa | `UnconfiguredWhatsappCloudApi` (empresa sem token) |
+| `WhatsappAccountApi` (via `TenantWhatsappAccountApi`) | `GraphWhatsappAccountApi` | `UnconfiguredWhatsappAccountApi` (empresa sem token ou conta) |
 | `N8nClient` | `HttpN8nClient` | `UnconfiguredN8nClient` |
 | `ConversationSummarizer` | `ClaudeConversationSummarizer` | `NullConversationSummarizer` |
 | `SpeechToText` | `GeminiSpeechToText`, `OpenAiSpeechToText`, `FallbackSpeechToText` | `UnavailableSpeechToText` |
 
-- Os testes trocam pela versão falsa de `tests/Support` (`FakeWhatsappCloudApi`, `FakeN8nClient`).
+- Os testes trocam pela versão falsa de `tests/Support` (`FakeWhatsappCloudApi`, `FakeWhatsappAccountApi`, `FakeN8nClient`); nenhum teste chama a Meta nem o n8n de verdade (`Http::fake`, conferido em `RepositoryAuditTest`).
+- `WhatsappAccountApi` não é chamada de `app/Filament`, `app/Livewire` nem `app/Http`: só pelas Actions de `app/Actions/Whatsapp` (`RepositoryAuditTest`).
+- Credencial em parâmetro leva `#[SensitiveParameter]` (`SaveWhatsappCredentials`, `TenantSettings::setWhatsappToken`); token e segredo nunca vão a log, tela ou texto de erro.
 
 ### 8. Livewire sem model em propriedade pública
 
@@ -58,7 +62,7 @@
 
 ### 9. Autorização por permissão e nível, nunca por nome de papel
 
-- Policies em `app/Policies` checam `App\Enums\Permission` (`RecordPolicy::delete` → `DeleteRecords`; `UserPolicy` → `ManageUsers` + `RoleHierarchy::outranks`).
+- Policies em `app/Policies` checam `App\Enums\Permission` (`RecordPolicy::delete` → `DeleteRecords`; `UserPolicy` → `ManageUsers` + `RoleHierarchy::outranks`; `SettingPolicy::configureWhatsapp` → `ConfigureWhatsapp`, 9 permissões no total).
 - Única exceção: `Gate::before` do Super Admin em `AppServiceProvider`.
 - A etapa da IA é marcada por `stages.handled_by_ai`, não pelo nome (`Stage::aiStage()`, `Conversation::isHandledByAi()`).
 

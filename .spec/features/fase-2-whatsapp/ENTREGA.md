@@ -44,6 +44,7 @@ Decisões de construção da fase 9, além do plano:
 | Fase 9 (T23 a T26) | 2.998 esperados (saldo de +42: `WhatsappSettingsPageTest.php` 23, sendo 2 casos do dataset de papéis recusados e 4 do dataset dos erros da Meta; `WhatsappTutorialPageTest.php` 9, sendo 2 casos do dataset de papéis recusados; `WhatsappSecretsLeakTest.php` 10, sendo 2 casos do dataset de envio com falha; `RepositoryAuditTest.php` e `ExportContactsPermissionTest.php` sem teste novo) | não medida dentro da sessão (ver nota) | a anotar a partir do portão 2 do ralph |
 | Fase 10 (T27 a T29) | 3.049 esperados (saldo de +51: `ImportMetaPhoneNumbersTest.php` 11, sendo 2 casos do dataset do que falta e 2 do dataset dos erros da Meta; `ImportMetaTemplatesTest.php` 8; `MetaTemplateEligibilityTest.php` 16, sendo 13 casos do dataset dos motivos e 2 do dataset das variáveis; `WhatsappNumberResourceTest.php` +7, sendo 2 casos do dataset de papéis; `WhatsappTemplateResourceTest.php` +9, sendo 4 casos do dataset de papéis) | não medida dentro da sessão (ver nota) | a anotar a partir do portão 2 do ralph |
 | Fase 12 (T31 e T32) | saldo de +15 sobre a fase 11: `WhatsappDocsTest.php` 14, sendo 3 casos de cada um dos dois datasets dos três documentos; `AiWorkflowJsonTest.php` +1 (o retrato dos nós de mídia; os testes alterados não mudam a contagem) | não medida dentro da sessão (ver nota) | a anotar a partir do portão 2 do ralph |
+| Fase 13 (T33 e T34) | 3.092 esperados (saldo de +7 sobre a fase 12: `AgentDocsTest.php` +7, sendo 3 casos de cada um dos dois datasets dos três conjuntos de documentos e 1 teste do "Fora de escopo") | não medida dentro da sessão (ver "Duração final") | a anotar a partir do portão 2 do ralph |
 
 Nota da fase 1: a suíte completa rodou uma vez nesta sessão, para a linha de base. Depois das mudanças rodaram só os arquivos tocados pela fase e os que cobrem o código alterado (`tests/Tenancy/HostRoutingTest.php`, `tests/Feature/Console/ScheduleTest.php`, `HarvestContactEmailsTest.php`, `WatchAiRepliesTest.php`, `tests/Tenancy/TimezoneIsolationTest.php`: 74 testes, todos verdes), mais PHPStan (0 erros) e Pint (sem ajuste). A instrução do orquestrador (ralph) proíbe rodar a suíte completa de novo dentro da sessão, porque o portão 2 dele a roda logo depois; a duração da suíte ao fim desta fase é a que o portão 2 informar e não está registrada aqui.
 
@@ -146,6 +147,29 @@ Decisões de construção da fase 12, além do plano:
 - `docs/ia/workflow.md` ganhou a seção "Quando o sistema aciona o workflow" (job com 3 tentativas, 10 s e 30 s; a duplicada não aciona; a rede de segurança) e a seção "Limitação até a fase 3: a IA responde por uma empresa só", com o passo de operação. A linha da credencial `Meta WhatsApp (Bearer)` deixou de citar a variável de ambiente que saiu na fase 3.
 - `docs/envio-whatsapp.md` foi renumerado: a seção do `.env` virou "Configurações → WhatsApp" e entrou a seção "Webhook da empresa" (passo 3); as referências a "passo N" no texto acompanharam. Em `docs/dominio.md` só a frase do "Sem token" mudou, como o plano pede; a frase sobre os avisos chegarem por `POST /whatsapp/inbound` (o item "Situação de entrega", logo acima) ficou como estava e deixou de ser exata: fica para T33 ou para o dono decidir.
 
+### Duração final
+
+Medidas do portão 2 do `ralph.sh` (`vendor/bin/sail test --compact`, mesma máquina), lidas em `.phases/logs/phase-NN.test-1.log`. As fases 1 a 3 rodaram numa execução anterior do `ralph.sh`, cujos registros não estão mais em `.phases/logs/`: a duração delas não ficou guardada.
+
+| Medida | Testes | Afirmações | Duração (Pest) | Diferença contra a linha de base (706,2 s) |
+|---|---|---|---|---|
+| Linha de base (T01) | 2.682 | 11.871 | 706,2 s | — |
+| Fim da fase 4 | 2.826 | 12.389 | 713,2 s | +7,0 s (+1,0 %) |
+| Fim da fase 5 | 2.845 | 12.785 | 750,3 s | +44,1 s (+6,2 %) |
+| Fim da fase 6 | 2.866 | 12.873 | 761,1 s | +54,9 s (+7,8 %) |
+| Fim da fase 7 | 2.918 | 13.107 | 775,3 s | +69,1 s (+9,8 %) |
+| Fim da fase 8 | 2.956 | 13.231 | 766,9 s | +60,7 s (+8,6 %) |
+| Fim da fase 9 | 2.997 | 13.501 | 771,9 s | +65,7 s (+9,3 %) |
+| Fim da fase 10 | 3.048 | 13.728 | 768,9 s | +62,7 s (+8,9 %) |
+| Fim da fase 11 | 3.070 | 13.918 | 802,2 s | +96,0 s (+13,6 %) |
+| Fim da fase 12 (última medida antes desta sessão) | 3.085 | 14.032 | 503,9 s | −202,3 s (−28,6 %) |
+| Fim da fase 13 | 3.092 esperados | — | a que o portão 2 desta fase informar | — |
+
+- Duração final registrada: 503,9 s (fim da fase 12) contra 706,2 s da linha de base. A fase 13 só acrescenta 7 casos de leitura de documentos (o arquivo inteiro roda em cerca de 2,5 s), então o portão 2 desta fase deve ficar na mesma ordem.
+- A queda da fase 12 (de cerca de 800 s para 504 s) não veio de mudança na suíte: a fase 12 só mexeu em documentos e acrescentou 15 testes de leitura de arquivo. É variação da máquina entre as rodadas; vale medir de novo antes de tirar conclusão. A tendência das fases 4 a 11 foi de +1 % a +14 % sobre a linha de base, com 403 testes a mais (+15 %).
+- Os bancos de empresa da suíte continuam criados uma vez por rodada (RNF-09): nenhum teste novo da fase cria banco.
+- Nesta sessão (fase 13), pela instrução do orquestrador, a suíte completa não rodou: rodaram juntos `tests/Feature/Docs` e `tests/Feature/Config` (144 testes, verdes), PHPStan, Pint e `npm run build`.
+
 ## Testes alterados ou removidos
 
 Todo teste existente alterado ou removido, com o comportamento que deixou de existir (RF-65).
@@ -180,6 +204,24 @@ Os outros testes de `AiWorkflowJsonTest.php` citados no plano (o das credenciais
 
 Na fase 11 nenhum teste existente foi alterado nem removido: `RepositoryAuditTest.php` só ganhou testes novos (e as importações que eles usam) e `IsolationMatrixTest.php` ficou igual. Na fase 10 nenhum teste foi removido e nenhuma afirmação existente mudou além da linha acima: `WhatsappNumberResourceTest.php` e `WhatsappTemplateResourceTest.php` só ganharam testes novos (e as importações e helpers que eles usam). Na fase 9 nenhum teste foi removido e nenhuma afirmação existente mudou além das listas acima; entraram `WhatsappSettingsPageTest.php`, `WhatsappTutorialPageTest.php` e `WhatsappSecretsLeakTest.php`. Na fase 8 nenhum teste existente foi alterado nem removido: só entraram `tests/Feature/Services/WhatsappAccountApiTest.php`, `tests/Feature/Actions/Whatsapp/TestWhatsappConnectionTest.php` e o fake `tests/Support/FakeWhatsappAccountApi.php`. Na fase 7 nenhum teste foi removido e, além das listas acima, nenhuma afirmação existente mudou: `WhatsappNumberResourceTest.php` e `RepositoryAuditTest.php` só ganharam testes novos (e as importações que eles usam), e `TestTenants::cleanCentral()` passou a esvaziar também `whatsapp_number_owners`. Na fase 6 nenhum teste existente foi alterado nem removido: `InboundTest.php`, `WatchAiRepliesTest.php` e `WhatsappWebhookIsolationTest.php` só ganharam um teste novo cada (e as importações que eles usam), e `tests/Support/FakeN8nClient.php` só ganhou `failingTimes(int)`, sem mudar o que já oferecia. Nenhum teste foi removido na fase 2, na fase 3, na fase 4 nem na fase 5. Na fase 5 nenhuma afirmação de teste existente mudou: em `tests/Feature/Http/MetaWebhookReceivingTest.php` o helper `metaTextValue()` ganhou o parâmetro opcional `$phoneNumberId` (padrão igual ao valor fixo de antes, então os 4 testes da fase 4 continuam iguais), e no mesmo arquivo e em `tests/Tenancy/WhatsappWebhookIsolationTest.php` só entraram testes novos. Na fase 4 nenhum teste existente mudou: `tests/Pest.php` só ganhou os helpers `metaWebhookEnvelope()` e `signedMetaPost()`. Em `tests/Feature/Jobs/DeliverWhatsappMessageTest.php` e `tests/Feature/Jobs/ProcessInboundMediaTest.php` só entraram casos novos; os existentes não mudaram.
 
+### Conferência contra a lista esperada do RF-65
+
+Conferido com `git diff --diff-filter=MD c2cb592 -- tests` (o commit da linha de base): 22 arquivos de `tests/` existentes foram alterados e nenhum foi removido; 32 arquivos novos entraram (de 243 para 275 arquivos PHP). Dos 22, os que só ganharam testes, casos ou helpers, sem mudar afirmação existente, são `InboundTest.php`, `RepositoryAuditTest.php` (além das duas listas de páginas acima), `ScheduleTest.php`, `WatchAiRepliesTest.php`, `AgentDocsTest.php`, `WhatsappNumberResourceTest.php`, `WhatsappTemplateResourceTest.php`, `DeliverWhatsappMessageTest.php`, `ProcessInboundMediaTest.php`, `tests/Pest.php`, `tests/Support/FakeN8nClient.php` e `tests/Support/TestTenants.php` (`cleanCentral()` passou a esvaziar também `whatsapp_number_owners`).
+
+| Item da lista esperada do RF-65 | Onde está na tabela acima |
+|---|---|
+| os dois testes de "nenhuma página nova" (`RepositoryAuditTest.php:190,220`) | T23 e T25: o teste "the panel has the pages and the Resources it had before the phase" ganhou `WhatsappSettings` e `WhatsappTutorial`. O segundo teste citado (linha 220, "no folder of pages or Resources was added to the panel") não mudou: as páginas novas ficam na pasta de páginas que já existia e nenhum Resource novo entrou |
+| os testes do fluxo com o webhook da Meta no n8n (`AiWorkflowJsonTest.php:48,183,402,412`) | as quatro linhas T32 de "has the simulation entry…", "forwards messages…", "builds the url of the whatsapp inbound node…" e "builds the url of every other api node…" |
+| o token por configuração (`WhatsappCloudApiTest.php:12`) | as duas linhas T07 de `WhatsappCloudApiTest.php` |
+| a lista de chaves do `.env.example` (`EnvExampleTest.php:66`) | a linha T07 de `EnvExampleTest.php` |
+| o teste do esquema central (RF-46) | as três linhas T18 de `CentralSchemaTest.php` |
+| a lista de caminhos de `HostRoutingTest.php:90`, sem `/up` (RF-63) | a linha T02 |
+| o texto da marca do Chat (`WhatsappSendingTest.php:165`) | a linha T09 |
+
+Fora da lista esperada (cada um com o comportamento na tabela acima): `InitialContentTest.php` (2 testes) e `UserRoleTest.php` (a nona permissão, RF-07), `MigrateTenantsTest.php` (a mesma lista do esquema central, repetida), `ExportContactsPermissionTest.php` (o grupo "Configurações" no menu, UI-01) e três testes de `AiWorkflowJsonTest.php` além dos quatro previstos ("keeps every setting in the Configuração node…", linha 96; "reads the address of the body only from the webhook…"; "documents the address rule…"), já apontados nas "Open Questions" do `PLAN.md`. Nenhum teste foi apagado para a suíte passar.
+
+Na fase 13 nenhum teste existente foi alterado nem removido: `AgentDocsTest.php` só ganhou três testes novos no fim do arquivo; os das linhas 149 (aviso do `/ai-context`) e 205 (as quatro regras absolutas) passam sem mudança.
+
 ## Passos do dono
 
 Comandos e ajustes que só o dono roda. Nenhum deles foi executado por quem implementa. A lista completa está na seção "Passos do dono" do `PLAN.md` e é copiada para cá na tarefa T34; as fases anotam aqui o que for aparecendo.
@@ -195,3 +237,44 @@ Comandos e ajustes que só o dono roda. Nenhum deles foi executado por quem impl
 - Fase 10 (T27 a T29): nenhum comando para rodar agora, nenhuma migration nova e nenhuma variável nova no `.env`. "Buscar da Meta" aparece nas listas de Números do WhatsApp e de Modelos de mensagens para quem tem `gerenciar_whatsapp`; só lê a Meta (números e modelos da conta) e só funciona depois de a conta e o token estarem gravados em Configurações → WhatsApp. O número importado entra na tabela central como o cadastrado pelo formulário.
 - Fase 11 (T30): nenhum passo do dono. Só testes e a troca do lugar de dois rótulos, sem migration nem variável nova.
 - Fase 12 (T31 e T32): nenhum comando para rodar agora, nenhuma migration nova e nenhuma variável nova no `.env`. O `workflow.json` não foi publicado. Quando o dono decidir publicar o fluxo novo, a ordem importa: (1) em cada empresa atendida, gravar as credenciais em Configurações → WhatsApp e trocar, na Meta, o webhook do aplicativo para o endereço da empresa (`https://<subdomínio>.<domínio do produto>/webhooks/whatsapp`) com o código mostrado na tela; (2) só depois publicar com `vendor/bin/sail artisan ai:publish-workflow` (local), porque a publicação apaga do n8n os webhooks da Meta; (3) no n8n, apagar à mão o campo antigo `app_url` do nó "Configuração", que a publicação preserva e nenhum nó lê mais; (4) nas empresas cujas credenciais não estão no n8n, desligar "Atendida pela IA" na etapa da IA (Cadastros → Etapas), até a fase 3.
+- Fase 13 (T33 e T34): nenhum comando novo. `CLAUDE.md` e os documentos de agentes passaram a descrever o WhatsApp por empresa; a seção "Regras absolutas" do `CLAUDE.md` ficou igual, byte a byte (conferido com `git diff` contra o commit anterior). `AGENTS.md` foi atualizado no disco, mas não é versionado (`.gitignore`): não aparece no commit. Fora da lista de arquivos de T33, `docs/dominio.md` teve corrigidas as duas frases que a fase 12 deixou para T33 ou para o dono (a Meta entregando ao n8n e os avisos chegando por `POST /whatsapp/inbound`): agora dizem que a Meta entrega ao webhook da empresa e que o sistema aciona o n8n quando a conversa está com a IA. Se o dono preferir o arquivo como estava, basta reverter essas duas frases.
+
+### Lista completa (copiada do `PLAN.md`, para o dono rodar)
+
+Nenhum destes comandos foi executado por quem implementou a fase: nem `sail artisan migrate`, nem os `DROP DATABASE`, nem `migrate:fresh --seed`, nem `cache:clear`, nem a publicação do fluxo, nem nada em produção. Os passos 1 e 2 já foram feitos pelo dono antes do `ralph.sh` (a branch `feature/fase-2-whatsapp` existe e os containers estavam de pé).
+
+Antes do `ralph.sh`:
+
+1. Criar a branch a partir da `dev`: `git switch dev && git switch -c feature/fase-2-whatsapp`. Versionar a pasta `.spec/features/fase-2-whatsapp/` nela, se quiser o plano no histórico.
+2. Conferir que os containers do Sail estão de pé (`pgsql` e `redis`): a suíte depende dos dois.
+
+Depois da fase, no ambiente local:
+
+3. Tirar a linha `WHATSAPP_TOKEN=` do `.env` local (ela deixa de ser lida).
+4. Aplicar a migration central nova, para frente: `vendor/bin/sail artisan migrate`.
+5. Dar a permissão nova às empresas de exemplo. Não há migration de empresa para isso: recrie o ambiente local. O `vendor/bin/sail psql` não repassa `-c`: abra o prompt e digite as linhas.
+
+   ```
+   vendor/bin/sail psql
+   DROP DATABASE IF EXISTS empresa_exemplo;
+   DROP DATABASE IF EXISTS empresa_exemplo2;
+   \q
+   vendor/bin/sail artisan migrate:fresh --seed
+   vendor/bin/sail artisan cache:clear
+   ```
+
+   Sem recriar, só o Super Admin (`admin@example.com`) abre Configurações → WhatsApp nas empresas de exemplo.
+6. `npm run build` e, com a fila de pé (`vendor/bin/sail artisan queue:work --queue=whatsapp,media,default`), abrir `http://exemplo.localhost` (com a porta de `APP_URL`), menu Configurações → WhatsApp.
+7. Em cada empresa real: seguir o tutorial do painel, colar o identificador da conta, o token e o segredo do aplicativo na tela, usar "Testar conexão", copiar o endereço de webhook e o código de verificação para o aplicativo da Meta e assinar o campo de mensagens. As capturas de tela do tutorial são suas: os lugares estão marcados na página.
+8. No n8n (só o dono): publicar o fluxo de `docs/ia/workflow.json`; tirar do aplicativo da Meta o webhook que apontava para o n8n; manter a credencial `Meta WhatsApp (Bearer)` e a `X-Integration-Secret` da empresa que a IA atende. Nas outras empresas, desligar "atendida pela IA" na etapa, pela tela de Etapas.
+9. Em produção (só o dono): `php artisan migrate --force`; conferir que `QUEUE_CONNECTION` não é `sync` e que o worker atende a fila `default`; tirar `WHATSAPP_TOKEN` do `.env`. Não há migration de empresa nesta fase.
+
+## Confirmações finais
+
+- **n8n.** Nenhuma tarefa rodou `ai:publish-workflow`, chamou a API do n8n ou leu, publicou ou alterou workflow ou credencial do n8n. O `docs/ia/workflow.json` foi editado só como arquivo (fase 12). Nos testes, o cliente do n8n é o falso ou fica sem configuração (`N8N_PLATFORM_SECRET` vazio no `phpunit.xml`), e toda chamada HTTP passa por `Http::fake` (auditoria do RF-67 em `RepositoryAuditTest.php`). Conferido também nos registros das sessões em `.phases/logs/` (fases 4 a 13): nenhum comando de `ai:publish-workflow`, `curl` ou chamada ao n8n foi executado; as menções a `graph.facebook.com` são o código escrito de `GraphWhatsappAccountApi`, nunca uma chamada.
+- **Meta.** Nenhuma chamada a `graph.facebook.com` foi feita: os clientes da Meta só rodaram nos testes, com `Http::fake` ou com os falsos `FakeWhatsappCloudApi` e `FakeWhatsappAccountApi`.
+- **Capturas de tela.** Nenhum arquivo de imagem entrou no diff da fase (`git diff --name-only c2cb592` sem `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp` nem `.svg`). O tutorial traz só os lugares marcados para as capturas do dono.
+- **Dados de exemplo.** Tokens, segredos, ids de conta e de número, telefones e e-mails dos testes e documentos são inventados (e-mails em `example.com`); nenhum `.env` foi lido.
+- **Banco e git.** Nenhum `migrate`, `migrate:fresh`, `db:seed`, `tenants:*`, `DROP`, `DELETE`, `UPDATE` ou `TRUNCATE` contra o ambiente local; só a suíte recriou esquema, no banco `testing` e nos bancos `teste_empresa_*`. Todos os commits estão na branch `feature/fase-2-whatsapp`; nenhum `merge`, nenhum `push`, nada na `main`.
+- **Portões da última fase.** `tests/Feature/Docs` e `tests/Feature/Config` (144 testes) verdes, PHPStan nível 7 com 0 erros, Pint sem ajuste pendente e `npm run build` com código 0 nesta sessão; a suíte inteira é o portão 2 do `ralph.sh`, logo depois.
+- **Próximo passo.** A fase para no último commit local. `merge` (`feature/fase-2-whatsapp → dev → main`) e `push` só com autorização escrita do dono.

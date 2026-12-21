@@ -6,7 +6,7 @@
 
 ### Purpose
 
-O sistema (nome em `config('app.name')`, padrão `Lara.IA` em `config/app.php`) atende clientes pelo WhatsApp para várias empresas na mesma instalação: cada empresa tem um banco PostgreSQL e um subdomínio próprios (`stancl/tenancy` 3.x, `App\Models\Tenant`), recebe as mensagens encaminhadas pelo n8n, deixa a primeira etapa com uma IA orquestrada no n8n (nome visível em `config('services.n8n.ai_name')`, padrão `IA`) e entrega a conversa à equipe num quadro Kanban e num Chat dentro do painel Filament em `/admin`.
+O sistema (nome em `config('app.name')`, padrão `Lara.IA` em `config/app.php`) atende clientes pelo WhatsApp para várias empresas na mesma instalação: cada empresa tem um banco PostgreSQL e um subdomínio próprios (`stancl/tenancy` 3.x, `App\Models\Tenant`), recebe as mensagens da Meta direto no webhook de cada empresa (`/webhooks/whatsapp`), deixa a primeira etapa com uma IA orquestrada no n8n (nome visível em `config('services.n8n.ai_name')`, padrão `IA`) e entrega a conversa à equipe num quadro Kanban e num Chat dentro do painel Filament em `/admin`.
 
 ### Business problem
 
@@ -16,16 +16,17 @@ O sistema (nome em `config('app.name')`, padrão `Lara.IA` em `config/app.php`) 
 - Equipe sem fila visível: pendentes por pessoa (`Conversation::pendingFor`), quadro e Chat (`App\Filament\Pages\Atendimento`, `Chat`), avisos em tempo real no canal privado da empresa, `atendimento.{id da empresa}` (`App\Support\TenantChannel`).
 - IA calada sem ninguém notar: `ai:watch-replies` marca `conversations.ai_reply_failed_at`, registra evento e manda e-mail (`AiReplyFailedMail`).
 - Resposta da equipe fora das regras da Meta: texto livre só dentro de 24 h do último recebimento (`Conversation::WHATSAPP_WINDOW_HOURS`); fora disso, só modelo aprovado (`SendTemplateMessage`).
-- Dados de uma empresa vistos por outra: banco, cache, arquivos, fila, sessão, canal de tempo real e segredo da API seguem a empresa do host (`config/tenancy.php`, `TenancyServiceProvider`); `tests/Tenancy/IsolationMatrixTest.php` fixa 11 pontos de separação.
+- Dados de uma empresa vistos por outra: banco, cache, arquivos, fila, sessão, canal de tempo real e segredo da API seguem a empresa do host (`config/tenancy.php`, `TenancyServiceProvider`); `tests/Tenancy/IsolationMatrixTest.php` fixa 11 pontos de separação e `tests/Tenancy/WhatsappIsolationMatrixTest.php` mais 9 do WhatsApp.
+- WhatsApp de cada empresa: credenciais próprias na tela Configurações → WhatsApp (`App\Filament\Pages\WhatsappSettings`, permissão `configurar_whatsapp`), com tutorial (`WhatsappTutorial`), "Testar conexão" e "Buscar da Meta" em Números e Modelos; um id de número da Meta pertence a uma só empresa (tabela central `whatsapp_number_owners`).
 - Cadastro de contato espalhado: e-mails colhidos das conversas (`contacts:harvest-emails`), outros números (`contact_phones`), união de duplicados (`MergeContacts`), exportação de e-mails (`MarketingEmailExportController`).
 
 ### Consumers and integrations
 
 | System | Role |
 |---|---|
-| Equipe da empresa (navegador) | Usa o painel Filament `admin` em `subdominio.dominio-do-produto/admin`; login próprio (`App\Filament\Auth\Login`) |
-| n8n | Chama `POST/GET /api/integrations/*` com `X-Integration-Secret` da empresa; recebe do sistema o webhook de simulação e de "Fazer a IA responder" com `X-Platform-Secret` (`N8N_PLATFORM_SECRET`) |
-| Meta WhatsApp Cloud API | Envio de texto, mídia e modelo e download de mídia (`GraphWhatsappCloudApi`, `graph.facebook.com`) |
+| Equipe da empresa (navegador) | Usa o painel Filament `admin` em `subdominio.dominio-do-produto/admin`; login próprio (`App\Filament\Auth\Login`); menu em quatro grupos (o da IA, Cadastros, Marketing e Configurações) |
+| n8n | Chama `POST/GET /api/integrations/*` com `X-Integration-Secret` da empresa; recebe do sistema, com `X-Platform-Secret` (`N8N_PLATFORM_SECRET`), o acionamento da IA (job `TriggerAiReply`, quando chega mensagem numa conversa com a IA), o de "Fazer a IA responder" e o de simulação. Não recebe nada da Meta |
+| Meta WhatsApp Cloud API | Envia ao webhook de cada empresa as mensagens e os avisos de entrega, assinados com o segredo do aplicativo; recebe o envio de texto, mídia e modelo e o download de mídia com o token da empresa (`GraphWhatsappCloudApi`, `graph.facebook.com`) e as leituras de "Testar conexão" e "Buscar da Meta" (`GraphWhatsappAccountApi`) |
 | Anthropic (Claude) | Sugestão de resumo da conversa (`ClaudeConversationSummarizer`) |
 | Gemini e OpenAI | Transcrição de áudio recebido; Gemini primeiro, OpenAI de reserva (`FallbackSpeechToText`) |
 | AWS S3 | Mídia das mensagens e imagens de mensagens rápidas (disco `s3`) |
@@ -35,14 +36,14 @@ O sistema (nome em `config('app.name')`, padrão `Lara.IA` em `config/app.php`) 
 
 ### Macro flow
 
-1. A Meta entrega o webhook ao n8n; o n8n repassa o objeto `value` a `POST /api/integrations/whatsapp/inbound` no host da empresa.
-2. `IdentifyTenantByHost` inicia a empresa pelo subdomínio (host desconhecido ou empresa não pronta: 404); `EnsureIntegrationSecret` confere o segredo gravado em `settings` do banco dela.
+1. A Meta entrega o webhook a `POST /webhooks/whatsapp` no subdomínio da empresa.
+2. `IdentifyTenantByHost` inicia a empresa pelo subdomínio (host desconhecido ou empresa não pronta: 404); `VerifyMetaSignature` confere `X-Hub-Signature-256` com o segredo do aplicativo gravado em `settings` do banco dela (sem segredo: 404; assinatura errada: 401); `HandleMetaWebhook` passa cada mensagem e cada aviso de entrega às Actions de recebimento.
 3. `ReceiveWhatsappMessage` normaliza o telefone, trava por telefone (`pg_advisory_xact_lock`), acha ou cria o contato, usa a conversa aberta ou abre uma na etapa da IA e grava a mensagem (`RecordInboundMessage`).
 4. Mídia (áudio, imagem, PDF) vai para a fila `media` (`ProcessInboundMedia`): download na Meta, gravação no S3, transcrição do áudio.
-5. A resposta HTTP leva o estado da conversa; com a IA, leva também histórico, conversas anteriores, conhecimento em vigor e limites.
-6. O n8n gera a resposta, envia pelo WhatsApp e grava em `POST .../ai-messages`; depois chama `.../handoff` (resumo como nota, conversa vai para a etapa que recebe a entrega) ou `.../close` (motivo e resumo).
+5. Mensagem nova numa conversa aberta com a IA despacha, depois do commit, o job `TriggerAiReply` (fila `default`), uma vez por conversa por lote; ele aciona o webhook do n8n com `conversation_id`, `message_id` e `company_url`. Mensagem duplicada não aciona de novo.
+6. O n8n lê a conversa pela API `integrations/*`, gera a resposta, envia pelo WhatsApp e grava em `POST .../ai-messages`; depois chama `.../handoff` (resumo como nota, conversa vai para a etapa que recebe a entrega) ou `.../close` (motivo e resumo).
 7. A equipe é avisada (`ConversationHandedOff`, `MessageReceived`), aceita ou responde pelo Chat; a resposta vira `Message` `outbound` pendente e `DeliverWhatsappMessage` (fila `whatsapp`) entrega pela Meta.
-8. Os status de entrega voltam pelo mesmo endpoint de entrada (`statuses`) e avançam `messages.delivery_status`.
+8. Os avisos de entrega voltam pelo mesmo webhook da empresa (`statuses`) e avançam `messages.delivery_status`.
 9. Estado final: conversa fechada com motivo e resumo (`CloseConversation` ou `CloseConversationByAi`); fechamento é definitivo, e nova mensagem do contato abre outra conversa.
 
 ### Out of scope
@@ -50,8 +51,9 @@ O sistema (nome em `config('app.name')`, padrão `Lara.IA` em `config/app.php`) 
 - Painel e usuário de plataforma: o domínio central responde só a view `central` (`bootstrap/app.php`); Super Admin é papel dentro da empresa (`UserRole::SuperAdmin`).
 - Cadastro da empresa pela web: não há rota de cadastro em `routes/web.php`; empresa nasce por `tenants:create` (`App\Actions\Tenants\CreateTenant`).
 - Geração da resposta da IA e envio dela ao WhatsApp: ficam no n8n (`docs/ia/workflow.json`); o sistema só grava o que o n8n informa (`RecordAiMessage`) e ignora status de mensagens que não enviou (`RecordWhatsappStatuses`).
-- Webhook direto da Meta: não há rota de verificação da Meta; a entrada é o repasse do n8n (`WhatsappInboundRequest`).
-- Credenciais por empresa para WhatsApp e IA: `WHATSAPP_TOKEN`, chaves de IA, `N8N_AI_NAME` e `AI_*` vêm de `config/services.php` (ambiente), iguais para todas as empresas.
+- Credenciais por empresa para a IA: chaves de IA, `N8N_AI_NAME` e `AI_*` vêm de `config/services.php` (ambiente), iguais para todas as empresas; a IA responde só pela empresa cujas credenciais estão no n8n. As do WhatsApp já são da empresa.
+- Apagar credencial do WhatsApp pela tela, criar modelo na Meta e cadastro embutido da Meta: "Testar conexão" e "Buscar da Meta" só leem.
+- A rota `POST /api/integrations/whatsapp/inbound` continua, sem mudança de formato, mas o fluxo do n8n deixou de usá-la.
 - Reações do WhatsApp: ignoradas (`InboundResult::ignored`).
 
 ## Related documents
