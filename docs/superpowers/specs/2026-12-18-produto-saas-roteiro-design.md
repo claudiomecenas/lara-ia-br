@@ -167,6 +167,38 @@ Os tutoriais não são uma fase: o da Meta é entregue com a fase 2 e o da IA co
 
 *Chamada minha: o piloto entra antes da fase 5. O dono pediu cadastro e pagamento na primeira versão, e eles estão nela; mas o painel do dono (fase 4) já permite criar a empresa do cliente de consultoria, e semanas de uso real antes de abrir ao público valem mais do que esperar a cobrança ficar pronta. Se o dono preferir, a fase 5 passa à frente do piloto sem mudar o resto.*
 
+## Revisão de 2026-12-21 (dono)
+
+Feitas as fases 0, 1 e 2, o dono revisou o que vem depois. **Esta seção prevalece sobre a tabela de fases acima e sobre a seção "IA por empresa" onde as duas divergirem.**
+
+### Nova ordem das fases
+
+| Fase | Entrega |
+|---|---|
+| **3. Acesso do dono e Nova empresa** | Login do dono no domínio central, com dois fatores, e tela para criar empresa e ver a lista delas (descrição em `2026-12-21-produto-saas-fase-3-descricao.md`). Só o dono cria empresa até existirem planos e landing page |
+| **4. IA por empresa** | Configurações → IA; catálogo de segmentos; estilo de conversa; funções SDR e venda na conversa; fluxo único do n8n com chave de acesso por acionamento; resposta enviada pelo produto; mídia entregue ao fluxo pela API; medidor e teto; tutorial da IA |
+| **5. Catálogo de produtos** | Produtos e serviços da empresa, cadastrados pela IA a partir de uma foto (cardápio, tabela de preços) ou de uma loja virtual, conferidos pela empresa antes de valer; usados pela IA na venda |
+| **6. Agendamento** | A IA marca, remarca e cancela horários (agenda interna ou ligada a um calendário externo, a decidir na descrição da fase) |
+| **7. Follow-up e pós-venda** | Mensagens da IA ao cliente que parou de responder, dentro da janela de 24 horas; pós-venda |
+| **8. Chave própria** | "Minha própria chave", com provedor e modelo à escolha; camada de provedores no fluxo; resumo e transcrição pela chave da empresa |
+| **Depois** | Painel completo da plataforma (planos, uso, suspensão, acesso de suporte), piloto, cadastro público com landing page e cobrança, API de entrada |
+
+*Chamada minha: o piloto do cliente de consultoria pode começar logo depois da fase 4, com a empresa criada pela tela da fase 3; as fases 5 a 8 enriquecem a IA sem impedir o uso.*
+
+### Decisões do dono sobre a IA (2026-12-21)
+
+- **Funções da IA, que a empresa liga ou desliga:** SDR (qualifica e transfere ao atendimento humano, no departamento que a empresa escolher: etapa ou time de destino); venda na conversa (apresenta, tira dúvida, contorna objeção, conduz ao fechamento, usando técnicas de persuasão); agendamento; follow-up; fechamento de vendas; pós-venda. **No começo toda empresa tem todas as funções (plano completo)**; o que cada plano limita será decidido depois.
+- **Mais rico e flexível possível.** Cada segmento do catálogo traz prompt, estilo sugerido, funções sugeridas e itens iniciais de Conhecimento para a empresa completar.
+- **Estilo de conversa** escolhido pela empresa (tom formal, profissional e cordial ou descontraído; tratamento por "você" ou "senhor(a)"; uso de emoji; tamanho das respostas), **sugerido pelo segmento** (advocacia: formal) e editável.
+- **Cadastro de produtos pela IA**: ler a foto de um cardápio, ler os produtos de uma loja virtual etc. A empresa confere antes de a IA usar.
+- **Follow-up dentro da janela de 24 horas**, sem modelo da Meta: o primeiro faltando 2 horas para a janela fechar e o último faltando 60 minutos. A empresa escolhe os textos na configuração da IA, a partir de modelos de sugestão do produto. *Pergunta em aberto: quantos follow-ups são (o dono citou "o primeiro" e "o terceiro") e quando sai o do meio.* Depois que a janela fecha, só modelo aprovado da Meta, pago pela empresa; por isso pós-venda de dias depois depende de modelo.
+- **Segmentos do catálogo** (lista do dono, a completar): delivery de comida; restaurante com mesa; restaurante com mesa e delivery; hospedagem por temporada (Airbnb); pousadas, hotéis e resorts; escolas; escolas de artes marciais, de música e de artes; oficina mecânica; revenda de carros e motos; farmácia e drogaria; estética automotiva; funilaria; autopeças e equipadora de veículos; loja de roupas (atacado e varejo); consultório médico; consultório odontológico; agência de turismo; barbearia; cabeleireiro; estúdio de massagens e cuidados; estúdio de tatuagem; e outros estabelecimentos em potencial. *Sugestões minhas para completar: advocacia, contabilidade, imobiliária, academia e personal trainer, pet shop e clínica veterinária, psicologia, nutrição, clínica de estética, salão de beleza e manicure, fotografia, buffet e eventos, floricultura, ótica, autoescola, curso de idiomas, assistência técnica de celular, materiais de construção, energia solar, corretora de seguros.*
+
+*Chamadas minhas sobre essas decisões, para as descrições das fases:*
+- *A persuasão usa só fatos que a empresa cadastrou (promoção real com prazo, vagas reais, depoimentos reais). A IA nunca inventa escassez, desconto ou depoimento. A regra fica na parte fixa e protegida do prompt, por causa do Código de Defesa do Consumidor e das denúncias que bloqueiam o número na Meta.*
+- *Segmentos de saúde e de advocacia ganham restrições fixas no modelo: a IA não dá diagnóstico, orientação clínica nem parecer jurídico, segue as regras de publicidade dos conselhos (CFM, CFO, OAB) e trata dado de saúde como dado sensível (LGPD).*
+- *Follow-up só sai quando a última mensagem é da IA e o cliente não respondeu, e para assim que ele responde ou a conversa sai da IA.*
+
 ## Infraestrutura
 
 - **Servidor separado do da Seu Transfer** (outra VPS), com PostgreSQL, Redis, Reverb, workers de fila e agenda. Domínio próprio com subdomínio curinga e certificado curinga.
