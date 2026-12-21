@@ -209,13 +209,14 @@ Sessão do painel (`auth`), no host da empresa (`routes/web.php`):
 
 #### Webhook da Meta da empresa
 
-`https://<subdominio>.<PRODUCT_DOMAIN>/webhooks/whatsapp` (`bootstrap/app.php`, `MetaWhatsappWebhookController`), só com o middleware `tenant`: fora dos grupos `web` e `api`, sem sessão, sem CSRF, sem `X-Integration-Secret` e sem limitador. Domínio central e subdomínio desconhecido: 404. Contrato formal em `.spec/features/fase-2-whatsapp/openapi.yaml`.
+`https://<subdominio>.<PRODUCT_DOMAIN>/webhooks/whatsapp` (`bootstrap/app.php`, `MetaWhatsappWebhookController`), só com o middleware `tenant`: fora dos grupos `web` e `api`, sem sessão, sem CSRF, sem `X-Integration-Secret` e sem limitador. Domínio central e subdomínio desconhecido: 404.
 
 | Method | Nome | Entrada | Resposta |
 |---|---|---|---|
 | GET | `webhooks.whatsapp` | `hub.mode`, `hub.verify_token`, `hub.challenge` | 200 com `hub.challenge` em texto quando o modo é `subscribe` e o código é o da empresa (`ConfirmMetaWebhookSubscription`); senão 403 |
 | POST | — | envelope da Meta (`object`, `entry[].changes[].field` e `value`), cabeçalho `X-Hub-Signature-256: sha256=<hmac>` | `VerifyMetaSignature`: empresa sem segredo do aplicativo 404, assinatura ausente ou errada 401 com corpo vazio; assinada: `HandleMetaWebhook`, 200 (também com item recusado, ignorado ou duplicado), 500 quando um item falhou por erro inesperado, para a Meta reenviar o lote |
 
+- Mudança com `metadata.phone_number_id` de outra empresa na tabela central `whatsapp_number_owners`: nada gravado, log `FOREIGN_NUMBER_LOG` só com o id, resposta 200 (`HandleMetaWebhook`, `tests/Tenancy/WhatsappWebhookIsolationTest.php`).
 - O endereço e o código de verificação aparecem na tela Configurações → WhatsApp da empresa.
 
 ### Message formats

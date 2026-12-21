@@ -61,12 +61,13 @@ Implementação: `ReceiveWhatsappMessage`, `RecordInboundMessage`, `InboundWhats
 | Situação | Resultado (`InboundStatus`) |
 |---|---|
 | reação | `ignored` |
+| pelo webhook da empresa: `phone_number_id` de outra empresa na tabela central | nada gravado, sem resultado (`HandleMetaWebhook`) |
 | há números cadastrados e o `phone_number_id` é desconhecido ou inativo | `invalid` ("Número não cadastrado"), com aviso por `RefusedWhatsappNumberAlerter` |
 | telefone não normalizável | `invalid` ("Telefone não reconhecido") |
 | `wamid` já gravado | `duplicate`, com a mensagem e a conversa já gravadas |
 | demais | `recorded` |
 
-- Sem nenhum número cadastrado, ou sem `phone_number_id` no evento, tudo é aceito.
+- Sem nenhum número cadastrado, ou sem `phone_number_id` no evento, tudo é aceito por `ReceiveWhatsappMessage`; no webhook, a recusa do número de outra empresa vem antes.
 - Trava por telefone: `pg_advisory_xact_lock(hashtext(telefone))` dentro da transação.
 - Contato: achado pelo telefone (lixeira incluída, e então restaurado) ou criado com origem `whatsapp`; nome de enfeite (vazio ou o próprio telefone) é trocado pelo nome do perfil.
 - Conversa: a aberta do contato; sem ela, `OpenConversation` na etapa da IA, ou na primeira etapa humana, ou erro "Nenhuma etapa ativa para receber a conversa".
@@ -81,7 +82,7 @@ Implementação: `ReceiveWhatsappMessage`, `RecordInboundMessage`, `InboundWhats
 - Entrada das mensagens e dos avisos de entrega: `/webhooks/whatsapp` no subdomínio da empresa; a Meta não fala com o n8n. A rota `POST /api/integrations/whatsapp/inbound` continua, com as mesmas Actions, mas o fluxo do n8n deixou de usá-la.
 - Verificação (`GET`): `ConfirmMetaWebhookSubscription` aceita só `hub.mode=subscribe` com o código de verificação da empresa, comparado em tempo constante (200 com `hub.challenge`; senão 403). Empresa sem código não aceita assinatura. O código é gerado pelo produto (`EnsureWhatsappVerifyToken`, 40 caracteres) e trocado por `RotateWhatsappVerifyToken` (o anterior deixa de valer na hora).
 - Recebimento (`POST`): `VerifyMetaSignature` confere `X-Hub-Signature-256` (HMAC-SHA256 do corpo bruto com o segredo do aplicativo da empresa) antes de ler o conteúdo; empresa sem segredo: 404; ausente ou errada: 401; nada é gravado.
-- `HandleMetaWebhook`: cada mudança do campo `messages` de cada entrada, na ordem; cada mensagem vai a `ReceiveWhatsappMessage` com o número que recebeu, cada aviso a `RecordWhatsappStatuses`. Outro campo grava nada. Item recusado, ignorado ou duplicado é resultado normal (200). Falha inesperada de um item vai ao log só com o id da Meta e a classe da exceção, os outros seguem e a resposta é 500, para a Meta reenviar; o que já foi gravado volta como duplicado.
+- `HandleMetaWebhook`: cada mudança do campo `messages` de cada entrada, na ordem; cada mensagem vai a `ReceiveWhatsappMessage` com o número que recebeu, cada aviso a `RecordWhatsappStatuses`. Outro campo grava nada. Mudança cujo `metadata.phone_number_id` é de outra empresa na tabela central `whatsapp_number_owners` (`WhatsappNumberRegistry::isTakenByAnother`) grava nada, mesmo antes de a empresa cadastrar algum número: log `FOREIGN_NUMBER_LOG` ("Webhook da Meta: número de outra empresa recusado") só com o id, e a Meta recebe 200. Item recusado, ignorado ou duplicado é resultado normal (200). Falha inesperada de um item vai ao log só com o id da Meta e a classe da exceção, os outros seguem e a resposta é 500, para a Meta reenviar; o que já foi gravado volta como duplicado.
 - Acionar a IA: mensagem gravada agora numa conversa aberta com a IA despacha `TriggerAiReply` depois do commit, uma vez por conversa por lote, com a mensagem mais nova. Duplicada, recusada, ignorada, conversa da equipe ou aviso de entrega não acionam. O job chama o n8n (3 tentativas, esperas de 10 s e 30 s) e não lê nem grava a conversa; se o n8n não responde, `ai:watch-replies` avisa a equipe e "Fazer a IA responder" repete o pedido.
 
 ### WhatsApp da empresa
@@ -90,7 +91,7 @@ Implementação: `ReceiveWhatsappMessage`, `RecordInboundMessage`, `InboundWhats
 - Tela Configurações → WhatsApp (`WhatsappSettings`) e tutorial Configurações → Tutorial da Meta (`WhatsappTutorial`): permissão `configurar_whatsapp` (`SettingPolicy::configureWhatsapp`).
 - "Testar conexão" (`TestWhatsappConnection`): sem token ou conta diz o que falta sem chamar a Meta; com eles, diz se o token vale, se enxerga a conta e quais números ela tem; só lê e nunca lança para quem chama.
 - "Buscar da Meta": `ListMetaPhoneNumbers` / `ImportMetaPhoneNumbers` em Números do WhatsApp e `ListMetaTemplates` / `ImportMetaTemplates` em Modelos de mensagens (só modelos aprovados e cadastráveis por `MetaTemplateEligibility`); leem a Meta de novo na importação e não escrevem nada nela. Falha de leitura vira `WhatsappActionNotAllowed` com o motivo em português, sem o token.
-- Número da Meta de uma só empresa: `RegisterWhatsappNumber`, `UpdateWhatsappNumber` e `DeleteWhatsappNumber` gravam primeiro a tabela central `whatsapp_number_owners` (`WhatsappNumberRegistry`), numa transação central que envolve a gravação na empresa; id de outra empresa é recusado com "Este número do WhatsApp já está cadastrado em outra empresa.", sem dizer qual. Excluir libera o id; número com conversas ou modelos não é excluído (a saída é desativá-lo). Desativar não mexe na tabela central.
+- Número da Meta de uma só empresa: `RegisterWhatsappNumber`, `UpdateWhatsappNumber` e `DeleteWhatsappNumber` gravam primeiro a tabela central `whatsapp_number_owners` (`WhatsappNumberRegistry`), numa transação central que envolve a gravação na empresa; id de outra empresa é recusado com "Este número do WhatsApp já está cadastrado em outra empresa.", sem dizer qual. `UpdateWhatsappNumber` lê o id antigo da linha travada (`lockForUpdate`) e, só quando o id muda, reivindica o novo e libera o antigo; `release` só apaga linha da própria empresa. Excluir libera o id; número com conversas ou modelos não é excluído (a saída é desativá-lo). Desativar não mexe na tabela central.
 
 ### Atividade e espera por resposta
 

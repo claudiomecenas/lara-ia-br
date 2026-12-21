@@ -97,7 +97,7 @@ Monolito Laravel 13 em camadas (painel Filament/Livewire e API → Actions → M
 - Comandos: `tenants:create`, `tenants:settings`, `tenants:each`, `tenants:migrate` (classe `MigrateTenants`, no lugar do comando do pacote). `tenants:migrate-fresh`, `tenants:rollback`, `tenants:seed` e `tenants:run` respondem com `RefusedTenantCommand` e não alteram nada.
 - Migrations: `migrate` aplica `database/migrations` no banco central; `tenants:migrate` aplica `database/migrations/tenant` em cada empresa pronta e segue quando uma falha.
 - Rota `/`: dentro de empresa redireciona para `/admin`; no domínio central mostra a view `central`.
-- Tabela central `whatsapp_number_owners`: `WhatsappNumberRegistry` grava de qual empresa é cada id de número da Meta. `RegisterWhatsappNumber`, `UpdateWhatsappNumber` e `DeleteWhatsappNumber` gravam primeiro a linha central, numa transação central que envolve a gravação na empresa; o índice único decide a corrida entre duas empresas.
+- Tabela central `whatsapp_number_owners`: `WhatsappNumberRegistry` grava de qual empresa é cada id de número da Meta. `RegisterWhatsappNumber`, `UpdateWhatsappNumber` e `DeleteWhatsappNumber` gravam primeiro a linha central, numa transação central que envolve a gravação na empresa; o índice único decide a corrida entre duas empresas. `UpdateWhatsappNumber` lê o id antigo da linha travada. O host escolhe a empresa da mensagem; a tabela só faz o webhook recusar mudança cujo `phone_number_id` é de outra empresa (`HandleMetaWebhook`, log `FOREIGN_NUMBER_LOG`, 200).
 
 ### Macro flow: mensagem recebida do WhatsApp
 
@@ -108,6 +108,8 @@ Meta ──POST /webhooks/whatsapp (X-Hub-Signature-256)──> host da empresa
                                                                         │
                                             MetaWhatsappWebhookController → HandleMetaWebhook
                                                                         │
+                       phone_number_id de outra empresa em whatsapp_number_owners? ──sim──> log, nada gravado
+                                                                        │ não
                                   ┌─────────────────────────────────────┴───────────────┐
                                   ▼                                                     ▼
                       ReceiveWhatsappMessage (por mensagem)                RecordWhatsappStatuses

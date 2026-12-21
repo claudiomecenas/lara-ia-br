@@ -29,7 +29,7 @@
 
 - Dentro de `DB::transaction`, a linha é relida com `lockForUpdate` pelo trait `LocksConversation` (`AcceptConversation`, `TransferConversation`, `RecordAiMessage`) ou `LocksContact` (Actions de `app/Actions/Contacts`).
 - Pré-condição violada lança `ConversationActionNotAllowed` ou `ContactActionNotAllowed` com mensagem em português; as Actions de `app/Actions/Whatsapp` lançam `WhatsappActionNotAllowed`, que a tela converte em aviso.
-- Gravação em duas conexões (Actions de número do WhatsApp): a linha central (`WhatsappNumberRegistry`) primeiro, dentro de uma transação da conexão central (`WhatsappNumberRegistry::connection()->transaction`) que envolve a gravação na empresa; o índice único decide a corrida.
+- Gravação em duas conexões (Actions de número do WhatsApp): a linha central (`WhatsappNumberRegistry`) primeiro, dentro de uma transação da conexão central (`WhatsappNumberRegistry::connection()->transaction`) que envolve a gravação na empresa; o índice único decide a corrida. Valor antigo lido da linha travada (`lockForUpdate`) dentro das duas transações (`UpdateWhatsappNumber`).
 - A API devolve 409 com a mensagem (`bootstrap/app.php`).
 - Job de entrega sai depois do commit: `DeliverWhatsappMessage::dispatch($id)->afterCommit()` (`SendAgentMessage`, `SendTemplateMessage`, `RetryMessageDelivery`); do mesmo jeito, `HandleMetaWebhook` despacha `TriggerAiReply` depois do commit.
 

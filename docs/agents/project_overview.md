@@ -37,7 +37,7 @@ O sistema (nome em `config('app.name')`, padrão `Lara.IA` em `config/app.php`) 
 ### Macro flow
 
 1. A Meta entrega o webhook a `POST /webhooks/whatsapp` no subdomínio da empresa.
-2. `IdentifyTenantByHost` inicia a empresa pelo subdomínio (host desconhecido ou empresa não pronta: 404); `VerifyMetaSignature` confere `X-Hub-Signature-256` com o segredo do aplicativo gravado em `settings` do banco dela (sem segredo: 404; assinatura errada: 401); `HandleMetaWebhook` passa cada mensagem e cada aviso de entrega às Actions de recebimento.
+2. `IdentifyTenantByHost` inicia a empresa pelo subdomínio (host desconhecido ou empresa não pronta: 404); `VerifyMetaSignature` confere `X-Hub-Signature-256` com o segredo do aplicativo gravado em `settings` do banco dela (sem segredo: 404; assinatura errada: 401); `HandleMetaWebhook` recusa, sem gravar, a mudança cujo `phone_number_id` é de outra empresa na tabela central `whatsapp_number_owners` e passa cada mensagem e cada aviso de entrega às Actions de recebimento.
 3. `ReceiveWhatsappMessage` normaliza o telefone, trava por telefone (`pg_advisory_xact_lock`), acha ou cria o contato, usa a conversa aberta ou abre uma na etapa da IA e grava a mensagem (`RecordInboundMessage`).
 4. Mídia (áudio, imagem, PDF) vai para a fila `media` (`ProcessInboundMedia`): download na Meta, gravação no S3, transcrição do áudio.
 5. Mensagem nova numa conversa aberta com a IA despacha, depois do commit, o job `TriggerAiReply` (fila `default`), uma vez por conversa por lote; ele aciona o webhook do n8n com `conversation_id`, `message_id` e `company_url`. Mensagem duplicada não aciona de novo.
