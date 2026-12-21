@@ -348,8 +348,6 @@ test('the company routes answer 404 on the central domain, without starting a co
     $this->post(centralUrl('/broadcasting/auth'), ['channel_name' => 'private-atendimento', 'socket_id' => '1.1'])->assertNotFound();
     $this->get(centralUrl('/broadcasting/auth'))->assertNotFound();
 
-    $this->postJson(centralUrl(livewireUpdatePath()), ['components' => []])->assertNotFound();
-
     expect(tenant())->toBeNull()
         ->and($queriedCompanyDatabase)->toBeFalse();
 });

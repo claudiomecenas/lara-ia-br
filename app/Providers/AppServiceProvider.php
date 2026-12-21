@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use Anthropic\Client as AnthropicClient;
+use App\Http\Middleware\EnsureTenant;
 use App\Models\User;
 use App\Services\Ai\ClaudeConversationSummarizer;
 use App\Services\Ai\ConversationSummarizer;
@@ -28,9 +29,12 @@ use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Number;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use Livewire\Features\SupportFileUploads\FilePreviewController;
+use Livewire\Features\SupportFileUploads\FileUploadConfiguration;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -108,7 +112,27 @@ class AppServiceProvider extends ServiceProvider
         // The super admin passes every check; everyone else goes through permissions and policies.
         Gate::before(fn (User $user): ?bool => $user->isSuperAdmin() ? true : null);
 
+        $this->guardPackageRoutesByCompany();
         $this->configureDefaults();
+    }
+
+    /**
+     * Routes registered by the packages with the `web` group, which does not decide the company: the downloads of
+     * Filament and the temporary files of Livewire only exist inside one. The Livewire update route stays out on
+     * purpose: it serves the central domain too, and the panel of each component refuses the wrong host.
+     */
+    private function guardPackageRoutesByCompany(): void
+    {
+        Route::middlewareGroup('filament.actions', [EnsureTenant::class, 'web']);
+
+        // Keeps what is configured for the upload (or the request limit Livewire uses by default). Without
+        // repeating the guard: `config:cache` stores the value this method already changed.
+        config(['livewire.temporary_file_upload.middleware' => array_values(array_unique([
+            EnsureTenant::class,
+            ...(array) FileUploadConfiguration::middleware(),
+        ]))]);
+
+        FilePreviewController::$middleware = [EnsureTenant::class, 'web'];
     }
 
     /**
