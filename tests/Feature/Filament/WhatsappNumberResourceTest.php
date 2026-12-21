@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Whatsapp\RegisterWhatsappNumber;
 use App\Enums\Permission;
 use App\Enums\UserRole;
 use App\Filament\Resources\WhatsappNumbers\Pages\CreateWhatsappNumber;
@@ -10,6 +11,7 @@ use App\Models\Conversation;
 use App\Models\Role;
 use App\Models\WhatsappNumber;
 use App\Support\InitialContent;
+use App\Support\WhatsappNumberRegistry;
 use Filament\Actions\Testing\TestAction;
 use Livewire\Livewire;
 
@@ -130,4 +132,142 @@ it('grants the WhatsApp permission to administrators, once', function () {
         ->and($holds(UserRole::Manager))->toBeFalse()
         ->and($holds(UserRole::Attendant))->toBeFalse()
         ->and(Permission::ManageWhatsapp->label())->toBe('Cadastrar números e modelos do WhatsApp');
+});
+
+it('records the id of a number created by the form in the central table', function () {
+    loginAsAdministrator();
+
+    Livewire::test(CreateWhatsappNumber::class)
+        ->fillForm(['label' => 'Principal', 'phone' => '(11) 99999-0100', 'phone_number_id' => '100000000000001', 'is_active' => true, 'is_default' => true])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    expect(WhatsappNumber::query()->count())->toBe(1)
+        ->and(centralNumberOwners())->toBe(['100000000000001' => tenant()?->getTenantKey()]);
+});
+
+it('moves the central row when the form changes the id, and keeps it when it only deactivates', function () {
+    loginAsAdministrator();
+    $number = app(RegisterWhatsappNumber::class)->handle(['label' => 'Principal', 'phone' => '(11) 99999-0100', 'phone_number_id' => '100000000000001', 'is_active' => true]);
+
+    Livewire::test(EditWhatsappNumber::class, ['record' => $number->getRouteKey()])
+        ->fillForm(['phone_number_id' => '100000000000002'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($number->fresh()?->phone_number_id)->toBe('100000000000002')
+        ->and(centralNumberOwners())->toBe(['100000000000002' => tenant()?->getTenantKey()]);
+
+    Livewire::test(EditWhatsappNumber::class, ['record' => $number->getRouteKey()])
+        ->fillForm(['is_active' => false])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($number->fresh()?->is_active)->toBeFalse()
+        ->and(centralNumberOwners())->toBe(['100000000000002' => tenant()?->getTenantKey()]);
+});
+
+it('frees the id when the number is deleted on its page or in bulk', function () {
+    loginAsAdministrator();
+    $register = fn (string $id, string $phone) => app(RegisterWhatsappNumber::class)->handle(['label' => 'Número '.$id, 'phone' => $phone, 'phone_number_id' => $id, 'is_active' => true]);
+    $single = $register('100000000000001', '(11) 99999-0101');
+    $first = $register('100000000000002', '(11) 99999-0102');
+    $second = $register('100000000000003', '(11) 99999-0103');
+
+    Livewire::test(EditWhatsappNumber::class, ['record' => $single->getRouteKey()])
+        ->callAction('delete')
+        ->assertNotNotified(WhatsappNumberResource::IN_USE_TITLE);
+
+    expect(centralNumberOwners())->toBe(['100000000000002' => tenant()?->getTenantKey(), '100000000000003' => tenant()?->getTenantKey()]);
+
+    Livewire::test(ListWhatsappNumbers::class)
+        ->selectTableRecords([$first->id, $second->id])
+        ->callAction(TestAction::make('delete')->table()->bulk());
+
+    expect(WhatsappNumber::query()->count())->toBe(0)
+        ->and(centralNumberOwners())->toBe([]);
+});
+
+it('keeps a number in use and its central row when deleted on its page or in bulk', function () {
+    loginAsAdministrator();
+    $used = app(RegisterWhatsappNumber::class)->handle(['label' => 'Principal', 'phone' => '(11) 99999-0100', 'phone_number_id' => '100000000000001', 'is_active' => true]);
+    Conversation::factory()->closed()->create(['whatsapp_number_id' => $used->id]);
+
+    Livewire::test(EditWhatsappNumber::class, ['record' => $used->getRouteKey()])
+        ->callAction('delete')
+        ->assertNotified(WhatsappNumberResource::IN_USE_TITLE);
+
+    Livewire::test(ListWhatsappNumbers::class)
+        ->selectTableRecords([$used->id])
+        ->callAction(TestAction::make('delete')->table()->bulk())
+        ->assertNotified(WhatsappNumberResource::IN_USE_TITLE);
+
+    expect(WhatsappNumber::query()->count())->toBe(1)
+        ->and(centralNumberOwners())->toBe(['100000000000001' => tenant()?->getTenantKey()]);
+});
+
+it('shows TAKEN on the form for an id of another company and creates nothing', function () {
+    loginAsAdministrator();
+    $other = centralNumberOwnedByAnotherCompany('100000000000001');
+
+    Livewire::test(CreateWhatsappNumber::class)
+        ->fillForm(['label' => 'Principal', 'phone' => '(11) 99999-0100', 'phone_number_id' => '100000000000001', 'is_active' => true])
+        ->call('create')
+        ->assertHasFormErrors(['phone_number_id'])
+        ->assertSee(WhatsappNumberRegistry::TAKEN);
+
+    $number = app(RegisterWhatsappNumber::class)->handle(['label' => 'Principal', 'phone' => '(11) 99999-0100', 'phone_number_id' => '100000000000002', 'is_active' => true]);
+
+    Livewire::test(EditWhatsappNumber::class, ['record' => $number->getRouteKey()])
+        ->fillForm(['phone_number_id' => '100000000000001'])
+        ->call('save')
+        ->assertHasFormErrors(['phone_number_id'])
+        ->assertSee(WhatsappNumberRegistry::TAKEN);
+
+    expect(WhatsappNumber::query()->pluck('phone_number_id')->all())->toBe(['100000000000002'])
+        ->and(centralNumberOwners())->toBe(['100000000000001' => $other->id, '100000000000002' => tenant()?->getTenantKey()]);
+});
+
+it('refuses with TAKEN as a notification when another company takes the id between the validation and the write', function (string $page) {
+    loginAsAdministrator();
+    $number = $page === 'edit'
+        ? app(RegisterWhatsappNumber::class)->handle(['label' => 'Principal', 'phone' => '(11) 99999-0100', 'phone_number_id' => '100000000000002', 'is_active' => true])
+        : null;
+
+    // Right after the form checks the central table, another company registers the same id.
+    $raced = false;
+    WhatsappNumberRegistry::connection()->listen(function ($query) use (&$raced): void {
+        if (! $raced && str_starts_with($query->sql, 'select exists') && str_contains($query->sql, 'whatsapp_number_owners')) {
+            $raced = true;
+            centralNumberOwnedByAnotherCompany('100000000000001');
+        }
+    });
+
+    $component = $number === null
+        ? Livewire::test(CreateWhatsappNumber::class)
+            ->fillForm(['label' => 'Principal', 'phone' => '(11) 99999-0100', 'phone_number_id' => '100000000000001', 'is_active' => true])
+            ->call('create')
+        : Livewire::test(EditWhatsappNumber::class, ['record' => $number->getRouteKey()])
+            ->fillForm(['phone_number_id' => '100000000000001'])
+            ->call('save');
+
+    $component->assertHasNoFormErrors()
+        ->assertNotified(WhatsappNumberResource::NOT_SAVED_TITLE);
+
+    expect($raced)->toBeTrue()
+        ->and(WhatsappNumber::query()->where('phone_number_id', '100000000000001')->exists())->toBeFalse()
+        ->and(centralNumberOwners()['100000000000001'])->toBe('vizinha');
+})->with(['create', 'edit']);
+
+it('still saves a number registered before the central table even if another company claimed its id', function () {
+    loginAsAdministrator();
+    $number = WhatsappNumber::factory()->create(['phone_number_id' => '100000000000001', 'label' => 'Antigo']);
+    centralNumberOwnedByAnotherCompany('100000000000001');
+
+    Livewire::test(EditWhatsappNumber::class, ['record' => $number->getRouteKey()])
+        ->fillForm(['label' => 'Principal'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($number->fresh()?->label)->toBe('Principal');
 });

@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\Tenant;
+use App\Models\WhatsappNumberOwner;
+use App\Support\WhatsappNumberRegistry;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 
@@ -31,11 +33,12 @@ function migrationNamesIn(string $directory): array
     return $names;
 }
 
-test('the central folder holds only the three central migrations', function () {
+test('the central folder holds only the four central migrations', function () {
     expect(migrationNamesIn(database_path('migrations')))->toBe([
         '0001_01_01_000002_create_jobs_table.php',
         '2026_12_19_000100_create_tenants_table.php',
         '2026_12_19_000200_create_domains_table.php',
+        '2026_12_21_000100_create_whatsapp_number_owners_table.php',
     ]);
 });
 
@@ -65,7 +68,7 @@ test('no migration creates a cache table', function () {
 test('the central database holds only what belongs to the platform', function () {
     expect(tenant())->toBeNull()
         ->and(DB::scalar('select current_database()'))->toBe('testing')
-        ->and(publicTables())->toBe(['domains', 'failed_jobs', 'job_batches', 'jobs', 'migrations', 'tenants']);
+        ->and(publicTables())->toBe(['domains', 'failed_jobs', 'job_batches', 'jobs', 'migrations', 'tenants', 'whatsapp_number_owners']);
 });
 
 test('the central database registers only the central migrations', function () {
@@ -85,6 +88,7 @@ test('the two companies have the same company tables, none of them central', fun
         ->not->toContain('jobs')
         ->not->toContain('job_batches')
         ->not->toContain('failed_jobs')
+        ->not->toContain('whatsapp_number_owners')
         ->not->toContain('cache')
         ->not->toContain('cache_locks');
 });
@@ -99,3 +103,13 @@ test('each company registers every company migration', function (string $id) {
 
     expect($ran)->toBe($files);
 })->with(['a', 'b']);
+
+test('a number owner written by one test of this folder', function () {
+    inTenant($this->a, fn () => WhatsappNumberRegistry::claim('100000000000001'));
+
+    expect(WhatsappNumberOwner::query()->count())->toBe(1);
+});
+
+test('is gone in the next one: the cleaning empties the central table of number owners', function () {
+    expect(WhatsappNumberOwner::query()->count())->toBe(0);
+});

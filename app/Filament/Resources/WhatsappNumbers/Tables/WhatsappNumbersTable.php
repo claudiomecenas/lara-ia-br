@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources\WhatsappNumbers\Tables;
 
+use App\Actions\Whatsapp\DeleteWhatsappNumber;
+use App\Actions\Whatsapp\WhatsappActionNotAllowed;
 use App\Filament\Resources\WhatsappNumbers\WhatsappNumberResource;
 use App\Models\WhatsappNumber;
 use Filament\Actions\BulkActionGroup;
@@ -51,6 +53,19 @@ class WhatsappNumbersTable
                                 ->send();
 
                             $action->cancel();
+                        })
+                        ->using(function (DeleteBulkAction $action, Collection $records): void {
+                            foreach ($records as $number) {
+                                if (! $number instanceof WhatsappNumber) {
+                                    continue;
+                                }
+
+                                try {
+                                    app(DeleteWhatsappNumber::class)->handle($number);
+                                } catch (WhatsappActionNotAllowed $exception) {
+                                    $action->reportBulkProcessingFailure('not_allowed', $exception->getMessage());
+                                }
+                            }
                         }),
                 ]),
             ]);

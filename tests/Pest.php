@@ -3,10 +3,12 @@
 use App\Enums\UserRole;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Models\WhatsappNumberOwner;
 use App\Services\Whatsapp\WhatsappCloudApi;
 use App\Support\InitialContent;
 use App\Support\TenantSettings;
 use App\Support\TenantUrl;
+use App\Support\WhatsappNumberRegistry;
 use Filament\Facades\Filament;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -235,4 +237,39 @@ function fakeWhatsapp(): FakeWhatsappCloudApi
     app()->instance(WhatsappCloudApi::class, $fake);
 
     return $fake;
+}
+
+/**
+ * Another company in the central database (only the row: no database is created) owning the given WhatsApp
+ * number id at Meta, as if it had registered it.
+ */
+function centralNumberOwnedByAnotherCompany(string $phoneNumberId, string $companyId = 'vizinha'): Tenant
+{
+    $other = Tenant::query()->firstOrCreate(['id' => $companyId], ['name' => 'Vizinha Exemplo', 'ready_at' => now()]);
+
+    WhatsappNumberOwner::query()->create(['phone_number_id' => $phoneNumberId, 'tenant_id' => $other->id]);
+
+    return $other;
+}
+
+/**
+ * The owner of each WhatsApp number id in the central table, by id.
+ *
+ * @return array<string, string>
+ */
+function centralNumberOwners(): array
+{
+    return WhatsappNumberOwner::query()->orderBy('phone_number_id')->pluck('tenant_id', 'phone_number_id')->all();
+}
+
+/**
+ * Makes the next central statement starting with the given SQL fail, as a central database that broke.
+ */
+function failCentralStatement(string $startingWith): void
+{
+    WhatsappNumberRegistry::connection()->beforeExecuting(function (string $query) use ($startingWith): void {
+        if (str_starts_with($query, $startingWith)) {
+            throw new RuntimeException('Falha forçada no banco central.');
+        }
+    });
 }

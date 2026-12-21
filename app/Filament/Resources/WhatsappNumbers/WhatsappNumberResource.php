@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources\WhatsappNumbers;
 
+use App\Actions\Whatsapp\DeleteWhatsappNumber;
+use App\Actions\Whatsapp\WhatsappActionNotAllowed;
 use App\Filament\Resources\WhatsappNumbers\Pages\CreateWhatsappNumber;
 use App\Filament\Resources\WhatsappNumbers\Pages\EditWhatsappNumber;
 use App\Filament\Resources\WhatsappNumbers\Pages\ListWhatsappNumbers;
@@ -9,6 +11,7 @@ use App\Filament\Resources\WhatsappNumbers\Schemas\WhatsappNumberForm;
 use App\Filament\Resources\WhatsappNumbers\Tables\WhatsappNumbersTable;
 use App\Models\WhatsappNumber;
 use BackedEnum;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -23,7 +26,9 @@ class WhatsappNumberResource extends Resource
 {
     public const string IN_USE_TITLE = 'Número em uso';
 
-    public const string IN_USE_BODY = 'Desative o número em vez de excluí-lo: há conversas ou mensagens de retomada ligadas a ele.';
+    public const string IN_USE_BODY = DeleteWhatsappNumber::IN_USE;
+
+    public const string NOT_SAVED_TITLE = 'Número não salvo';
 
     protected static ?string $model = WhatsappNumber::class;
 
@@ -44,6 +49,18 @@ class WhatsappNumberResource extends Resource
     protected static bool $hasTitleCaseModelLabel = false;
 
     protected static ?string $recordTitleAttribute = 'label';
+
+    /**
+     * Shows the refusal of a WhatsApp Action to the person, nothing having been saved.
+     */
+    public static function notifyNotSaved(WhatsappActionNotAllowed $exception): void
+    {
+        Notification::make()
+            ->danger()
+            ->title(self::NOT_SAVED_TITLE)
+            ->body($exception->getMessage())
+            ->send();
+    }
 
     public static function form(Schema $schema): Schema
     {

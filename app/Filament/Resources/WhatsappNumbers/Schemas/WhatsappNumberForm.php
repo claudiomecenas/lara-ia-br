@@ -4,6 +4,7 @@ namespace App\Filament\Resources\WhatsappNumbers\Schemas;
 
 use App\Models\WhatsappNumber;
 use App\Support\PhoneNormalizer;
+use App\Support\WhatsappNumberRegistry;
 use Closure;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -46,7 +47,17 @@ class WhatsappNumberForm
                 ->maxLength(40)
                 ->regex('/^\d+$/')
                 ->validationMessages(['regex' => 'O id do número tem só dígitos.'])
-                ->unique(ignoreRecord: true),
+                ->unique(ignoreRecord: true)
+                ->rule(fn (?WhatsappNumber $record): Closure => function (string $attribute, mixed $value, Closure $fail) use ($record): void {
+                    // Only a new id is checked: keeping the id the number already has is never refused here.
+                    if (! is_string($value) || preg_match('/^\d+$/', $value) !== 1 || $value === $record?->phone_number_id) {
+                        return;
+                    }
+
+                    if (WhatsappNumberRegistry::isTakenByAnother($value)) {
+                        $fail(WhatsappNumberRegistry::TAKEN);
+                    }
+                }),
             Toggle::make('is_active')
                 ->label('Ativo')
                 ->helperText('Número inativo não recebe nem envia mensagens pelo painel.')

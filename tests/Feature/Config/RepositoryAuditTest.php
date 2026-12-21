@@ -14,6 +14,8 @@ use App\Filament\Resources\Roles\RoleResource;
 use App\Filament\Resources\Simulations\SimulationResource;
 use App\Filament\Resources\Stages\StageResource;
 use App\Filament\Resources\Users\UserResource;
+use App\Filament\Resources\WhatsappNumbers\Pages\CreateWhatsappNumber;
+use App\Filament\Resources\WhatsappNumbers\Pages\EditWhatsappNumber;
 use App\Filament\Resources\WhatsappNumbers\WhatsappNumberResource;
 use App\Filament\Resources\WhatsappTemplates\WhatsappTemplateResource;
 use App\Models\Tenant;
@@ -250,4 +252,57 @@ test('PHPStan runs at level 7 with nothing ignored and no baseline', function ()
     foreach (['phpstan-'.'baseline.neon', 'phpstan-'.'baseline.php', 'phpstan.neon.dist'] as $file) {
         expect(file_exists(base_path($file)))->toBeFalse("{$file} must not exist.");
     }
+});
+
+test('outside of app/Actions/Whatsapp nobody creates or deletes a WhatsApp number, and the panel saves through the Actions', function () {
+    $writes = [
+        '/WhatsappNumber::(query\(\)\s*->\s*)?(create|createQuietly|forceCreate|firstOrCreate|updateOrCreate|insert|insertOrIgnore|upsert)\(/',
+        '/new\s+WhatsappNumber\s*[(;]/',
+        '/WhatsappNumber::destroy\(/',
+        '/WhatsappNumber::[^;]*->(delete|forceDelete)\(/',
+    ];
+    $offenders = [];
+
+    foreach (File::allFiles(app_path()) as $file) {
+        $relative = 'app/'.$file->getRelativePathname();
+
+        if (str_starts_with($relative, 'app/Actions/Whatsapp/')) {
+            continue;
+        }
+
+        foreach ($writes as $pattern) {
+            if (preg_match($pattern, $file->getContents()) === 1) {
+                $offenders[] = $relative;
+            }
+        }
+    }
+
+    expect($offenders)->toBe([]);
+
+    $folder = 'app/Filament/Resources/WhatsappNumbers';
+    $deleting = array_values(array_filter(
+        repositoryFilesContaining('Delete', [$folder]),
+        fn (string $file): bool => preg_match('/Delete(Bulk)?Action::make\(\)/', (string) file_get_contents(base_path($file))) === 1,
+    ));
+
+    expect($deleting)->toBe([$folder.'/Pages/EditWhatsappNumber.php', $folder.'/Tables/WhatsappNumbersTable.php'])
+        ->and(repositoryFilesContaining('DeleteWhatsappNumber::class)->handle(', [$folder]))->toBe($deleting)
+        ->and(repositoryFilesContaining('RegisterWhatsappNumber::class)->handle(', ['app/Filament', 'app/Livewire', 'app/Http']))->toBe([$folder.'/Pages/CreateWhatsappNumber.php'])
+        ->and(repositoryFilesContaining('UpdateWhatsappNumber::class)->handle(', ['app/Filament', 'app/Livewire', 'app/Http']))->toBe([$folder.'/Pages/EditWhatsappNumber.php'])
+        ->and((new ReflectionMethod(CreateWhatsappNumber::class, 'handleRecordCreation'))->getDeclaringClass()->getName())->toBe(CreateWhatsappNumber::class)
+        ->and((new ReflectionMethod(EditWhatsappNumber::class, 'handleRecordUpdate'))->getDeclaringClass()->getName())->toBe(EditWhatsappNumber::class);
+});
+
+test('no page, Resource or component reads the central table of numbers, but the rule of the form', function () {
+    $screens = ['app/Filament', 'app/Livewire', 'app/Http', 'resources/views'];
+
+    expect(repositoryFilesContaining('WhatsappNumber'.'Owner', $screens))->toBe([])
+        ->and(repositoryFilesContaining('whatsapp_number'.'_owners', $screens))->toBe([])
+        ->and(repositoryFilesContaining('WhatsappNumber'.'Registry', $screens))
+        ->toBe(['app/Filament/Resources/WhatsappNumbers/Schemas/WhatsappNumberForm.php']);
+
+    $form = (string) file_get_contents(app_path('Filament/Resources/WhatsappNumbers/Schemas/WhatsappNumberForm.php'));
+
+    expect(preg_match_all('/WhatsappNumberRegistry::(\w+)/', $form, $calls))->toBeGreaterThan(0)
+        ->and(array_values(array_unique($calls[1])))->toBe(['isTakenByAnother', 'TAKEN']);
 });
