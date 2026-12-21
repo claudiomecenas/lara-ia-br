@@ -2,13 +2,16 @@
 
 use App\Enums\MessageType;
 use App\Jobs\ProcessInboundMedia;
+use App\Jobs\TriggerAiReply;
 use App\Models\AiKnowledge;
 use App\Models\Contact;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\Stage;
 use App\Models\WhatsappNumber;
+use App\Services\N8n\N8nClient;
 use Illuminate\Support\Facades\Queue;
+use Tests\Support\FakeN8nClient;
 
 beforeEach(function () {
     Queue::fake();
@@ -271,4 +274,17 @@ it('reports zero statuses applied along with the messages', function () {
         ->assertOk()
         ->assertJsonPath('statuses_applied', 0)
         ->assertJsonCount(1, 'results');
+});
+
+it('records a message of a conversation with the AI without asking the n8n for a reply', function () {
+    $n8n = new FakeN8nClient;
+    app()->instance(N8nClient::class, $n8n);
+
+    ($this->inbound)(metaValue([textMessage('Oi, quero um orçamento', 'wamid.sem-acionamento')]))
+        ->assertOk()
+        ->assertJsonPath('results.0.status', 'recorded')
+        ->assertJsonPath('results.0.conversation.with_ai', true);
+
+    expect($n8n->calls())->toBe([]);
+    Queue::assertNotPushed(TriggerAiReply::class);
 });

@@ -4,10 +4,13 @@ use App\Mail\AiReplyFailedMail;
 use App\Models\Contact;
 use App\Models\Conversation;
 use App\Models\Stage;
+use App\Services\N8n\N8nClient;
 use App\Support\AiReplyAlertRecipients;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Mail;
+use Tests\Support\FakeN8nClient;
 
 beforeEach(function () {
     Mail::fake();
@@ -116,4 +119,40 @@ it('reads the recipients ignoring spaces, empty entries and invalid addresses', 
 
     config(['services.ai.reply_alert_emails' => null]);
     expect(AiReplyAlertRecipients::all())->toBe([]);
+});
+
+it('marks a conversation whose automatic AI trigger failed on all three tries, as it marks any other', function () {
+    useWhatsappAppSecret('seg-teste-456');
+    config(['queue.default' => 'database']);
+    $n8n = (new FakeN8nClient)->failing();
+    app()->instance(N8nClient::class, $n8n);
+    $work = fn () => Artisan::call('queue:work', ['--stop-when-empty' => true, '--queue' => 'default', '--sleep' => 0, '--memory' => 8192]);
+
+    signedMetaPost(route('webhooks.whatsapp', absolute: false), metaWebhookEnvelope([
+        'messaging_product' => 'whatsapp',
+        'metadata' => ['display_phone_number' => '5511999990001', 'phone_number_id' => '100000000000001'],
+        'contacts' => [['profile' => ['name' => 'Ana Exemplo'], 'wa_id' => '5511999990000']],
+        'messages' => [['from' => '5511999990000', 'id' => 'wamid.vigia1', 'timestamp' => '1760000000', 'type' => 'text', 'text' => ['body' => 'Oi']]],
+    ]), 'seg-teste-456')->assertOk();
+
+    $work();
+    $this->travel(11)->seconds();
+    $work();
+    $this->travel(31)->seconds();
+    $work();
+
+    $conversation = Conversation::query()->whereHas('messages', fn ($messages) => $messages->where('wamid', 'wamid.vigia1'))->firstOrFail();
+
+    expect($n8n->calls())->toHaveCount(3)
+        ->and($conversation->hasAiReplyFailure())->toBeFalse();
+
+    $this->artisan('ai:watch-replies')->expectsOutput('Marcadas: 0')->assertSuccessful();
+
+    $this->travel(5)->minutes();
+
+    $this->artisan('ai:watch-replies')->expectsOutput('Marcadas: 1')->assertSuccessful();
+
+    expect($conversation->fresh()?->hasAiReplyFailure())->toBeTrue()
+        ->and($conversation->fresh()?->ai_reply_requested_at)->toBeNull();
+    Mail::assertQueued(AiReplyFailedMail::class, fn (AiReplyFailedMail $mail): bool => count($mail->items) === 1 && $mail->items[0]['name'] === 'Ana Exemplo');
 });

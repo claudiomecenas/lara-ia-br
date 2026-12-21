@@ -7,6 +7,9 @@ use App\Models\Stage;
 use App\Models\Tenant;
 use App\Services\Whatsapp\WhatsappCloudApi;
 use App\Support\TenantSettings;
+use App\Support\TenantUrl;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -132,6 +135,31 @@ test('a delivery status received in a does not change the message of b with the 
 
     expect(inTenant($this->a, $statusOf($idInA)))->toBe('read')
         ->and(inTenant($this->b, $statusOf($idInB)))->toBe('sent');
+});
+
+test('the AI trigger of a carries the address of a', function () {
+    config([
+        'services.n8n.simulation_webhook_url' => 'https://n8n.test/webhook/resposta',
+        'services.n8n.platform_secret' => 'segredo-da-plataforma',
+    ]);
+    Http::fake(['n8n.test/*' => Http::response(['ok' => true])]);
+    arrangeWebhookCompany($this->a, 'seg-de-a');
+    arrangeWebhookCompany($this->b, 'seg-de-b');
+
+    signedMetaPost(tenantUrl($this->a, '/webhooks/whatsapp'), metaWebhookEnvelope(isolatedMetaTextValue('wamid.ia-de-a', 'Oi')), 'seg-de-a')
+        ->assertOk();
+
+    $message = inTenant($this->a, fn (): Message => Message::query()->where('wamid', 'wamid.ia-de-a')->firstOrFail());
+    $calls = Http::recorded()->map(fn (array $pair): Request => $pair[0])->values();
+
+    expect($calls)->toHaveCount(1)
+        ->and($calls[0]->data())->toBe([
+            'conversation_id' => $message->conversation_id,
+            'message_id' => $message->id,
+            'company_url' => TenantUrl::base($this->a),
+        ])
+        ->and($calls->filter(fn (Request $call): bool => $call['company_url'] === TenantUrl::base($this->b)))->toHaveCount(0)
+        ->and(webhookCountsIn($this->b)['messages'])->toBe(0);
 });
 
 test('a without an application secret answers 404 while b keeps receiving', function () {
