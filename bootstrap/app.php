@@ -1,10 +1,12 @@
 <?php
 
 use App\Exceptions\Atendimento\ConversationActionNotAllowed;
+use App\Http\Controllers\Webhooks\MetaWhatsappWebhookController;
 use App\Http\Middleware\BindSessionToTenant;
 use App\Http\Middleware\EnsureIntegrationSecret;
 use App\Http\Middleware\EnsureTenant;
 use App\Http\Middleware\IdentifyTenantByHost;
+use App\Http\Middleware\VerifyMetaSignature;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
@@ -30,6 +32,13 @@ return Application::configure(basePath: dirname(__DIR__))
             Route::get('/', fn (): RedirectResponse|View => tenancy()->initialized
                 ? redirect('/admin')
                 : view('central'))->name('home');
+
+            // O webhook da Meta de cada empresa (CT-01, CT-02): público, fora dos grupos `web` e `api` (sem sessão,
+            // sem CSRF, sem `X-Integration-Secret` e sem o limitador `integrations`), só no host de uma empresa pronta.
+            Route::middleware('tenant')->group(function (): void {
+                Route::get('/webhooks/whatsapp', [MetaWhatsappWebhookController::class, 'verify'])->name('webhooks.whatsapp');
+                Route::post('/webhooks/whatsapp', [MetaWhatsappWebhookController::class, 'receive'])->middleware('meta.signature');
+            });
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
@@ -37,6 +46,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prepend(IdentifyTenantByHost::class);
         $middleware->alias([
             'integration.secret' => EnsureIntegrationSecret::class,
+            'meta.signature' => VerifyMetaSignature::class,
             'tenant' => EnsureTenant::class,
         ]);
         // Rotas de empresa respondem 404 no domínio central, antes de a sessão começar (o banco central não tem `sessions`).

@@ -1,0 +1,142 @@
+<?php
+
+use App\Models\Contact;
+use App\Models\Conversation;
+use App\Models\Message;
+use App\Models\Stage;
+use App\Models\Tenant;
+use App\Support\TenantSettings;
+use Illuminate\Support\Facades\Queue;
+
+/**
+ * The verification query Meta sends, on the host of the given company.
+ */
+function webhookVerificationUrlOn(Tenant $tenant, string $verifyToken): string
+{
+    return tenantUrl($tenant, '/webhooks/whatsapp').'?'.http_build_query([
+        'hub.mode' => 'subscribe',
+        'hub.verify_token' => $verifyToken,
+        'hub.challenge' => '1158201444',
+    ]);
+}
+
+test('the verification code of a is not valid on b', function () {
+    inTenant($this->a, fn () => TenantSettings::setWhatsappVerifyToken('codigo-de-a'));
+    inTenant($this->b, fn () => TenantSettings::setWhatsappVerifyToken('codigo-de-b'));
+
+    $refused = $this->get(webhookVerificationUrlOn($this->b, 'codigo-de-a'));
+    $refused->assertForbidden();
+    expect($refused->getContent())->toBe('');
+
+    $accepted = $this->get(webhookVerificationUrlOn($this->a, 'codigo-de-a'));
+    $accepted->assertOk();
+    expect($accepted->getContent())->toBe('1158201444');
+});
+
+test('the webhook answers 404 on the central domain and on an unknown subdomain', function () {
+    $query = '?'.http_build_query(['hub.mode' => 'subscribe', 'hub.verify_token' => 'qualquer', 'hub.challenge' => '1']);
+
+    $this->get(centralUrl('/webhooks/whatsapp').$query)->assertNotFound();
+    $this->get(tenantUrl(new Tenant(['id' => 'ninguem-mora-aqui']), '/webhooks/whatsapp').$query)->assertNotFound();
+
+    expect(tenant())->toBeNull();
+});
+
+/**
+ * A `value` of Meta with one text message of a lead.
+ *
+ * @return array<string, mixed>
+ */
+function isolatedMetaTextValue(string $wamid, string $body): array
+{
+    return [
+        'messaging_product' => 'whatsapp',
+        'metadata' => ['display_phone_number' => '5511999990001', 'phone_number_id' => '100000000000001'],
+        'contacts' => [['profile' => ['name' => 'Mariana'], 'wa_id' => '5511999990000']],
+        'messages' => [['from' => '5511999990000', 'id' => $wamid, 'timestamp' => '1760000000', 'type' => 'text', 'text' => ['body' => $body]]],
+    ];
+}
+
+/**
+ * Prepares a company to receive the webhook: its own application secret and the stage of the AI.
+ */
+function arrangeWebhookCompany(Tenant $tenant, string $appSecret): void
+{
+    inTenant($tenant, function () use ($appSecret): void {
+        useWhatsappAppSecret($appSecret);
+        Stage::factory()->handledByAi()->create(['name' => 'SDR']);
+    });
+}
+
+/**
+ * The contacts, the conversations and the messages that came from Meta (the ones with its id) in the company.
+ *
+ * @return array{contacts: int, conversations: int, messages: int}
+ */
+function webhookCountsIn(Tenant $tenant): array
+{
+    return inTenant($tenant, fn (): array => [
+        'contacts' => Contact::query()->count(),
+        'conversations' => Conversation::query()->count(),
+        'messages' => Message::query()->whereNotNull('wamid')->count(),
+    ]);
+}
+
+test('a webhook signed with the secret of a is refused on the host of b', function () {
+    Queue::fake();
+    arrangeWebhookCompany($this->a, 'seg-de-a');
+    arrangeWebhookCompany($this->b, 'seg-de-b');
+    $body = metaWebhookEnvelope(isolatedMetaTextValue('wamid.cruzada', 'Oi'));
+
+    $response = signedMetaPost(tenantUrl($this->b, '/webhooks/whatsapp'), $body, 'seg-de-a');
+
+    $response->assertUnauthorized();
+    expect($response->getContent())->toBe('')
+        ->and(webhookCountsIn($this->a))->toBe(['contacts' => 0, 'conversations' => 0, 'messages' => 0])
+        ->and(webhookCountsIn($this->b))->toBe(['contacts' => 0, 'conversations' => 0, 'messages' => 0]);
+    Queue::assertNothingPushed();
+});
+
+test('a message received in a does not show up in b', function () {
+    Queue::fake();
+    arrangeWebhookCompany($this->a, 'seg-de-a');
+    arrangeWebhookCompany($this->b, 'seg-de-b');
+
+    signedMetaPost(tenantUrl($this->a, '/webhooks/whatsapp'), metaWebhookEnvelope(isolatedMetaTextValue('wamid.de-a', 'Só de A')), 'seg-de-a')
+        ->assertOk();
+
+    expect(inTenant($this->a, fn (): ?string => Message::query()->where('wamid', 'wamid.de-a')->value('body')))->toBe('Só de A')
+        ->and(webhookCountsIn($this->a))->toBe(['contacts' => 1, 'conversations' => 1, 'messages' => 1])
+        ->and(webhookCountsIn($this->b))->toBe(['contacts' => 0, 'conversations' => 0, 'messages' => 0]);
+});
+
+test('a delivery status received in a does not change the message of b with the same Meta id', function () {
+    arrangeWebhookCompany($this->a, 'seg-de-a');
+    arrangeWebhookCompany($this->b, 'seg-de-b');
+    $sent = fn (): int => Message::factory()->create(['type' => 'outbound', 'wamid' => 'wamid.mesmo-id', 'delivery_status' => 'sent'])->id;
+    $idInA = inTenant($this->a, $sent);
+    $idInB = inTenant($this->b, $sent);
+
+    signedMetaPost(tenantUrl($this->a, '/webhooks/whatsapp'), metaWebhookEnvelope([
+        'messaging_product' => 'whatsapp',
+        'metadata' => ['display_phone_number' => '5511999990001', 'phone_number_id' => '100000000000001'],
+        'statuses' => [['id' => 'wamid.mesmo-id', 'status' => 'read', 'timestamp' => '1794322800', 'recipient_id' => '5511999990000']],
+    ]), 'seg-de-a')->assertOk();
+
+    $statusOf = fn (int $id): Closure => fn (): ?string => Message::query()->findOrFail($id)->delivery_status?->value;
+
+    expect(inTenant($this->a, $statusOf($idInA)))->toBe('read')
+        ->and(inTenant($this->b, $statusOf($idInB)))->toBe('sent');
+});
+
+test('a without an application secret answers 404 while b keeps receiving', function () {
+    Queue::fake();
+    arrangeWebhookCompany($this->b, 'seg-de-b');
+    $body = metaWebhookEnvelope(isolatedMetaTextValue('wamid.de-b', 'Oi'));
+
+    signedMetaPost(tenantUrl($this->a, '/webhooks/whatsapp'), $body, 'seg-de-b')->assertNotFound();
+    signedMetaPost(tenantUrl($this->b, '/webhooks/whatsapp'), $body, 'seg-de-b')->assertOk();
+
+    expect(webhookCountsIn($this->a)['messages'])->toBe(0)
+        ->and(webhookCountsIn($this->b)['messages'])->toBe(1);
+});

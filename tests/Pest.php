@@ -8,6 +8,8 @@ use App\Support\InitialContent;
 use App\Support\TenantSettings;
 use App\Support\TenantUrl;
 use Filament\Facades\Filament;
+use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\FakeWhatsappCloudApi;
 use Tests\Support\InTestTenant;
 use Tests\Support\TwoTenants;
@@ -160,6 +162,37 @@ function useWhatsappAppSecret(string $appSecret = 'seg-teste-456'): void
 function useDisplayTimezone(string $timezone): void
 {
     TenantSettings::setDisplayTimezone($timezone);
+}
+
+/**
+ * The raw body of a Meta webhook (CT-02): each given `value` (the object `POST /api/integrations/whatsapp/inbound`
+ * receives) becomes its own entry, with one change of the field `messages`, in the given order.
+ *
+ * @param  array<string, mixed>  ...$values
+ */
+function metaWebhookEnvelope(array ...$values): string
+{
+    return (string) json_encode([
+        'object' => 'whatsapp_business_account',
+        'entry' => array_map(fn (array $value): array => [
+            'id' => '200000000000001',
+            'changes' => [['field' => 'messages', 'value' => $value]],
+        ], array_values($values)),
+    ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+}
+
+/**
+ * Posts the raw body to the webhook the way Meta does: as it is, with `X-Hub-Signature-256` made from the body and
+ * the given application secret. No cookie, no session and no API secret go along.
+ *
+ * @return TestResponse<Response>
+ */
+function signedMetaPost(string $url, string $body, string $secret): TestResponse
+{
+    return test()->call('POST', $url, [], [], [], [
+        'CONTENT_TYPE' => 'application/json',
+        'HTTP_X_HUB_SIGNATURE_256' => 'sha256='.hash_hmac('sha256', $body, $secret),
+    ], $body);
 }
 
 /**
