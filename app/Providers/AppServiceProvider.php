@@ -23,6 +23,7 @@ use App\Services\Whatsapp\WhatsappCloudApi;
 use App\Support\Realtime;
 use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
@@ -109,8 +110,9 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('integrations', fn (Request $request): Limit => Limit::perMinute(300)
             ->by('integrations:'.tenant()?->getTenantKey().':'.$request->ip()));
 
-        // The super admin passes every check; everyone else goes through permissions and policies.
-        Gate::before(fn (User $user): ?bool => $user->isSuperAdmin() ? true : null);
+        // The super admin of a company passes every check; everyone else goes through permissions and policies.
+        // Whoever is signed in gets here, a person of the platform too: that one is nobody's super admin.
+        Gate::before(fn (Authenticatable $user): ?bool => $user instanceof User && $user->isSuperAdmin() ? true : null);
 
         $this->guardPackageRoutesByCompany();
         $this->configureDefaults();

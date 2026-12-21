@@ -287,6 +287,7 @@ test('the session is bound to the company right after it starts, on the panel an
 })->with([
     'filament.admin.auth.login',
     'filament.admin.pages.atendimento',
+    'filament.platform.auth.login',
     'default-livewire.update',
     'media.show',
     'marketing.export-emails',

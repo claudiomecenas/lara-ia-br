@@ -22,6 +22,7 @@ Medida na tarefa T01, em 2026-12-21, antes de qualquer mudança de código, na b
 | Linha de base (T01) | 3.093 | 519,2 s | — |
 | Fase 1 (T01 a T03) | 3.106 (saldo de +13: `CentralSchemaTest.php` +3, `CentralRoutesTest.php` 7, `EnsureCentralTest.php` 3) | 526,97 s na primeira passada do portão 2 do ralph (3.105 passaram, 1 falhou; ver nota) | +7,8 s |
 | Fase 2 (T04 a T06) | 3.150 esperados (44 novos: `PlatformUserTest.php`, `CreatePlatformUserTest.php`, `ResetPlatformUserAccessTest.php`, `PlatformUserCommandTest.php` e +2 em `CentralSchemaTest.php`) | a anotar depois do portão 2 do ralph (ver nota da fase 2) | — |
+| Fase 3 (T07 a T10) | 3.189 esperados (39 novos: `PlatformAuthConfigTest.php` 5, `PlatformPanelTest.php` 11, `PlatformTwoFactorTest.php` 11, `PlatformIsolationTest.php` 10, +1 em `UserTest.php` e +1 no dataset de `SessionIsolationTest.php`) | a anotar depois do portão 2 do ralph (ver nota da fase 3) | — |
 
 Nota da fase 1: a suíte inteira rodou uma vez na sessão, para a linha de base. Depois das mudanças ela não rodou de novo: a instrução do orquestrador (ralph) proíbe, porque o portão 2 dele a roda logo depois da sessão, antes do commit da fase. Rodaram juntos os arquivos da fase e os que cobrem o código alterado: em `tests/Tenancy`, `CentralRoutesTest`, `CentralSchemaTest`, `DataIsolationTest`, `TestTenantsGuardTest`, `HostRoutingTest`, `FilesIsolationTest`, `SessionIsolationTest`, `RealtimeIsolationTest`, `IsolationMatrixTest`, `WhatsappIsolationMatrixTest`, `WhatsappWebhookIsolationTest` e `IntegrationsApiIsolationTest`; e `tests/Feature/Http`, `Broadcasting`, `Config`, `Docs`, `Database` e `Tenancy` (485 testes, 4.028 afirmações, todos verdes em 74,8 s). PHPStan com 0 erros e Pint sem ajuste.
 
@@ -42,6 +43,17 @@ Decisões de construção da fase 2, além do plano:
 - `platform:user-reset` escreve a senha nova assim que ela existe, antes de zerar o segundo fator: se o segundo passo falhar, a senha não se perde. Também mostra o e-mail e o endereço do painel.
 - A troca de senha ou do segundo fator e o encerramento das sessões ficam na mesma transação central.
 
+Nota da fase 3: a suíte inteira **não** rodou na sessão, pela mesma instrução do orquestrador; o portão 2 dele a roda antes do commit da fase, e a duração sai de lá. Rodaram juntos os arquivos da fase e os que cobrem o código alterado (`tests/Feature/Config`, `Docs`, `Policies`, `Http`, `Models`, `Broadcasting`, `Actions/Platform`, os testes de painel e de acesso de `Filament` e, em `tests/Tenancy`, os de sessão, rotas, arquivos, tempo real e as duas matrizes de isolamento): 777 testes, 5.258 afirmações, todos verdes em 109,7 s. PHPStan com 0 erros, Pint sem ajuste e `npm run build` com código 0.
+
+Decisões de construção da fase 3, além do plano:
+
+- O `search-docs` do Boost não estava conectado. O segundo fator obrigatório, os middlewares persistentes e o guarda do painel foram conferidos na documentação do Filament 5 pelo Context7 e no código em `vendor/`. A configuração obrigatória funciona sem `->profile()`.
+- **`BindSessionToTenant` mudou também entre duas empresas.** A sessão com a marca de outro lado continua recusada, mas deixa de ser apagada de onde está guardada: a requisição segue com uma sessão nova e vazia. Com `invalidate()`, o caso do driver `array` (um armazenamento só para todos os hosts) apagava a sessão original, e o RF-36 pede que ela continue valendo no próprio host. Com o driver `database`, o do produto, cada lado tem a sua tabela e nada muda na prática.
+- O campo de e-mail do login da plataforma tira os espaços das pontas antes da validação (`trim()` do Filament); sem isso, ` Ana@Example.COM ` era recusado como e-mail inválido antes de `getCredentialsFromFormData`.
+- `PreventResponseCaching` é o último middleware, como no plano. O redirecionamento do visitante para o login sai antes dele, sem `no-store`; ele não tem conteúdo. Todas as páginas saem com `no-store`.
+- O início do painel responde na raiz, `/plataforma`.
+- `tests/Support/HostBrowser.php` (novo, fora da lista do plano) faz requisições reais com os cookies separados por host e esquece, entre duas requisições, o que o processo de teste guardaria em memória (guarda, sessão e a memória de middlewares do Livewire). `tests/Pest.php` ganhou também `enterPlatform()` e `platformCode()`.
+
 ## Duração de uma criação pela tela
 
 A medir na tarefa T13 (RNF-05).
@@ -59,6 +71,8 @@ A medir na tarefa T13 (RNF-05).
 | T04 | `tests/Tenancy/CentralSchemaTest.php`, "the central database holds only what belongs to the platform" | a lista ganhou `platform_users` | o banco central não ter pessoas da plataforma |
 | T04 | `tests/Tenancy/CentralSchemaTest.php`, "the two companies have the same company tables, none of them central" | acréscimo: `platform_users` não existe em `a` nem em `b` | nenhum |
 | T04 | `tests/Tenancy/MigrateTenantsTest.php`, "migrate on the central database creates no business table" | a lista ganhou `platform_users` | o mesmo da segunda linha de T04. **Fora da lista esperada do RF-42**, já previsto na linha de T02 deste arquivo |
+| T08 | `tests/Feature/Config/RepositoryAuditTest.php`, "no folder of pages or Resources was added to the panel" (nome acrescido de "and the only other panel is the one of the platform") | a lista de pastas de `app/Filament` ganhou `Platform`; os painéis passam a ser exatamente `admin` e `platform` | existir um painel só |
+| T08 | `tests/Tenancy/SessionIsolationTest.php`, "the session is bound to the company right after it starts, on the panel and on the web group" | acréscimo ao dataset: `filament.platform.auth.login` (decisão 3 do dono) | nenhum |
 
 Nenhum teste foi removido.
 
@@ -66,4 +80,4 @@ Nenhum teste foi removido.
 
 1. Aplicar a migration central nova (`2026_12_22_000100_create_sessions_table`), no ambiente local e em produção: `vendor/bin/sail artisan migrate` (em produção, `php artisan migrate`), junto com a publicação do código. Ela só cria a tabela `sessions` no banco central; nenhum banco de empresa muda. Não foi rodada no ambiente local. Sem ela, uma atualização do Livewire enviada ao domínio central responde erro 500 em vez de 404 quando a sessão fica em banco; os endereços das empresas não são afetados.
 2. Aplicar também a migration central `2026_12_22_000200_create_platform_users_table`, com o mesmo `migrate` do passo 1. Ela só cria a tabela `platform_users` no banco central. Não foi rodada no ambiente local.
-3. Os comandos `platform:user {name} {email}` e `platform:user-reset {email} {--new-password} {--reset-2fa}` já existem, mas o endereço que eles mostram (`/plataforma`) só responde a partir da fase 3 do `PHASES.md`.
+3. Os comandos `platform:user {name} {email}` e `platform:user-reset {email} {--new-password} {--reset-2fa}` já existem, e o endereço que eles mostram (`/plataforma`) responde desde a fase 3 do `PHASES.md`. Sem as duas migrations acima, o login da plataforma responde erro 500.

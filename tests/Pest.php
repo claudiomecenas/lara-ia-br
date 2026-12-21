@@ -1,6 +1,8 @@
 <?php
 
 use App\Enums\UserRole;
+use App\Filament\Platform\Auth\Login;
+use App\Models\PlatformUser;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Models\WhatsappNumberOwner;
@@ -12,9 +14,11 @@ use App\Support\TenantUrl;
 use App\Support\WhatsappNumberRegistry;
 use Filament\Facades\Filament;
 use Illuminate\Testing\TestResponse;
+use PragmaRX\Google2FAQRCode\Google2FA;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\FakeWhatsappAccountApi;
 use Tests\Support\FakeWhatsappCloudApi;
+use Tests\Support\HostBrowser;
 use Tests\Support\InTestTenant;
 use Tests\Support\TwoTenants;
 use Tests\TestCase;
@@ -130,6 +134,37 @@ function tenantUrl(Tenant $tenant, string $path = '/'): string
 function centralUrl(string $path = '/'): string
 {
     return TenantUrl::central().'/'.ltrim($path, '/');
+}
+
+/**
+ * The absolute URL of a path of the panel of the platform, on the central domain.
+ */
+function platformUrl(string $path = ''): string
+{
+    return centralUrl('/plataforma'.$path);
+}
+
+/**
+ * Creates a person of the platform (central database), with the authenticator already set up unless told
+ * otherwise. The password is the one of the factory: `password`.
+ *
+ * @param  array<string, mixed>  $attributes
+ */
+function platformPerson(bool $withTwoFactor = true, array $attributes = []): PlatformUser
+{
+    $factory = PlatformUser::factory();
+
+    return ($withTwoFactor ? $factory->withAppAuthentication() : $factory)
+        ->create(['name' => 'Ana Inventada', 'email' => 'ana@example.com', ...$attributes]);
+}
+
+/**
+ * Authenticates the person against the panel of the platform, without going through the login form.
+ */
+function signInToPlatform(PlatformUser $person): void
+{
+    test()->actingAs($person, 'platform');
+    Filament::setCurrentPanel('platform');
 }
 
 /**
@@ -294,4 +329,35 @@ function failCentralStatement(string $startingWith): void
             throw new RuntimeException('Falha forçada no banco central.');
         }
     });
+}
+
+/**
+ * Enters the panel of the platform through the login form, already open in the browser: e-mail and password, and
+ * then the code of the authenticator. Returns the answer that signed the person in.
+ *
+ * @param  int  $ahead  how many codes ahead of the current one: a used code is refused the second time
+ * @return TestResponse<Response>
+ */
+function enterPlatform(HostBrowser $browser, PlatformUser $person, string $password = 'password', int $ahead = 0): TestResponse
+{
+    $response = $browser->update(Login::class, ['data.email' => $person->email, 'data.password' => $password], 'authenticate');
+
+    // The password alone signs nobody in.
+    expect($response->assertOk()->json('components.0.effects.redirect'))->toBeNull();
+
+    $response = $browser->update(Login::class, ['data.multiFactor.app.code' => platformCode($person, $ahead)], 'authenticate');
+
+    expect($response->assertOk()->json('components.0.effects.redirect'))->toBe(platformUrl());
+
+    return $response;
+}
+
+/**
+ * The code the authenticator of the person shows now, or one of the next ones.
+ */
+function platformCode(PlatformUser $person, int $ahead = 0): string
+{
+    $google2fa = app(Google2FA::class);
+
+    return $google2fa->oathTotp((string) $person->getAppAuthenticationSecret(), $google2fa->getTimestamp() + $ahead);
 }

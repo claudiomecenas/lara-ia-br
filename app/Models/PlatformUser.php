@@ -38,6 +38,8 @@ class PlatformUser extends Authenticatable implements FilamentUser, HasAppAuthen
 
     public const string PANEL = 'platform';
 
+    public const string GUARD = 'platform';
+
     /**
      * Get the attributes that should be cast.
      *
