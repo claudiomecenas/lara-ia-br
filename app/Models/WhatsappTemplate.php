@@ -38,6 +38,11 @@ class WhatsappTemplate extends Model
 
     public const string ATTENDANT_PLACEHOLDER = '{{2}}';
 
+    /**
+     * Matches a variable of the text other than {{1}} and {{2}}: the only two the register sends.
+     */
+    public const string UNKNOWN_VARIABLE_PATTERN = '/\{\{\s*(?![12]\s*\}\})[^}]*\}\}/';
+
     public const string UNKNOWN_NAME = 'cliente';
 
     public const string UNKNOWN_SENDER = 'Atendimento';

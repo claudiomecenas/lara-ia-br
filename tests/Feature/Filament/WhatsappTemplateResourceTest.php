@@ -1,6 +1,8 @@
 <?php
 
+use App\Actions\Whatsapp\ListMetaTemplates;
 use App\Enums\UserRole;
+use App\Enums\WhatsappAccountFailure;
 use App\Enums\WhatsappTemplateCategory;
 use App\Filament\Resources\WhatsappNumbers\Pages\ListWhatsappNumbers;
 use App\Filament\Resources\WhatsappNumbers\WhatsappNumberResource;
@@ -11,7 +13,10 @@ use App\Filament\Resources\WhatsappTemplates\Schemas\WhatsappTemplateForm;
 use App\Filament\Resources\WhatsappTemplates\WhatsappTemplateResource;
 use App\Models\WhatsappNumber;
 use App\Models\WhatsappTemplate;
+use App\Services\Whatsapp\MetaTemplate;
+use App\Support\MetaTemplateEligibility;
 use Livewire\Livewire;
+use Tests\Support\FakeWhatsappAccountApi;
 
 use function Pest\Laravel\get;
 
@@ -191,4 +196,148 @@ it('saves a template whose name has no numeric prefix', function () {
         ->assertHasNoFormErrors();
 
     expect(WhatsappTemplate::query()->where('name', 'boas_vindas')->exists())->toBeTrue();
+});
+
+/**
+ * The approved templates of the invented account at Meta: one registrable and one with an image header.
+ *
+ * @return list<MetaTemplate>
+ */
+function resourceMetaTemplates(): array
+{
+    return [
+        new MetaTemplate('retomada_atendimento', 'pt_BR', 'UTILITY', 'APPROVED', [
+            ['type' => 'BODY', 'text' => 'Olá, {{1}}! Podemos continuar o seu atendimento?'],
+            ['type' => 'BUTTONS', 'buttons' => [['type' => 'QUICK_REPLY', 'text' => 'Sim, pode continuar']]],
+        ]),
+        new MetaTemplate('promocao_imagem', 'pt_BR', 'MARKETING', 'APPROVED', [
+            ['type' => 'HEADER', 'format' => 'IMAGE'],
+            ['type' => 'BODY', 'text' => 'Veja a promoção da semana.'],
+        ]),
+        new MetaTemplate('aviso_semanal', 'pt_BR', 'UTILITY', 'APPROVED', [
+            ['type' => 'BODY', 'text' => 'Seu resumo da semana chegou.'],
+        ]),
+        new MetaTemplate('aviso_pendente', 'pt_BR', 'UTILITY', 'PENDING', [
+            ['type' => 'BODY', 'text' => 'Ainda em análise.'],
+        ]),
+    ];
+}
+
+/**
+ * Whether the checkbox of the given value is rendered disabled in the window of "Buscar da Meta".
+ */
+function templateCheckboxIsDisabled(string $html, string $value): bool
+{
+    preg_match('/<input[^>]*value="'.preg_quote($value, '/').'"[^>]*>/s', $html, $match);
+
+    expect($match)->not->toBe([]);
+
+    return str_contains($match[0], 'disabled');
+}
+
+it('offers "Buscar da Meta" beside "Criar" only to who manages WhatsApp', function (UserRole $role, bool $allowed) {
+    loginAs($role);
+
+    if (! $allowed) {
+        get(WhatsappTemplateResource::getUrl())->assertForbidden()->assertDontSee('Buscar da Meta');
+
+        return;
+    }
+
+    Livewire::test(ListWhatsappTemplates::class)
+        ->assertActionVisible('fetchFromMeta')
+        ->assertActionHasLabel('fetchFromMeta', 'Buscar da Meta')
+        ->assertActionVisible('create');
+})->with([
+    [UserRole::Attendant, false],
+    [UserRole::Manager, false],
+    [UserRole::Administrator, true],
+    [UserRole::SuperAdmin, true],
+]);
+
+it('shows one line per approved template of Meta with its data, marks and reasons', function () {
+    loginAsAdministrator();
+    storeWhatsappCredentials();
+    useFakeAccountApi(FakeWhatsappAccountApi::returning(templates: resourceMetaTemplates()));
+    $number = WhatsappNumber::factory()->create(['label' => 'Principal']);
+    WhatsappTemplate::factory()->for($number, 'number')->create(['name' => 'aviso_semanal', 'language' => 'pt_BR']);
+
+    $component = Livewire::test(ListWhatsappTemplates::class)
+        ->mountAction('fetchFromMeta')
+        ->assertMountedActionModalSee(['retomada_atendimento', 'promocao_imagem', 'aviso_semanal', 'pt_BR', 'Utilidade', 'Marketing'])
+        ->assertMountedActionModalSee(['Olá, {{1}}! Podemos continuar o seu atendimento?', 'Principal'])
+        ->assertMountedActionModalSee([MetaTemplateEligibility::MEDIA_HEADER, ListMetaTemplates::ALREADY_REGISTERED])
+        ->assertMountedActionModalDontSee('aviso_pendente');
+
+    $modal = $component->getMountedActionModalHtml();
+
+    expect(templateCheckboxIsDisabled($modal, 'retomada_atendimento|pt_BR'))->toBeFalse()
+        ->and(templateCheckboxIsDisabled($modal, 'promocao_imagem|pt_BR'))->toBeTrue()
+        ->and(templateCheckboxIsDisabled($modal, 'aviso_semanal|pt_BR'))->toBeTrue();
+});
+
+it('creates the chosen template for the chosen number, and Meta is only read', function () {
+    loginAsAdministrator();
+    storeWhatsappCredentials();
+    $fake = useFakeAccountApi(FakeWhatsappAccountApi::returning(templates: resourceMetaTemplates()));
+    WhatsappNumber::factory()->default()->create(['label' => 'Principal']);
+    $chosen = WhatsappNumber::factory()->create(['label' => 'Campanhas']);
+
+    Livewire::test(ListWhatsappTemplates::class)
+        ->callAction('fetchFromMeta', data: ['templates' => ['retomada_atendimento|pt_BR'], 'whatsapp_number_id' => $chosen->id])
+        ->assertHasNoActionErrors()
+        ->assertNotified('1 modelo cadastrado');
+
+    $template = WhatsappTemplate::query()->sole();
+
+    expect($template->name)->toBe('retomada_atendimento')
+        ->and($template->whatsapp_number_id)->toBe($chosen->id)
+        ->and($template->body)->toBe('Olá, {{1}}! Podemos continuar o seu atendimento?')
+        ->and($template->uses_contact_name)->toBeTrue()
+        ->and($fake->reads)->toBe(2);
+});
+
+it('asks to register a number first, without calling Meta', function () {
+    loginAsAdministrator();
+    storeWhatsappCredentials();
+    $fake = useFakeAccountApi(FakeWhatsappAccountApi::returning(templates: resourceMetaTemplates()));
+
+    Livewire::test(ListWhatsappTemplates::class)
+        ->mountAction('fetchFromMeta')
+        ->assertMountedActionModalSee(ListWhatsappTemplates::NO_NUMBER)
+        ->assertMountedActionModalDontSee('retomada_atendimento');
+
+    expect($fake->reads)->toBe(0);
+});
+
+it('says why Meta could not be read without opening the list', function () {
+    loginAsAdministrator();
+    WhatsappNumber::factory()->create();
+    $fake = useFakeAccountApi(FakeWhatsappAccountApi::returning(templates: resourceMetaTemplates()));
+
+    Livewire::test(ListWhatsappTemplates::class)
+        ->mountAction('fetchFromMeta')
+        ->assertActionNotMounted('fetchFromMeta')
+        ->assertNotified(ListWhatsappTemplates::FETCH_FAILED_TITLE);
+
+    expect($fake->reads)->toBe(0)
+        ->and(WhatsappTemplate::query()->count())->toBe(0);
+});
+
+it('creates nothing and says why when Meta fails at the moment of registering', function () {
+    loginAsAdministrator();
+    storeWhatsappCredentials();
+    useFakeAccountApi(FakeWhatsappAccountApi::returning(templates: resourceMetaTemplates()));
+    $number = WhatsappNumber::factory()->create();
+
+    $component = Livewire::test(ListWhatsappTemplates::class)
+        ->mountAction('fetchFromMeta')
+        ->setActionData(['templates' => ['retomada_atendimento|pt_BR'], 'whatsapp_number_id' => $number->id]);
+
+    useFakeAccountApi(FakeWhatsappAccountApi::failing(WhatsappAccountFailure::Unreachable));
+
+    $component->callMountedAction()
+        ->assertNotified(ListWhatsappTemplates::NOT_SAVED_TITLE);
+
+    expect(WhatsappTemplate::query()->count())->toBe(0);
 });

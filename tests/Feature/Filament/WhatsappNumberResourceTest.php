@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Whatsapp\ListMetaPhoneNumbers;
 use App\Actions\Whatsapp\RegisterWhatsappNumber;
 use App\Enums\Permission;
 use App\Enums\UserRole;
@@ -10,10 +11,12 @@ use App\Filament\Resources\WhatsappNumbers\WhatsappNumberResource;
 use App\Models\Conversation;
 use App\Models\Role;
 use App\Models\WhatsappNumber;
+use App\Services\Whatsapp\MetaPhoneNumber;
 use App\Support\InitialContent;
 use App\Support\WhatsappNumberRegistry;
 use Filament\Actions\Testing\TestAction;
 use Livewire\Livewire;
+use Tests\Support\FakeWhatsappAccountApi;
 
 use function Pest\Laravel\get;
 
@@ -270,4 +273,114 @@ it('still saves a number registered before the central table even if another com
         ->assertHasNoFormErrors();
 
     expect($number->fresh()?->label)->toBe('Principal');
+});
+
+/**
+ * Whether the checkbox of the given value is rendered disabled in the window of "Buscar da Meta".
+ */
+function metaCheckboxIsDisabled(string $html, string $value): bool
+{
+    preg_match('/<input[^>]*value="'.preg_quote($value, '/').'"[^>]*>/s', $html, $match);
+
+    expect($match)->not->toBe([]);
+
+    return str_contains($match[0], 'disabled');
+}
+
+it('offers "Buscar da Meta" beside "Criar" to who manages WhatsApp', function (UserRole $role) {
+    loginAs($role);
+
+    Livewire::test(ListWhatsappNumbers::class)
+        ->assertActionVisible('fetchFromMeta')
+        ->assertActionHasLabel('fetchFromMeta', 'Buscar da Meta')
+        ->assertActionVisible('create');
+})->with([UserRole::Administrator, UserRole::SuperAdmin]);
+
+it('shows one line per number of Meta with its mark, the registered one not choosable', function () {
+    loginAsAdministrator();
+    storeWhatsappCredentials();
+    useFakeAccountApi(FakeWhatsappAccountApi::returning([
+        new MetaPhoneNumber('100000000000001', '+55 11 99999-0001'),
+        new MetaPhoneNumber('100000000000002', '+55 11 99999-0002'),
+        new MetaPhoneNumber('100000000000003', '12'),
+    ]));
+    WhatsappNumber::factory()->create(['phone' => '+5511999990001', 'phone_number_id' => '100000000000001']);
+
+    $component = Livewire::test(ListWhatsappNumbers::class)
+        ->mountAction('fetchFromMeta')
+        ->assertMountedActionModalSee(['+55 (11) 99999-0001', '+55 (11) 99999-0002', '100000000000003'])
+        ->assertMountedActionModalSee([ListMetaPhoneNumbers::ALREADY_REGISTERED, ListMetaPhoneNumbers::UNKNOWN_PHONE]);
+
+    $modal = $component->getMountedActionModalHtml();
+
+    expect(metaCheckboxIsDisabled($modal, '100000000000001'))->toBeTrue()
+        ->and(metaCheckboxIsDisabled($modal, '100000000000002'))->toBeFalse()
+        ->and(metaCheckboxIsDisabled($modal, '100000000000003'))->toBeTrue();
+
+    $component->setActionData(['phone_number_ids' => ['100000000000001']])
+        ->callMountedAction()
+        ->assertHasActionErrors(['phone_number_ids.0']);
+
+    expect(WhatsappNumber::query()->count())->toBe(1);
+});
+
+it('registers the chosen number of Meta and only it', function () {
+    loginAsAdministrator();
+    storeWhatsappCredentials();
+    $fake = useFakeAccountApi(FakeWhatsappAccountApi::returning([
+        new MetaPhoneNumber('100000000000001', '+55 11 99999-0001'),
+        new MetaPhoneNumber('100000000000002', '+55 11 99999-0002'),
+    ]));
+
+    Livewire::test(ListWhatsappNumbers::class)
+        ->callAction('fetchFromMeta', data: ['phone_number_ids' => ['100000000000002']])
+        ->assertHasNoActionErrors()
+        ->assertNotified('1 número cadastrado');
+
+    expect(WhatsappNumber::query()->pluck('phone_number_id')->all())->toBe(['100000000000002'])
+        ->and(centralNumberOwners())->toBe(['100000000000002' => tenant()?->getTenantKey()])
+        ->and($fake->reads)->toBe(2);
+});
+
+it('says what is missing without opening the list and without calling Meta', function () {
+    loginAsAdministrator();
+    $fake = useFakeAccountApi(FakeWhatsappAccountApi::returning([new MetaPhoneNumber('100000000000001', '+55 11 99999-0001')]));
+
+    Livewire::test(ListWhatsappNumbers::class)
+        ->mountAction('fetchFromMeta')
+        ->assertActionNotMounted('fetchFromMeta')
+        ->assertNotified(ListWhatsappNumbers::FETCH_FAILED_TITLE);
+
+    expect($fake->reads)->toBe(0);
+});
+
+it('shows TAKEN when a chosen number of Meta belongs to another company', function () {
+    loginAsAdministrator();
+    storeWhatsappCredentials();
+    useFakeAccountApi(FakeWhatsappAccountApi::returning([new MetaPhoneNumber('100000000000001', '+55 11 99999-0001')]));
+    centralNumberOwnedByAnotherCompany('100000000000001');
+
+    Livewire::test(ListWhatsappNumbers::class)
+        ->callAction('fetchFromMeta', data: ['phone_number_ids' => ['100000000000001']])
+        ->assertNotified(WhatsappNumberResource::NOT_SAVED_TITLE);
+
+    expect(WhatsappNumber::query()->count())->toBe(0);
+});
+
+it('warns that nothing was registered when the chosen number left the account at Meta', function () {
+    loginAsAdministrator();
+    storeWhatsappCredentials();
+    useFakeAccountApi(FakeWhatsappAccountApi::returning([new MetaPhoneNumber('100000000000001', '+55 11 99999-0001')]));
+
+    $component = Livewire::test(ListWhatsappNumbers::class)
+        ->mountAction('fetchFromMeta')
+        ->setActionData(['phone_number_ids' => ['100000000000001']]);
+
+    useFakeAccountApi(FakeWhatsappAccountApi::returning([]));
+
+    $component->callMountedAction()
+        ->assertHasNoActionErrors()
+        ->assertNotified(ListWhatsappNumbers::NOTHING_IMPORTED_TITLE);
+
+    expect(WhatsappNumber::query()->count())->toBe(0);
 });

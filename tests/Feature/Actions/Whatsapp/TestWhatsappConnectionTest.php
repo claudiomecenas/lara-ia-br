@@ -10,22 +10,6 @@ use App\Support\TenantSettings;
 use App\Support\WhatsappConnectionReport;
 use Tests\Support\FakeWhatsappAccountApi;
 
-/**
- * Puts the fake in place of the account reads and returns it, to count the reads.
- */
-function useFakeAccountApi(FakeWhatsappAccountApi $fake): FakeWhatsappAccountApi
-{
-    app()->instance(WhatsappAccountApi::class, $fake);
-
-    return $fake;
-}
-
-function storeWhatsappCredentials(): void
-{
-    useWhatsappToken('tok-teste-123');
-    TenantSettings::setWhatsappBusinessAccountId('200000000000001');
-}
-
 it('reports a working token, the account found and its numbers, writing nothing', function () {
     storeWhatsappCredentials();
     $fake = useFakeAccountApi(FakeWhatsappAccountApi::returning([

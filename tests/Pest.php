@@ -4,6 +4,7 @@ use App\Enums\UserRole;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Models\WhatsappNumberOwner;
+use App\Services\Whatsapp\WhatsappAccountApi;
 use App\Services\Whatsapp\WhatsappCloudApi;
 use App\Support\InitialContent;
 use App\Support\TenantSettings;
@@ -12,6 +13,7 @@ use App\Support\WhatsappNumberRegistry;
 use Filament\Facades\Filament;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\FakeWhatsappAccountApi;
 use Tests\Support\FakeWhatsappCloudApi;
 use Tests\Support\InTestTenant;
 use Tests\Support\TwoTenants;
@@ -146,6 +148,26 @@ function useIntegrationSecret(string $secret = 'segredo-n8n'): void
 function useWhatsappToken(string $token = 'tok-teste-123'): void
 {
     TenantSettings::setWhatsappToken($token);
+}
+
+/**
+ * Puts the fake in place of the account reads of Meta and returns it, to count the reads.
+ */
+function useFakeAccountApi(FakeWhatsappAccountApi $fake): FakeWhatsappAccountApi
+{
+    app()->instance(WhatsappAccountApi::class, $fake);
+
+    return $fake;
+}
+
+/**
+ * Stores the WhatsApp token and account of the started company, so the account reads of Meta can be made.
+ * Invented values. In `tests/Tenancy`, call it inside `inTenant()`.
+ */
+function storeWhatsappCredentials(): void
+{
+    useWhatsappToken('tok-teste-123');
+    TenantSettings::setWhatsappBusinessAccountId('200000000000001');
 }
 
 /**

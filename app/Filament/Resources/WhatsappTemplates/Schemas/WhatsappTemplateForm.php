@@ -68,7 +68,7 @@ class WhatsappTemplateForm
                     $hasContact = str_contains($text, WhatsappTemplate::NAME_PLACEHOLDER);
                     $hasAttendant = str_contains($text, WhatsappTemplate::ATTENDANT_PLACEHOLDER);
 
-                    if (preg_match('/\{\{\s*(?![12]\s*\}\})[^}]*\}\}/', $text) === 1) {
+                    if (preg_match(WhatsappTemplate::UNKNOWN_VARIABLE_PATTERN, $text) === 1) {
                         $fail('Só as variáveis {{1}} (nome do contato) e {{2}} (nome de quem atende) são aceitas.');
                     } elseif ($get('uses_contact_name') && ! $hasContact) {
                         $fail('Marque onde entra o nome do contato com {{1}}.');
