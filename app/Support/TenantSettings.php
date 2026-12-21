@@ -32,6 +32,12 @@ final class TenantSettings
 
     public const string WHATSAPP_VERIFY_TOKEN = 'whatsapp_verify_token';
 
+    /** Name of the field of the WhatsApp account, as the settings screen shows it. */
+    public const string WHATSAPP_BUSINESS_ACCOUNT_ID_LABEL = 'Identificador da conta do WhatsApp';
+
+    /** Name of the field of the WhatsApp token, as the settings screen shows it. */
+    public const string WHATSAPP_ACCESS_TOKEN_LABEL = 'Token de acesso';
+
     /**
      * The secret the n8n sends in `X-Integration-Secret` to the API of this company, or null when the company
      * has none. A value the application key cannot read counts as no secret.

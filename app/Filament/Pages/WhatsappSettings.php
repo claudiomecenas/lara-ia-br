@@ -8,7 +8,6 @@ use App\Actions\Whatsapp\SaveWhatsappCredentials;
 use App\Actions\Whatsapp\TestWhatsappConnection;
 use App\Actions\Whatsapp\WhatsappActionNotAllowed;
 use App\Models\Setting;
-use App\Services\Whatsapp\WhatsappAccountApi;
 use App\Support\TenantSettings;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -86,11 +85,11 @@ class WhatsappSettings extends Page
                     ->description('Os dados da conta do WhatsApp desta empresa na Meta. Por segurança, o token e o segredo nunca são mostrados: deixe o campo vazio para manter o valor guardado.')
                     ->schema([
                         TextInput::make('business_account_id')
-                            ->label(WhatsappAccountApi::FIELD_ACCOUNT)
+                            ->label(TenantSettings::WHATSAPP_BUSINESS_ACCOUNT_ID_LABEL)
                             ->required()
                             ->maxLength(40),
                         TextInput::make('token')
-                            ->label(WhatsappAccountApi::FIELD_TOKEN)
+                            ->label(TenantSettings::WHATSAPP_ACCESS_TOKEN_LABEL)
                             ->password()
                             ->autocomplete('new-password')
                             ->hint(fn (): string => self::status(TenantSettings::whatsappToken() !== null)),
