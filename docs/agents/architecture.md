@@ -16,29 +16,30 @@ Monolito Laravel 13 em camadas (painel Filament/Livewire e API → Actions → M
 │   ├── Actions/            # regra de negócio, 1 classe por operação, método handle()
 │   │   ├── Atendimento/    # conversa: abrir, aceitar, mover, transferir, fechar, enviar, IA, simulador
 │   │   ├── Contacts/       # telefones, e-mails, união, lixeira, perfil
-│   │   └── Tenants/        # CreateTenant, RotateIntegrationSecret, SetDisplayTimezone
+│   │   ├── Tenants/        # CreateTenant, RotateIntegrationSecret, SetDisplayTimezone
+│   │   └── Whatsapp/       # credenciais, código de verificação, webhook da Meta, Testar conexão, Buscar da Meta, números
 │   ├── Broadcasting/       # AtendimentoChannel (autorização do canal da empresa)
 │   ├── Console/            # Commands/ (9 comandos) + RefusedTenantCommand
 │   ├── Enums/              # 20 enums (Permission, UserRole, MessageType, MessageKind, DeliveryStatus...)
 │   ├── Events/             # 5 eventos de broadcast (ShouldBroadcastNow)
-│   ├── Exceptions/         # Atendimento/ConversationActionNotAllowed
-│   ├── Filament/           # Auth/, Pages/ (Atendimento, Chat, AiSimulator, Dashboard, MarketingAudience), Resources/ (11)
-│   ├── Http/               # Controllers (+ Api/Integrations), Middleware (4), Requests, Resources
-│   ├── Jobs/               # DeliverWhatsappMessage, ProcessInboundMedia
+│   ├── Exceptions/         # Atendimento/ConversationActionNotAllowed (WhatsappActionNotAllowed fica em Actions/Whatsapp)
+│   ├── Filament/           # Auth/, Pages/ (Atendimento, Chat, AiSimulator, Dashboard, MarketingAudience, WhatsappSettings, WhatsappTutorial), Resources/ (11)
+│   ├── Http/               # Controllers (+ Api/Integrations, Webhooks/MetaWhatsappWebhookController), Middleware (5), Requests, Resources
+│   ├── Jobs/               # DeliverWhatsappMessage, ProcessInboundMedia, TriggerAiReply
 │   ├── Livewire/           # Chat/, Simulator/, sinos, MobileNav, RealtimeAlerts, Concerns/
 │   ├── Mail/               # AiFallbackAlertMail, AiReplyFailedMail, RefusedWhatsappNumberMail
-│   ├── Models/             # Tenant (central) + 16 models de empresa + Scopes/NotSimulated
+│   ├── Models/             # Tenant e WhatsappNumberOwner (centrais) + 16 models de empresa + Scopes/NotSimulated
 │   ├── Observers/          # ConversationObserver, StageObserver, QuickMessageObserver
-│   ├── Policies/           # 13 policies
+│   ├── Policies/           # 14 policies (SettingPolicy guarda Configurações → WhatsApp)
 │   ├── Providers/          # AppServiceProvider, TenancyServiceProvider, Filament/AdminPanelProvider
 │   ├── Rules/              # CanonicalPhone
-│   ├── Services/           # Ai/, N8n/, Speech/, Whatsapp/ (interface + implementação real + não configurada)
-│   └── Support/            # 42 helpers (LocalTime, PhoneNormalizer, Realtime, TenantSettings, TenantUrl...)
+│   ├── Services/           # Ai/, N8n/, Speech/, Whatsapp/ (interface + implementação real + não configurada; no WhatsApp, cliente por empresa)
+│   └── Support/            # 46 helpers (LocalTime, PhoneNormalizer, Realtime, TenantSettings, TenantUrl, WhatsappNumberRegistry...)
 ├── bootstrap/              # app.php (rotas, middleware, exceções), providers.php
 ├── config/                 # tenancy, services, queue, cache, filesystems, session, permission, marketing...
 ├── database/
 │   ├── factories/          # 13 factories
-│   ├── migrations/         # banco central: jobs, tenants, domains (3 arquivos)
+│   ├── migrations/         # banco central: jobs, tenants, domains, whatsapp_number_owners (4 arquivos)
 │   │   └── tenant/         # banco da empresa: 20 arquivos (1 por tabela + conteúdo inicial)
 │   └── seeders/            # DatabaseSeeder, DemoSeeder
 ├── docs/                   # agents/ (gerado), ia/ (prompt e workflow do n8n), docs escritos à mão
@@ -56,13 +57,13 @@ Monolito Laravel 13 em camadas (painel Filament/Livewire e API → Actions → M
 
 | Layer | Owns | Does NOT own |
 |---|---|---|
-| Middleware (`app/Http/Middleware`) | Empresa pelo host, 404 fora de empresa, sessão presa à empresa, segredo da API | Regra de negócio |
+| Middleware (`app/Http/Middleware`) | Empresa pelo host, 404 fora de empresa, sessão presa à empresa, segredo da API, assinatura da Meta no webhook da empresa | Regra de negócio |
 | Controllers + Requests + Resources (`app/Http`) | Validação de forma, chamada da Action, serialização JSON | Mudança de estado direta; envio ao WhatsApp |
 | Filament (`app/Filament`) e Livewire (`app/Livewire`) | Telas, formulários, escuta do canal, conversão de `ConversationActionNotAllowed` em aviso | Regra de negócio; models em propriedade pública |
 | Actions (`app/Actions`) | Regra, transação, trava de linha (`LocksConversation`, `LocksContact`), evento gravado, despacho de job depois do commit | Renderização; decisão de autorização |
 | Policies (`app/Policies`) + `Gate::before` | Autorização por `App\Enums\Permission` e nível (`RoleHierarchy`) | Decisão por nome de papel |
 | Models + Observers | Casts, escopos, estados derivados, ganchos `saving`; aviso de tempo real em toda gravação de `Conversation` e `Stage` | Chamada a serviço externo |
-| Jobs (`app/Jobs`) | Entrega à Meta e download de mídia, com retentativa | Decidir se a mensagem pode ser enviada (Actions decidem) |
+| Jobs (`app/Jobs`) | Entrega à Meta, download de mídia e acionamento da IA no n8n, com retentativa | Decidir se a mensagem pode ser enviada (Actions decidem) |
 | Services (`app/Services`) | Cliente de cada integração atrás de interface | Acesso ao banco |
 | Support (`app/Support`) | Regras transversais: telefone, horário, tempo real, configurações da empresa, URL da empresa | Estado de conversa |
 | Console (`app/Console`) | Agenda por empresa, criação e configuração de empresa, publicação do workflow | Regra de negócio (casca fina sobre Actions) |
@@ -71,9 +72,11 @@ Monolito Laravel 13 em camadas (painel Filament/Livewire e API → Actions → M
 
 | System | Client/config | Notes |
 |---|---|---|
+| Meta (entrada) | `/webhooks/whatsapp` em `bootstrap/app.php`, `VerifyMetaSignature`, `MetaWhatsappWebhookController` → `ConfirmMetaWebhookSubscription` e `HandleMetaWebhook` | Só no host de empresa pronta, fora dos grupos `web` e `api` (sem sessão, CSRF, segredo da API nem limitador); `GET` confere o código de verificação (200 com `hub.challenge` ou 403); `POST` exige `X-Hub-Signature-256` com o segredo do aplicativo da empresa (sem segredo: 404; ausente ou errada: 401) |
 | n8n (entrada) | `routes/api.php`, `EnsureIntegrationSecret` | Segredo por empresa, cifrado na tabela `settings`; limite `integrations` de 300/min por empresa e IP (`AppServiceProvider`) |
 | n8n (saída) | `App\Services\N8n\N8nClient` → `HttpN8nClient`; `services.n8n.*` | `X-Platform-Secret` (`N8N_PLATFORM_SECRET`); sem URL ou sem segredo → `UnconfiguredN8nClient` |
-| Meta WhatsApp Cloud API | `WhatsappCloudApi` → `GraphWhatsappCloudApi`; `services.whatsapp.*` | Sem `WHATSAPP_TOKEN` → `UnconfiguredWhatsappCloudApi`: nada é enviado |
+| Meta WhatsApp Cloud API (envio) | `WhatsappCloudApi` → `TenantWhatsappCloudApi`, que a cada chamada lê o token da empresa (`TenantSettings::whatsappToken()`) e entrega a `GraphWhatsappCloudApi`; versão em `services.whatsapp.graph_version` | Empresa sem token → `UnconfiguredWhatsappCloudApi`: nada é enviado |
+| Meta WhatsApp Cloud API (leituras da conta) | `WhatsappAccountApi` → `TenantWhatsappAccountApi` → `GraphWhatsappAccountApi` | Usada só por `TestWhatsappConnection` e pelas Actions de "Buscar da Meta"; sem token ou conta → `UnconfiguredWhatsappAccountApi` |
 | Anthropic | `ConversationSummarizer` → `ClaudeConversationSummarizer`; `services.anthropic.*` | Sem chave → `NullConversationSummarizer`; timeout 20 s, 0 retentativas |
 | Gemini / OpenAI | `SpeechToText` → `GeminiSpeechToText`, `OpenAiSpeechToText`, `FallbackSpeechToText` | Sem nenhuma chave → `UnavailableSpeechToText` |
 | S3 | disco `s3` em `config/filesystems.php` | Raiz `Str::slug(config('app.name'))`, mais `empresas/<empresa>` dentro de uma empresa |
@@ -82,11 +85,11 @@ Monolito Laravel 13 em camadas (painel Filament/Livewire e API → Actions → M
 
 ### Empresas
 
-- 2 bancos: o banco central (`tenants`, `domains`, `jobs`, `job_batches`, `failed_jobs`) e 1 banco por empresa, de nome `TENANT_DB_PREFIX` (padrão `empresa_`) + subdomínio com `-` trocado por `_` (`Tenant::databaseName()`).
+- 2 bancos: o banco central (`tenants`, `domains`, `whatsapp_number_owners`, `jobs`, `job_batches`, `failed_jobs`) e 1 banco por empresa, de nome `TENANT_DB_PREFIX` (padrão `empresa_`) + subdomínio com `-` trocado por `_` (`Tenant::databaseName()`).
 - O id da empresa é o subdomínio (`id_generator` nulo em `config/tenancy.php`).
 - Domínio do produto: `config('tenancy.product_domain')` (`PRODUCT_DOMAIN`; sem valor, o host de `APP_URL`).
 - Ordem dos middlewares (`bootstrap/app.php`):
-  1. `IdentifyTenantByHost` (global, primeiro): domínio central segue sem empresa; host de empresa pronta inicia a empresa; outro host → 404.
+  1. `IdentifyTenantByHost` (global, primeiro): `/up` responde em qualquer host sem procurar empresa; domínio central segue sem empresa; host de empresa pronta inicia a empresa; outro host → 404.
   2. `EnsureTenant` (início de `web` e `api`, persistente no painel): sem empresa → 404, antes da sessão.
   3. `BindSessionToTenant` (depois de `StartSession`): sessão com `tenant_id` de outra empresa é invalidada.
 - Bootstrappers ao iniciar a empresa: banco, cache (etiqueta `empresa_<id>`), arquivos (sufixo `empresas/<id>` nos discos `s3` e `local`), fila (o job leva o id da empresa).
@@ -94,15 +97,16 @@ Monolito Laravel 13 em camadas (painel Filament/Livewire e API → Actions → M
 - Comandos: `tenants:create`, `tenants:settings`, `tenants:each`, `tenants:migrate` (classe `MigrateTenants`, no lugar do comando do pacote). `tenants:migrate-fresh`, `tenants:rollback`, `tenants:seed` e `tenants:run` respondem com `RefusedTenantCommand` e não alteram nada.
 - Migrations: `migrate` aplica `database/migrations` no banco central; `tenants:migrate` aplica `database/migrations/tenant` em cada empresa pronta e segue quando uma falha.
 - Rota `/`: dentro de empresa redireciona para `/admin`; no domínio central mostra a view `central`.
+- Tabela central `whatsapp_number_owners`: `WhatsappNumberRegistry` grava de qual empresa é cada id de número da Meta. `RegisterWhatsappNumber`, `UpdateWhatsappNumber` e `DeleteWhatsappNumber` gravam primeiro a linha central, numa transação central que envolve a gravação na empresa; o índice único decide a corrida entre duas empresas.
 
 ### Macro flow: mensagem recebida do WhatsApp
 
 ```
-Meta ──webhook──> n8n ──POST /api/integrations/whatsapp/inbound──> host da empresa
+Meta ──POST /webhooks/whatsapp (X-Hub-Signature-256)──> host da empresa
                                                                         │
-                    IdentifyTenantByHost → EnsureTenant → throttle → EnsureIntegrationSecret
+                    IdentifyTenantByHost → EnsureTenant → VerifyMetaSignature
                                                                         │
-                                                         WhatsappInboundController
+                                            MetaWhatsappWebhookController → HandleMetaWebhook
                                                                         │
                                   ┌─────────────────────────────────────┴───────────────┐
                                   ▼                                                     ▼
@@ -118,8 +122,15 @@ Meta ──webhook──> n8n ──POST /api/integrations/whatsapp/inbound─�
                   (Meta → S3 → transcrição)
                                   │
                                   ▼
-            resposta JSON: estado; com a IA, histórico + anteriores + conhecimento
+       conversa aberta com a IA e mensagem nova ──commit──> fila `default`: TriggerAiReply
+       (1 por conversa por lote; duplicada não aciona)        (3 tentativas, 10 s e 30 s)
+                                                                        │
+                                                  n8n (X-Platform-Secret, company_url)
+                                                                        │
+                                  lê a conversa e grava a resposta por /api/integrations/*
 ```
+
+A rota `POST /api/integrations/whatsapp/inbound` (n8n → `WhatsappInboundController`, com `X-Integration-Secret`) continua e usa as mesmas Actions, mas o fluxo do n8n deixou de usá-la.
 
 ### Macro flow: mensagem enviada pela equipe
 
@@ -133,14 +144,14 @@ Chat (Livewire) ──id da conversa──> SendAgentMessage / SendAgentMedia / 
                                               ▼
                         fila `whatsapp`: DeliverWhatsappMessage (3 tentativas, espera 10 s e 60 s)
                                               │
-                              WhatsappCloudApi (graph.facebook.com)
+                  WhatsappCloudApi com o token da empresa (graph.facebook.com)
                                               │
                     ┌─────────────────────────┴──────────────────────────┐
                     ▼                                                    ▼
           wamid gravado, status sent                         status failed + delivery_error
                     │                                        (RetryMessageDelivery reenvia)
                     ▼
-   statuses da Meta voltam por /whatsapp/inbound → delivered → read
+   statuses da Meta voltam pelo webhook da empresa → delivered → read
 ```
 
 ### Macro flow: agenda
@@ -150,8 +161,8 @@ schedule:run (routes/console.php)
       │
       ├─ a cada hora ──────> tenants:each ai:close-silent
       ├─ a cada hora ──────> tenants:each ai:abandon-simulations
-      ├─ a cada minuto ────> tenants:each ai:watch-replies
-      └─ a cada 15 min ────> tenants:each "contacts:harvest-emails --open" --local-time=03:00
+      ├─ a cada minuto ────> tenants:each ai:watch-replies   (trava contra sobreposição de 5 min)
+      └─ a cada 15 min ────> tenants:each "contacts:harvest-emails --open" --local-time=03:00   (trava de 15 min)
                                    │
                       para cada empresa pronta, por ordem de id:
                       inicia a empresa → (confere a janela de 15 min do fuso dela) → roda o comando → sai da empresa

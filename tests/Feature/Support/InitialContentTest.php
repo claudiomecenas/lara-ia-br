@@ -45,7 +45,7 @@ it('creates permissions and system roles with their permissions', function () {
     installInitialContent();
 
     expect(PermissionModel::query()->orderBy('name')->pluck('name')->all())
-        ->toBe(['ensinar_ia', 'excluir_registros', 'exportar_contatos', 'gerenciar_papeis', 'gerenciar_usuarios', 'gerenciar_whatsapp', 'unir_contatos', 'ver_papeis']);
+        ->toBe(['configurar_whatsapp', 'ensinar_ia', 'excluir_registros', 'exportar_contatos', 'gerenciar_papeis', 'gerenciar_usuarios', 'gerenciar_whatsapp', 'unir_contatos', 'ver_papeis']);
 
     foreach (UserRole::cases() as $case) {
         $role = Role::findByName($case->value, 'web');
@@ -79,7 +79,7 @@ it('is idempotent', function () {
     expect(Stage::query()->count())->toBe(5)
         ->and(ClosingReason::query()->count())->toBe(7)
         ->and(Role::query()->count())->toBe(4)
-        ->and(PermissionModel::query()->count())->toBe(8)
+        ->and(PermissionModel::query()->count())->toBe(9)
         ->and(User::query()->count())->toBe(0)
         ->and(Stage::query()->orderBy('id')->pluck('updated_at', 'name')->all())->toEqual($updatedAt);
 });
@@ -211,4 +211,25 @@ it('installs the whole system content in one call', function () {
     foreach (UserRole::cases() as $case) {
         expect(Role::findByName($case->value, 'web')->permissions()->count())->toBe(count($case->permissions()));
     }
+});
+
+it('gives the permission to configure WhatsApp to Administrador and Super Admin only, keeping the eight older ones as they were', function () {
+    installInitialContent();
+
+    $holders = fn (string $permission): array => Role::query()
+        ->whereHas('permissions', fn ($query) => $query->where('name', $permission))
+        ->orderBy('level')
+        ->pluck('name')
+        ->all();
+
+    expect(PermissionModel::query()->count())->toBe(9)
+        ->and($holders('configurar_whatsapp'))->toBe(['administrador', 'super_admin'])
+        ->and($holders('excluir_registros'))->toBe(['gerente', 'administrador', 'super_admin'])
+        ->and($holders('gerenciar_usuarios'))->toBe(['gerente', 'administrador', 'super_admin'])
+        ->and($holders('ver_papeis'))->toBe(['gerente', 'administrador', 'super_admin'])
+        ->and($holders('gerenciar_papeis'))->toBe(['administrador', 'super_admin'])
+        ->and($holders('gerenciar_whatsapp'))->toBe(['administrador', 'super_admin'])
+        ->and($holders('ensinar_ia'))->toBe(['gerente', 'administrador', 'super_admin'])
+        ->and($holders('exportar_contatos'))->toBe(['gerente', 'administrador', 'super_admin'])
+        ->and($holders('unir_contatos'))->toBe(['gerente', 'administrador', 'super_admin']);
 });

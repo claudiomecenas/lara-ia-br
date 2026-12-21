@@ -1,0 +1,81 @@
+<?php
+
+use App\Jobs\TriggerAiReply;
+use App\Models\Conversation;
+use App\Models\Message;
+use App\Models\Stage;
+use App\Services\N8n\N8nClient;
+use App\Services\N8n\N8nUnavailable;
+use App\Services\N8n\UnconfiguredN8nClient;
+use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Facades\Event;
+use Tests\Support\FakeN8nClient;
+
+beforeEach(function () {
+    $this->n8n = new FakeN8nClient;
+    app()->instance(N8nClient::class, $this->n8n);
+    $this->conversation = Conversation::factory()->for(Stage::factory()->handledByAi())->create();
+    $this->message = Message::factory()->for($this->conversation)->create(['type' => 'inbound', 'body' => 'Quero saber do frete para Campinas']);
+    $this->run = fn () => app()->call([new TriggerAiReply($this->conversation->id, $this->message->id), 'handle']);
+});
+
+it('declares three tries, waits of 10 and 30 seconds and the default queue', function () {
+    $job = new TriggerAiReply(1, 2);
+
+    expect($job->tries)->toBe(3)
+        ->and($job->backoff)->toBe([10, 30])
+        ->and($job->queue)->toBe('default')
+        ->and($job->conversationId)->toBe(1)
+        ->and($job->messageId)->toBe(2);
+});
+
+it('asks the n8n once for a reply with the two ids', function () {
+    ($this->run)();
+
+    expect($this->n8n->calls())->toBe([['conversation_id' => $this->conversation->id, 'message_id' => $this->message->id]]);
+});
+
+it('does nothing when the n8n is not configured', function () {
+    app()->instance(N8nClient::class, new UnconfiguredN8nClient);
+
+    expect(fn () => ($this->run)())->not->toThrow(N8nUnavailable::class)
+        ->and($this->n8n->calls())->toBe([]);
+});
+
+it('lets the n8n failure go up so the queue tries again', function () {
+    $this->n8n->failing();
+
+    expect(fn () => ($this->run)())->toThrow(N8nUnavailable::class);
+    expect($this->n8n->calls())->toHaveCount(1);
+});
+
+it('fails only the first given calls', function () {
+    $this->n8n->failingTimes(2);
+
+    expect(fn () => ($this->run)())->toThrow(N8nUnavailable::class)
+        ->and(fn () => ($this->run)())->toThrow(N8nUnavailable::class);
+
+    ($this->run)();
+
+    expect($this->n8n->calls())->toHaveCount(3);
+});
+
+it('logs the final failure with the ids and no content, and leaves the conversation untouched', function () {
+    $before = $this->conversation->fresh()?->getAttributes();
+    $messagesBefore = Message::query()->where('conversation_id', $this->conversation->id)->count();
+
+    $logged = [];
+    Event::listen(MessageLogged::class, function (MessageLogged $event) use (&$logged): void {
+        $logged[] = ['level' => $event->level, 'line' => $event->message.' '.json_encode($event->context)];
+    });
+
+    (new TriggerAiReply($this->conversation->id, $this->message->id))->failed(new N8nUnavailable('n8n respondeu HTTP 500: Quero saber do frete'));
+
+    expect($logged)->toHaveCount(1)
+        ->and($logged[0]['level'])->toBe('error')
+        ->and($logged[0]['line'])->toContain((string) $this->conversation->id)
+        ->and($logged[0]['line'])->toContain((string) $this->message->id)
+        ->and($logged[0]['line'])->not->toContain('frete')
+        ->and($this->conversation->fresh()?->getAttributes())->toBe($before)
+        ->and(Message::query()->where('conversation_id', $this->conversation->id)->count())->toBe($messagesBefore);
+});

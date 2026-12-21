@@ -41,5 +41,5 @@ it('registers the Marketing group after Cadastros without changing the others', 
 
     $labels = collect(Filament\Facades\Filament::getNavigation())->map(fn ($group) => $group->getLabel())->values()->all();
 
-    expect($labels)->toBe([null, config('services.n8n.ai_name'), 'Cadastros', 'Marketing']);
+    expect($labels)->toBe([null, config('services.n8n.ai_name'), 'Cadastros', 'Marketing', 'Configurações']);
 });

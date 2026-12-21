@@ -63,14 +63,14 @@ Variáveis de ambiente (nomes, de `.env.example`):
 | E-mail | `MAIL_MAILER`, `MAIL_SCHEME`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` |
 | S3 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, `AWS_BUCKET`, `AWS_USE_PATH_STYLE_ENDPOINT` |
 | IA e voz | `ANTHROPIC_API_KEY`, `ANTHROPIC_SUMMARY_MODEL`, `OPENAI_API_KEY`, `GEMINI_API_KEY`; lidas só em config: `OPENAI_TRANSCRIPTION_MODEL`, `GEMINI_TRANSCRIPTION_MODEL` |
-| WhatsApp | `WHATSAPP_TOKEN`, `WHATSAPP_MARKETING_COST_FACTOR`; lida só em config: `WHATSAPP_GRAPH_VERSION` |
+| WhatsApp | `WHATSAPP_MARKETING_COST_FACTOR`; lida só em config: `WHATSAPP_GRAPH_VERSION`. Não há token no ambiente: as credenciais são de cada empresa |
 | Marketing | `MARKETING_IGNORED_EMAIL_DOMAINS` |
 | n8n | `N8N_PLATFORM_SECRET`, `N8N_AI_NAME`, `N8N_AI_MESSAGE_LIMIT`, `N8N_SIMULATION_WEBHOOK_URL`, `N8N_SIMULATION_TIMEOUT`; lida só em config: `N8N_HISTORY_MAX_MESSAGES`; comentadas, só locais: `N8N_API_URL`, `N8N_API_KEY`, `N8N_WORKFLOW_ID`, `N8N_WORKFLOW_NAME` |
 | IA (comportamento) | `AI_GOOGLE_REVIEWS_URL`, `AI_BUSINESS_HOURS`, `AI_SILENCE_HOURS`, `AI_REPLY_ALERT_MINUTES`, `AI_REPLY_ALERT_EMAILS`, `AI_FALLBACK_ALERT_EVERY_MINUTES` |
 | Reverb | `REVERB_APP_ID`, `REVERB_APP_KEY`, `REVERB_APP_SECRET`, `REVERB_HOST`, `REVERB_PORT`, `REVERB_SCHEME`, `REVERB_SERVER_HOST`, `REVERB_SERVER_PORT` |
 | Vite | `VITE_APP_NAME` |
 
-- O segredo da API `integrations/*` e o fuso de exibição não vêm do ambiente: ficam na tabela `settings` do banco da empresa (`App\Support\TenantSettings`).
+- O segredo da API `integrations/*`, o fuso de exibição e as credenciais do WhatsApp (identificador da conta, token, segredo do aplicativo e código de verificação do webhook) não vêm do ambiente: ficam na tabela `settings` do banco da empresa (`App\Support\TenantSettings`). As do WhatsApp são gravadas pela tela Configurações → WhatsApp, com o tutorial Configurações → Tutorial da Meta. Um id de número da Meta pertence a uma só empresa: tabela central `whatsapp_number_owners`.
 
 ### Tests
 
@@ -78,7 +78,7 @@ Variáveis de ambiente (nomes, de `.env.example`):
 |---|---|
 | Runner | Pest `^4.7` (v4.7.8) sobre PHPUnit 12.5.33; `pestphp/pest-plugin-laravel ^4.1` |
 | Asserções | Expectations do Pest (extensão `toBeOne` em `tests/Pest.php`); helpers de teste do Laravel, Livewire e Filament |
-| Mocks | `mockery/mockery ^1.6`; fakes próprios em `tests/Support` (`FakeN8nClient`, `FakeWhatsappCloudApi`, `FakeSpeechToText`, `FakeConversationSummarizer`) |
+| Mocks | `mockery/mockery ^1.6`; fakes próprios em `tests/Support` (`FakeN8nClient`, `FakeWhatsappCloudApi`, `FakeWhatsappAccountApi`, `FakeSpeechToText`, `FakeConversationSummarizer`) |
 | Cobertura | não encontrada (CI roda com `coverage: none`) |
 | Dados | 13 factories em `database/factories`; `fakerphp/faker ^1.24` |
 | Suítes (`phpunit.xml`) | `Unit`, `Feature`, `Tenancy` |
@@ -86,7 +86,7 @@ Variáveis de ambiente (nomes, de `.env.example`):
 - `tests/Feature` roda dentro da empresa de teste `principal` (trait `Tests\Support\InTestTenant`, 1 transação por teste).
 - `tests/Tenancy` roda com 2 empresas, `a` e `b` (trait `Tests\Support\TwoTenants`; helpers `inTenant()`, `tenantUrl()`, `centralUrl()` em `tests/Pest.php`).
 - Bancos da suíte: central `testing`; empresas com prefixo `teste_empresa_` (`TENANT_DB_PREFIX` em `phpunit.xml`), criados 1 vez por rodada e apagados no fim pela extensão `Tests\Support\DropTestTenantDatabases`, atrás da guarda de `Tests\Support\TestTenants`.
-- Ambiente da suíte (`phpunit.xml`): `PRODUCT_DOMAIN=produto.test`, `CACHE_STORE=redis` com `REDIS_CACHE_DB=15` e `REDIS_DB=14`, `QUEUE_CONNECTION=sync`, `SESSION_DRIVER=array`, `BROADCAST_CONNECTION=null`, `MAIL_MAILER=array`, `BCRYPT_ROUNDS=4`; `ANTHROPIC_API_KEY`, `WHATSAPP_TOKEN`, `OPENAI_API_KEY`, `GEMINI_API_KEY` e `N8N_PLATFORM_SECRET` vazios.
+- Ambiente da suíte (`phpunit.xml`): `PRODUCT_DOMAIN=produto.test`, `CACHE_STORE=redis` com `REDIS_CACHE_DB=15` e `REDIS_DB=14`, `QUEUE_CONNECTION=sync`, `SESSION_DRIVER=array`, `BROADCAST_CONNECTION=null`, `MAIL_MAILER=array`, `BCRYPT_ROUNDS=4`; `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY` e `N8N_PLATFORM_SECRET` vazios. A empresa de teste nasce sem credenciais do WhatsApp.
 - O Redis da suíte só é esvaziado por `Tests\Support\TestCache::flush()` (banco 15).
 - Helpers de login: `loginAs(UserRole)`, `loginAsAttendant()`, `loginAsManager()`, `loginAsAdministrator()`, `loginAsSuperAdmin()`; da API: `useIntegrationSecret()`, `integrationHeaders()`.
 - A última migration de empresa não instala o conteúdo inicial quando `app()->runningUnitTests()`; os testes chamam `InitialContent` direto.
@@ -95,8 +95,8 @@ Variáveis de ambiente (nomes, de `.env.example`):
 
 | System | Client wiring |
 |---|---|
-| Meta WhatsApp Cloud API | `Http` do Laravel em `GraphWhatsappCloudApi`, `https://graph.facebook.com/<services.whatsapp.graph_version>` (padrão `v23.0`) |
-| n8n | `Http` em `HttpN8nClient`, URL `services.n8n.simulation_webhook_url`, timeout `services.n8n.simulation_timeout` (padrão 5 s) |
+| Meta WhatsApp Cloud API | `Http` do Laravel em `GraphWhatsappCloudApi` (envio e mídia) e `GraphWhatsappAccountApi` (leituras da conta), `https://graph.facebook.com/<services.whatsapp.graph_version>` (padrão `v23.0`), com o token da empresa lido a cada chamada (`TenantWhatsappCloudApi`, `TenantWhatsappAccountApi`); a Meta chama o produto em `/webhooks/whatsapp` de cada empresa |
+| n8n | `Http` em `HttpN8nClient` (simulação, "Fazer a IA responder" e o acionamento do job `TriggerAiReply`), URL `services.n8n.simulation_webhook_url`, timeout `services.n8n.simulation_timeout` (padrão 5 s) |
 | Anthropic | `Anthropic\Client` (singleton em `AppServiceProvider`), modelo `services.anthropic.summary_model` |
 | Gemini | `GeminiSpeechToText::ENDPOINT` (`generativelanguage.googleapis.com/v1beta/interactions`), modelo `services.gemini.transcription_model` |
 | OpenAI | `OpenAiSpeechToText::ENDPOINT` (`api.openai.com/v1/audio/transcriptions`), modelo `services.openai.transcription_model` |

@@ -108,16 +108,16 @@ Uma simulação é um teste da IA feito por alguém da equipe, pelo "Simulador d
 ## Entrada e envio pelo WhatsApp
 
 1. O cliente escreve do WhatsApp dele para um número da empresa, que usa a API oficial da Meta.
-2. A Meta entrega a mensagem num webhook do n8n.
-3. O n8n registra a mensagem no sistema por `POST /api/integrations/whatsapp/inbound`. A resposta diz se a conversa está com a IA ou com um humano, e o n8n só aciona o modelo no primeiro caso.
+2. A Meta entrega a mensagem no webhook da própria empresa (`/webhooks/whatsapp`, no subdomínio dela), assinado com o segredo do aplicativo da empresa; o sistema grava a mensagem.
+3. Se a conversa está com a IA, o sistema aciona o n8n (job `TriggerAiReply`); com a equipe, não aciona nada.
 4. A resposta da IA sai pelo n8n e depois é gravada no sistema. A resposta da equipe sai do sistema direto para a Cloud API da Meta, por um job em fila (`DeliverWhatsappMessage`, fila `whatsapp`), sem passar pelo n8n.
 
 - **Número da conversa.** A empresa pode ter mais de um número (`whatsapp_numbers`), todos atendidos pela IA e pela equipe. A conversa é do número pelo qual o cliente escreveu por último; sem número, sai pelo padrão (`Conversation::sendingNumber()`).
 - **Janela de 24 horas.** A Meta só aceita texto livre até 24 horas depois da última mensagem do cliente, contadas por número (`Conversation::lastInboundAtOn()`, `whatsappWindowOpen()`). Fora dela, só uma **mensagem de retomada**: um modelo aprovado na Meta e cadastrado no painel (`whatsapp_templates`).
-- **Situação de entrega** de cada mensagem da equipe (`DeliveryStatus`): enviando, enviada, entregue, lida ou falhou, com o motivo em português. Os avisos da Meta chegam pelo mesmo `POST /whatsapp/inbound` e só fazem a situação avançar.
+- **Situação de entrega** de cada mensagem da equipe (`DeliveryStatus`): enviando, enviada, entregue, lida ou falhou, com o motivo em português. Os avisos da Meta chegam pelo mesmo webhook da empresa e só fazem a situação avançar.
 - **Número não cadastrado é recusado:** o que chega por um número que não está em `whatsapp_numbers`, ou está inativo, não vira conversa.
 - **Mídia.** Áudio, imagem e PDF do cliente são baixados por `ProcessInboundMedia` (fila `media`) e guardados no disco `s3`; o áudio é transcrito. A equipe envia nota de voz, imagens e PDF (`SendAgentMedia`).
-- **Sem token** (`WHATSAPP_TOKEN` vazio, como no ambiente local e nos testes), nada é enviado: a mensagem fica só gravada e o Chat diz isso.
+- **Sem token** (empresa sem token do WhatsApp gravado em Configurações → WhatsApp, como as do ambiente local e as dos testes), nada é enviado: a mensagem fica só gravada e o Chat diz isso.
 - Simulação e nota interna nunca enviam.
 
 ## Contatos: e-mails, números e união

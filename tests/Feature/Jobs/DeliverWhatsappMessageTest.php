@@ -8,9 +8,15 @@ use App\Models\Contact;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\WhatsappNumber;
+use App\Services\Whatsapp\GraphWhatsappCloudApi;
 use App\Services\Whatsapp\WhatsappCloudApi;
+use App\Services\Whatsapp\WhatsappMediaUnavailable;
 use App\Services\Whatsapp\WhatsappSendFailed;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Request;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 
@@ -535,4 +541,87 @@ describe('quoting a message', function () {
             ->and($this->api->sent[0]['reply_to'])->toBeNull()
             ->and($message->fresh()->meta['delivery']['reply_dropped'])->toBeTrue();
     });
+});
+
+it('delivers with the bearer token of the company, read when the job runs', function () {
+    app()->forgetInstance(WhatsappCloudApi::class);
+    Http::fake(['graph.facebook.com/*' => Http::response(['messages' => [['id' => 'wamid.teste.1']]])]);
+    useWhatsappToken('tok-teste-123');
+
+    $message = ($this->pending)();
+    $job = new DeliverWhatsappMessage($message->id);
+
+    // The token changes after the job exists: what leaves is what the company has when it runs.
+    useWhatsappToken('tok-teste-novo');
+    app()->call([$job, 'handle']);
+
+    Http::assertSentCount(1);
+    Http::assertSent(fn (Request $request): bool => $request->hasHeader('Authorization', 'Bearer tok-teste-novo')
+        && str_contains($request->url(), '/100000000000001/messages'));
+
+    expect($this->api->sent)->toBe([])
+        ->and($message->fresh()->delivery_status)->toBe(DeliveryStatus::Sent)
+        ->and($message->fresh()->wamid)->toBe('wamid.teste.1');
+});
+
+it('fails with a reason in Portuguese that never carries the token when Meta refuses the token', function () {
+    app()->forgetInstance(WhatsappCloudApi::class);
+    useWhatsappToken('tok-teste-123');
+    Http::fake(['graph.facebook.com/*' => Http::response([
+        'error' => ['message' => 'Invalid OAuth access token: tok-teste-123 cannot be parsed (tok-teste-123)', 'type' => 'OAuthException', 'code' => 190],
+    ], 401)]);
+
+    $logged = [];
+    Event::listen(MessageLogged::class, function (MessageLogged $event) use (&$logged): void {
+        $logged[] = $event->message.' '.json_encode($event->context);
+    });
+
+    $message = ($this->pending)();
+    app()->call([new DeliverWhatsappMessage($message->id), 'handle']);
+
+    $message->refresh();
+
+    Http::assertSentCount(1);
+
+    expect($message->delivery_status)->toBe(DeliveryStatus::Failed)
+        ->and($message->delivery_error)->toStartWith('A Meta recusou o token de acesso desta empresa')
+        ->and($message->delivery_error)->toContain('Invalid OAuth access token: *** cannot be parsed (***)')
+        ->and($message->delivery_error)->not->toContain('tok-teste-123')
+        ->and(json_encode($message->meta))->not->toContain('tok-teste-123')
+        ->and(implode("\n", $logged))->not->toContain('tok-teste-123');
+});
+
+it('keeps the token out of the exception Meta\'s refusal becomes, message and trace', function () {
+    Http::fake(['graph.facebook.com/*' => Http::response(['error' => ['message' => 'Bad token tok-teste-123', 'code' => 190]], 401)]);
+
+    $api = new GraphWhatsappCloudApi('tok-teste-123', 'v23.0');
+
+    try {
+        $api->sendText('100000000000001', '5511999990001', 'Oi');
+        $this->fail('Era para lançar');
+    } catch (WhatsappSendFailed $e) {
+        expect($e->getMessage())->toBe('A Meta recusou o token de acesso desta empresa (Configurações → WhatsApp): Bad token ***')
+            ->and($e->transient)->toBeFalse()
+            ->and($e->metaCode)->toBe(190)
+            ->and((string) $e)->not->toContain('tok-teste-123');
+    }
+
+    try {
+        $api->downloadMedia('midia-1');
+        $this->fail('Era para lançar');
+    } catch (WhatsappMediaUnavailable $e) {
+        expect($e->getMessage())->toBe('A Meta recusou o token de acesso desta empresa (Configurações → WhatsApp): Bad token ***')
+            ->and($e->permanent)->toBeTrue()
+            ->and((string) $e)->not->toContain('tok-teste-123');
+    }
+
+    Http::fake(fn () => throw new ConnectionException('Failed to connect while sending Bearer tok-teste-123'));
+    $failing = new GraphWhatsappCloudApi('tok-teste-123', 'v23.0');
+
+    expect(fn () => $failing->sendText('100000000000001', '5511999990001', 'Oi'))
+        ->toThrow(fn (WhatsappSendFailed $e) => expect($e->getMessage())->toBe('Failed to connect while sending Bearer ***')
+            ->and($e->getPrevious())->toBeNull())
+        ->and(fn () => $failing->downloadMedia('midia-1'))
+        ->toThrow(fn (WhatsappMediaUnavailable $e) => expect($e->getMessage())->toBe('Failed to connect while sending Bearer ***')
+            ->and($e->getPrevious())->toBeNull());
 });

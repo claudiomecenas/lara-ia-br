@@ -45,12 +45,22 @@ it('is valid json named after the n8n workflow, with unique names and ids and ev
     }
 });
 
-it('has the simulation entry feeding "Um por vez" like the Filtro does', function () {
+it('has the webhook that checks the platform secret as the only entry, feeding "Um por vez"', function () {
     $workflow = aiWorkflow();
     $nodes = aiNodesByName($workflow);
 
     expect($nodes)->toHaveKeys(['Webhook Simulação', 'Simulação: montar item', 'É simulação?'])
-        ->not->toHaveKeys(['Simulação: checar segredo', 'Simulação: recusada']);
+        ->not->toHaveKeys(['Simulação: checar segredo', 'Simulação: recusada'])
+        ->not->toHaveKeys([
+            'Webhook Meta (verificação)', 'Webhook Meta (mensagens)', 'Inbound', 'Configuração (verificação)',
+            'Responder verificação', 'Extrair value', 'Filtro', 'Entrada?',
+        ]);
+
+    $webhooks = collect($workflow['nodes'])->filter(fn (array $node): bool => $node['type'] === 'n8n-nodes-base.webhook');
+    $responders = collect($workflow['nodes'])->filter(fn (array $node): bool => $node['type'] === 'n8n-nodes-base.respondToWebhook');
+
+    expect($webhooks->pluck('name')->values()->all())->toBe(['Webhook Simulação'])
+        ->and($responders)->toBeEmpty();
 
     $webhook = $nodes['Webhook Simulação'];
     expect($webhook['type'])->toBe('n8n-nodes-base.webhook')
@@ -60,15 +70,30 @@ it('has the simulation entry feeding "Um por vez" like the Filtro does', functio
         ->and($webhook['credentials'])->toBe(['httpHeaderAuth' => ['name' => 'Plataforma (X-Platform-Secret)']]);
 
     expect(aiTargets($workflow, 'Webhook Simulação', 0))->toBe(['Configuração'])
-        ->and(aiTargets($workflow, 'Webhook Meta (mensagens)', 0))->toBe(['Configuração'])
-        ->and(aiTargets($workflow, 'Webhook Meta (verificação)', 0))->toBe(['Configuração (verificação)'])
-        ->and(aiTargets($workflow, 'Configuração (verificação)', 0))->toBe(['Responder verificação'])
-        ->and(aiTargets($workflow, 'Configuração', 0))->toBe(['Entrada?'])
-        ->and(aiTargets($workflow, 'Entrada?', 0))->toBe(['Extrair value'])
-        ->and(aiTargets($workflow, 'Entrada?', 1))->toBe(['Simulação: montar item'])
+        ->and(aiTargets($workflow, 'Configuração', 0))->toBe(['Simulação: montar item'])
+        ->and($workflow['connections']['Configuração']['main'])->toHaveCount(1)
         ->and(aiTargets($workflow, 'Simulação: montar item', 0))->toBe(['Um por vez'])
-        ->and($workflow['connections']['Simulação: montar item']['main'][0][0]['index'])->toBe(0)
-        ->and(aiTargets($workflow, 'Filtro', 0))->toBe(['Um por vez']);
+        ->and($workflow['connections']['Simulação: montar item']['main'][0][0]['index'])->toBe(0);
+
+    // Every node is reached from the single entry: nothing was left behind by the nodes that left.
+    $seen = ['Webhook Simulação' => true];
+    $stack = ['Webhook Simulação'];
+    while ($stack !== []) {
+        foreach ($workflow['connections'][array_pop($stack)]['main'] ?? [] as $output) {
+            foreach ($output as $target) {
+                if (! isset($seen[$target['node']])) {
+                    $seen[$target['node']] = true;
+                    $stack[] = $target['node'];
+                }
+            }
+        }
+    }
+    $reachable = collect($workflow['nodes'])
+        ->reject(fn (array $node): bool => $node['type'] === 'n8n-nodes-base.stickyNote')
+        ->pluck('name')
+        ->all();
+
+    expect(array_keys($seen))->toEqualCanonicalizing($reachable);
 });
 
 it('skips the WhatsApp send for simulated conversations', function () {
@@ -101,30 +126,10 @@ it('keeps every setting in the Configuração node instead of $env', function ()
 
     expect($nodes['Configuração']['type'])->toBe('n8n-nodes-base.set')
         ->and($nodes['Configuração']['parameters']['includeOtherFields'])->toBeTrue()
-        ->and($names)->toBe(['app_url', 'debounce_seconds', 'anthropic_model', 'ai_fallback_enabled', 'openai_model', 'whatsapp_phone_number_id', 'whatsapp_graph_version'])
-        ->and(collect($nodes['Configuração (verificação)']['parameters']['assignments']['assignments'])->pluck('name')->all())->toBe(['whatsapp_verify_token']);
+        ->and($names)->toBe(['debounce_seconds', 'anthropic_model', 'ai_fallback_enabled', 'openai_model', 'whatsapp_phone_number_id', 'whatsapp_graph_version']);
 
     // Um "Respond to Webhook" alcançável a partir de um webhook que responde na hora derruba a execução no n8n.
-    $reach = function (string $from) use ($workflow, &$reach): array {
-        $seen = [];
-        $stack = [$from];
-        while ($stack !== []) {
-            $node = array_pop($stack);
-            foreach ($workflow['connections'][$node]['main'] ?? [] as $output) {
-                foreach ($output as $target) {
-                    if (! isset($seen[$target['node']])) {
-                        $seen[$target['node']] = true;
-                        $stack[] = $target['node'];
-                    }
-                }
-            }
-        }
-
-        return array_keys($seen);
-    };
-    expect($reach('Webhook Simulação'))->not->toContain('Responder verificação')
-        ->and($reach('Webhook Meta (mensagens)'))->not->toContain('Responder verificação')
-        ->and($reach('Webhook Meta (verificação)'))->toContain('Responder verificação');
+    expect(collect($workflow['nodes'])->pluck('type'))->not->toContain('n8n-nodes-base.respondToWebhook');
 
     foreach ($workflow['nodes'] as $node) {
         if ($node['type'] === 'n8n-nodes-base.stickyNote') {
@@ -180,13 +185,54 @@ it('no longer reads the contact snapshot in the prompt, in the workflow or in it
         ->not->toContain('lookup');
 });
 
-it('forwards messages and delivery statuses of any number, leaving the refusal to the application', function () {
-    $code = aiNodesByName(aiWorkflow())['Extrair value']['parameters']['jsCode'];
+it('receives nothing from Meta and calls no inbound route, leaving the reception to the application', function () {
+    $workflow = aiWorkflow();
+    $raw = (string) file_get_contents(base_path('docs/ia/workflow.json'));
 
-    expect($code)->not->toContain('whatsapp_phone_number_id')
-        ->toContain('value.statuses')
-        ->toContain('value.messages')
-        ->toContain("change.field !== 'messages'");
+    foreach ($workflow['nodes'] as $node) {
+        expect((string) ($node['parameters']['path'] ?? ''))->not->toBe('ia-whatsapp', $node['name'])
+            ->and((string) ($node['parameters']['url'] ?? ''))->not->toContain('/api/integrations/whatsapp/inbound', $node['name']);
+    }
+
+    expect($raw)->not->toContain('whatsapp/inbound')
+        ->not->toContain('ia-whatsapp')
+        ->not->toContain('hub.verify_token')
+        ->not->toContain('whatsapp_verify_token')
+        ->not->toContain('value.statuses')
+        ->not->toContain("change.field !== 'messages'");
+
+    $item = aiNodesByName($workflow)['Simulação: montar item']['parameters']['jsCode'];
+
+    expect($item)->toContain('const body = $input.first().json.body ?? {};')
+        ->toContain("conversation_id: Number(body.conversation_id), message_id: Number(body.message_id), wa_id: null, status: 'recorded'");
+});
+
+it('keeps the four media nodes and their links with "Rota" exactly as they were', function () {
+    $workflow = aiWorkflow();
+    $nodes = aiNodesByName($workflow);
+
+    // Snapshot of each node, taken from the workflow before the Meta entry left it.
+    $snapshot = [
+        'Mídia: listar' => '858e982118a1727a8586758b4d663a0c5f15ef7a5a922c09c7ccc650291115ca',
+        'Mídia: obter URL' => '8ab63c57a39131f18735997bbd101987a4f3ad374c8d5c4c9df8322d54c5dd86',
+        'Mídia: baixar' => 'dcdea2cea90f3b05594069fc2dcff9725aecb3c38b3af8119a512004c2215829',
+        'Mídia: anexar' => '4a153d808fd213ba21f40a9c816f0b208bbc8bf4313651b807f625bee677ae85',
+    ];
+
+    foreach ($snapshot as $name => $hash) {
+        expect($nodes)->toHaveKey($name)
+            ->and(hash('sha256', (string) json_encode($nodes[$name], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)))->toBe($hash, $name);
+    }
+
+    expect($workflow['connections']['Rota']['main'])->toHaveCount(5)
+        ->and(aiTargets($workflow, 'Rota', 4))->toBe(['Mídia: listar'])
+        ->and(aiTargets($workflow, 'Mídia: listar', 0))->toBe(['Mídia: obter URL'])
+        ->and(aiTargets($workflow, 'Mídia: obter URL', 0))->toBe(['Mídia: baixar'])
+        ->and(aiTargets($workflow, 'Mídia: baixar', 0))->toBe(['Mídia: anexar'])
+        ->and(aiTargets($workflow, 'Mídia: anexar', 0))->toBe(['Modelo: prompt da IA (colar aqui)'])
+        ->and($nodes['Mídia: obter URL']['credentials'])->toBe(['httpHeaderAuth' => ['name' => 'Meta WhatsApp (Bearer)']])
+        ->and($nodes['Mídia: baixar']['credentials'])->toBe(['httpHeaderAuth' => ['name' => 'Meta WhatsApp (Bearer)']])
+        ->and($nodes['Enviar WhatsApp']['credentials'])->toBe(['httpHeaderAuth' => ['name' => 'Meta WhatsApp (Bearer)']]);
 });
 
 it('sends the reply of the ai by the number of the conversation, falling back to the configured one', function () {
@@ -399,29 +445,31 @@ it('checks the platform secret in the simulation webhook and the api secret of t
     }
 });
 
-it('builds the url of the whatsapp inbound node with the configured address only', function () {
-    $inbound = collect(aiIntegrationNodes())
-        ->filter(fn (array $node): bool => str_contains($node['parameters']['url'], '/api/integrations/whatsapp/inbound'));
+it('reads no api address from a configuration field', function () {
+    $workflow = aiWorkflow();
+    $configuration = collect(aiNodesByName($workflow)['Configuração']['parameters']['assignments']['assignments'])->pluck('name');
 
-    expect($inbound->keys()->all())->toBe(['Inbound'])
-        ->and($inbound['Inbound']['parameters']['url'])
-        ->toBe("={{ \$('Configuração').first().json.app_url }}/api/integrations/whatsapp/inbound")
-        ->not->toContain('company_url');
+    expect($configuration)->not->toContain('app_url')
+        ->and((string) file_get_contents(base_path('docs/ia/workflow.json')))->not->toContain('app_url');
+
+    foreach (aiIntegrationNodes() as $name => $node) {
+        expect($node['parameters']['url'])->not->toContain("\$('Configuração')", $name);
+    }
 });
 
-it('builds the url of every other api node with the address of the body, falling back to the configured one', function () {
-    $base = "={{ \$('Webhook Simulação').isExecuted && \$('Webhook Simulação').first().json.body?.company_url || \$('Configuração').first().json.app_url }}/api/integrations/";
-    $others = collect(aiIntegrationNodes())->except('Inbound');
+it('builds the url of every api node with the address of the body', function () {
+    $base = "={{ \$('Webhook Simulação').first().json.body.company_url }}/api/integrations/";
+    $api = collect(aiIntegrationNodes());
 
-    expect($others->keys()->all())->toEqualCanonicalizing([
+    expect($api->keys()->all())->toEqualCanonicalizing([
         'Consultar conversa', 'Reconsultar conversa', 'Gravar resposta', 'Transferir', 'Fechar',
         'Handoff por limite', 'Handoff por falha da IA',
         'Incidente: IA de Fallback usada', 'Incidente: IA de Fallback falhou', 'Incidente: sem IA de Fallback',
     ]);
 
-    foreach ($others as $name => $node) {
+    foreach ($api as $name => $node) {
         expect($node['parameters']['url'])->toStartWith($base, $name)
-            ->and(substr_count($node['parameters']['url'], 'app_url'))->toBe(1, $name);
+            ->and(substr_count($node['parameters']['url'], 'company_url'))->toBe(1, $name);
     }
 });
 
@@ -441,7 +489,7 @@ it('reads the address of the body only from the webhook that checks the platform
         }
 
         expect(substr_count($parameters, 'company_url'))
-            ->toBe(substr_count($parameters, "\$('Webhook Simulação').isExecuted && \$('Webhook Simulação').first().json.body?.company_url"), $node['name']);
+            ->toBe(substr_count($parameters, "\$('Webhook Simulação').first().json.body.company_url"), $node['name']);
     }
 });
 
@@ -491,13 +539,19 @@ it('documents the two secrets and the company address in the api contract and in
     }
 })->with(['docs/api-n8n.md', 'docs/ia/workflow.md']);
 
-it('documents the address rule, the single company with WhatsApp and the known limits in the workflow guide', function () {
+it('documents the address rule, the single company of the ai and the known limits in the workflow guide', function () {
     $guide = (string) file_get_contents(base_path('docs/ia/workflow.md'));
 
     expect($guide)->toContain('### Endereço da API em cada nó')
-        ->toContain("\$('Webhook Simulação').isExecuted && \$('Webhook Simulação').first().json.body?.company_url || \$('Configuração').first().json.app_url")
-        ->toContain('única empresa com WhatsApp')
-        ->toContain('até a fase 2')
+        ->toContain("\$('Webhook Simulação').first().json.body.company_url")
+        ->not->toContain('app_url')
+        ->toContain('A IA responde só para a empresa cujas credenciais estão no n8n, até a fase 3.')
+        ->toContain('desliga **"Atendida pela IA"** na etapa da IA, em **Cadastros → Etapas**')
+        ->toContain('até **3 tentativas**, a segunda 10 s e a terceira 30 s depois da anterior')
+        ->toContain('**Mensagem duplicada não aciona a IA de novo.**')
+        ->toContain('**A Meta não fala com o n8n.**')
+        ->not->toContain('Webhook Meta')
+        ->not->toContain('"Inbound"**:')
         ->toContain('America/Sao_Paulo')
         ->toContain('até a fase 3')
         ->toContain('A IA não respondeu desta vez')

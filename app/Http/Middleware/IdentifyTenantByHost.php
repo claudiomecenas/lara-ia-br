@@ -14,10 +14,15 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  * the central domain goes on with no company; the host of a ready company starts that company; any other
  * host (unknown subdomain, company that is not ready) is a 404 on every path, before session and routing.
  *
+ * The health route is the one exception: it answers on any host, with no company and without looking for one,
+ * so a monitor that knows no subdomain can use it.
+ *
  * The company is found by its subdomain, which is its id, under config('tenancy.product_domain').
  */
 class IdentifyTenantByHost
 {
+    private const string HEALTH_PATH = '/up';
+
     /**
      * @param  Closure(Request): Response  $next
      *
@@ -25,6 +30,14 @@ class IdentifyTenantByHost
      */
     public function handle(Request $request, Closure $next): Response
     {
+        if ($request->getPathInfo() === self::HEALTH_PATH) {
+            if (tenancy()->initialized) {
+                tenancy()->end();
+            }
+
+            return $next($request);
+        }
+
         $host = strtolower($request->getHost());
 
         if ($this->isCentral($host)) {

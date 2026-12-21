@@ -162,7 +162,7 @@ it('keeps the field and marks the messages as not sent while WhatsApp is off', f
     ($this->thread)()
         ->assertSeeHtml('data-chat-composer')
         ->assertSeeHtml('data-delivery="off"')
-        ->assertSee('Não enviada: WhatsApp desligado neste ambiente')
+        ->assertSee('Não enviada: WhatsApp não configurado nesta empresa')
         ->assertDontSee('Fora da janela')
         ->assertDontSee('Principal');
 });

@@ -6,7 +6,7 @@
 
 ### HTTP endpoints
 
-API servidor-a-servidor para o n8n (`routes/api.php`), sempre no host da empresa: `https://<subdominio>.<PRODUCT_DOMAIN>/api/integrations/...`.
+Duas entradas servidor-a-servidor, sempre no host de uma empresa pronta: o webhook da Meta da empresa (`/webhooks/whatsapp`, abaixo) e a API para o n8n (`routes/api.php`): `https://<subdominio>.<PRODUCT_DOMAIN>/api/integrations/...`.
 
 | Method | Path (após `/api/integrations`) | Request | Controller → Action | Sucesso |
 |---|---|---|---|---|
@@ -35,7 +35,8 @@ Erros comuns:
 
 #### POST `/whatsapp/inbound`
 
-- Corpo: o objeto `value` do webhook da Meta, repassado como veio.
+- Continua aceita, sem mudança de formato, mas o fluxo do n8n deixou de usá-la: a Meta entrega à empresa por `/webhooks/whatsapp`, e as duas entradas usam as mesmas Actions.
+- Corpo: o objeto `value` do webhook da Meta, como veio.
 - Validação: `messages.*.id` (obrigatório, até 100), `messages.*.from` (obrigatório, até 30), `messages.*.type` (até 30); `metadata`, `contacts`, `statuses`, `messages` opcionais.
 - `metadata.phone_number_id` diz por qual número da empresa a mensagem chegou.
 
@@ -204,15 +205,27 @@ Sessão do painel (`auth`), no host da empresa (`routes/web.php`):
 | GET | `/quick-messages/{quickMessage}/images/{index}` | `quick-messages.image` | imagem pela aplicação; policy `view`; 404 fora de `quick-messages/` |
 | GET | `/admin/marketing/exportar-emails` | `marketing.export-emails` | CSV gerado na hora; `can:exportContacts` |
 | GET | `/` | `home` | dentro de empresa: redireciona para `/admin`; domínio central: view `central` |
-| GET | `/up` | — | health check do Laravel |
+| GET | `/up` | — | health check do Laravel; responde em qualquer host, inclusive o central e subdomínio desconhecido, sem procurar empresa |
+
+#### Webhook da Meta da empresa
+
+`https://<subdominio>.<PRODUCT_DOMAIN>/webhooks/whatsapp` (`bootstrap/app.php`, `MetaWhatsappWebhookController`), só com o middleware `tenant`: fora dos grupos `web` e `api`, sem sessão, sem CSRF, sem `X-Integration-Secret` e sem limitador. Domínio central e subdomínio desconhecido: 404. Contrato formal em `.spec/features/fase-2-whatsapp/openapi.yaml`.
+
+| Method | Nome | Entrada | Resposta |
+|---|---|---|---|
+| GET | `webhooks.whatsapp` | `hub.mode`, `hub.verify_token`, `hub.challenge` | 200 com `hub.challenge` em texto quando o modo é `subscribe` e o código é o da empresa (`ConfirmMetaWebhookSubscription`); senão 403 |
+| POST | — | envelope da Meta (`object`, `entry[].changes[].field` e `value`), cabeçalho `X-Hub-Signature-256: sha256=<hmac>` | `VerifyMetaSignature`: empresa sem segredo do aplicativo 404, assinatura ausente ou errada 401 com corpo vazio; assinada: `HandleMetaWebhook`, 200 (também com item recusado, ignorado ou duplicado), 500 quando um item falhou por erro inesperado, para a Meta reenviar o lote |
+
+- O endereço e o código de verificação aparecem na tela Configurações → WhatsApp da empresa.
 
 ### Message formats
 
 #### Webhook do sistema para o n8n
 
 - Cliente: `HttpN8nClient` (`triggerSimulation`, `triggerReply`); URL em `services.n8n.simulation_webhook_url`.
+- Quem chama `triggerReply`: `RequestAiReply` ("Fazer a IA responder") e o job `TriggerAiReply`, despachado por `HandleMetaWebhook` quando chega mensagem nova numa conversa aberta com a IA (uma vez por conversa por lote, com a mensagem mais nova; duplicada não aciona).
 - Cabeçalho `X-Platform-Secret` com `N8N_PLATFORM_SECRET`, 1 para todas as empresas; o segredo da API da empresa nunca é enviado.
-- Timeout `services.n8n.simulation_timeout` (padrão 5 s); resposta não 2xx ou falha de conexão vira `N8nUnavailable`. Sem retentativa.
+- Timeout `services.n8n.simulation_timeout` (padrão 5 s); resposta não 2xx ou falha de conexão vira `N8nUnavailable`. O cliente não retenta; o job `TriggerAiReply` retenta pela fila.
 
 Exemplo (empresa `exemplo`, domínio do produto da suíte):
 
@@ -234,7 +247,9 @@ Conexão `database`; tabelas `jobs`, `job_batches`, `failed_jobs` no banco centr
 |---|---|---|---|---|
 | `DeliverWhatsappMessage` | `whatsapp` | `messageId`, `then` (ids a entregar em seguida, em ordem) | 3; espera 10 s e 60 s; timeout 90 s | mensagem `failed` com "A Meta não respondeu; tente de novo"; segue para a próxima da lista |
 | `ProcessInboundMedia` | `media` | `messageId` | 3; espera 10 s e 60 s | `meta.error` gravado; áudio fica com "Não foi possível transcrever o áudio" |
+| `TriggerAiReply` | `default` | `conversationId`, `messageId` | 3; espera 10 s e 30 s | log "Acionamento da IA falhou depois de todas as tentativas" só com os ids e a classe da exceção; a conversa não é tocada (`ai:watch-replies` avisa a equipe) |
 
+- `DeliverWhatsappMessage` e `ProcessInboundMedia` chamam a Meta com o token da empresa do job, lido na hora da execução.
 - `DeliverWhatsappMessage` só retenta falha que não chegou à Meta (`WhatsappSendFailed::$transient`); recusa ou falta de confirmação marca `failed` sem retentar.
 - Mensagem marcada `meta.delivery.sending` por rodada anterior interrompida não é reenviada: fica `failed` com "Sem confirmação da Meta: confira com o cliente antes de reenviar".
 - Não há fila de mensagens mortas própria além de `failed_jobs`.

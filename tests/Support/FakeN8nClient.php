@@ -12,9 +12,21 @@ final class FakeN8nClient implements N8nClient
 
     private bool $failing = false;
 
+    private int $failuresLeft = 0;
+
     public function failing(): self
     {
         $this->failing = true;
+
+        return $this;
+    }
+
+    /**
+     * Fails only the first given calls; the ones after them are accepted.
+     */
+    public function failingTimes(int $times): self
+    {
+        $this->failuresLeft = $times;
 
         return $this;
     }
@@ -35,6 +47,12 @@ final class FakeN8nClient implements N8nClient
         $this->calls[] = ['conversation_id' => $conversationId, 'message_id' => $messageId];
 
         if ($this->failing) {
+            throw new N8nUnavailable('n8n indisponível (fake)');
+        }
+
+        if ($this->failuresLeft > 0) {
+            $this->failuresLeft--;
+
             throw new N8nUnavailable('n8n indisponível (fake)');
         }
     }

@@ -8,8 +8,8 @@
 
 | Service | Purpose |
 |---|---|
-| n8n | Orquestra a IA de pré-atendimento: chama a API `integrations/*` de cada empresa e recebe o webhook de simulação e de "Fazer a IA responder" (`HttpN8nClient`, cabeçalho `X-Platform-Secret`, `N8N_PLATFORM_SECRET`) |
-| Meta WhatsApp Cloud API | Envio de texto, mídia e modelo; download de mídia recebida (`GraphWhatsappCloudApi`, `WHATSAPP_TOKEN`, versão `WHATSAPP_GRAPH_VERSION`, padrão `v23.0`) |
+| n8n | Orquestra a IA de pré-atendimento: é acionado pelo produto (job `TriggerAiReply`, "Fazer a IA responder" e simulação; `HttpN8nClient`, cabeçalho `X-Platform-Secret`, `N8N_PLATFORM_SECRET`) e chama a API `integrations/*` de cada empresa. Não recebe nada da Meta |
+| Meta WhatsApp Cloud API | Envio de texto, mídia e modelo; download de mídia recebida (`GraphWhatsappCloudApi`); leituras de "Testar conexão" e "Buscar da Meta" (`GraphWhatsappAccountApi`). Sempre com o token da empresa, gravado em Configurações → WhatsApp; versão `WHATSAPP_GRAPH_VERSION`, padrão `v23.0`. A Meta entrega mensagens e avisos de entrega ao webhook de cada empresa (`/webhooks/whatsapp`, assinado com o segredo do aplicativo da empresa) |
 | Anthropic API | Sugestão de resumo da conversa (`ClaudeConversationSummarizer`, `ANTHROPIC_API_KEY`, `ANTHROPIC_SUMMARY_MODEL`) |
 | Google Gemini | Transcrição principal de áudio (`GeminiSpeechToText`, `GEMINI_API_KEY`) |
 | OpenAI | Reserva da transcrição (`OpenAiSpeechToText`, `OPENAI_API_KEY`) |
@@ -18,8 +18,9 @@
 | API do n8n | Só local, comando `ai:publish-workflow` (`N8N_API_URL`, `N8N_API_KEY`, `N8N_WORKFLOW_ID`, `N8N_WORKFLOW_NAME`) |
 | Bunny Fonts | Fonte Instrument Sans pelo `laravel-vite-plugin` (`vite.config.js`) |
 
-- Cada integração sem chave cai numa implementação "não configurada" e o sistema segue de pé (`AppServiceProvider::register()`).
-- `WHATSAPP_TOKEN`, chaves de IA, `N8N_AI_NAME`, `AI_*` e `N8N_SIMULATION_WEBHOOK_URL` vêm do ambiente e valem para todas as empresas (`config/services.php`).
+- Cada integração sem chave cai numa implementação "não configurada" e o sistema segue de pé (`AppServiceProvider::register()`); no WhatsApp a decisão é por empresa, a cada chamada (`TenantWhatsappCloudApi`, `TenantWhatsappAccountApi`).
+- Credenciais do WhatsApp (identificador da conta, token, segredo do aplicativo, código de verificação): tabela `settings` de cada empresa, nunca o ambiente.
+- Chaves de IA, `N8N_AI_NAME`, `AI_*` e `N8N_SIMULATION_WEBHOOK_URL` vêm do ambiente e valem para todas as empresas (`config/services.php`).
 
 ### Internal libraries
 
@@ -51,10 +52,10 @@ Nenhum pacote privado ou de primeira parte: `composer.json` e `package.json` só
 
 | Item | Uso | Config |
 |---|---|---|
-| PostgreSQL 18 | banco central (`tenants`, `domains`, `jobs`, `job_batches`, `failed_jobs`) e 1 banco por empresa; o usuário do banco precisa criar bancos | `config/database.php`, `config/tenancy.php`, `compose.yaml` |
+| PostgreSQL 18 | banco central (`tenants`, `domains`, `whatsapp_number_owners`, `jobs`, `job_batches`, `failed_jobs`) e 1 banco por empresa; o usuário do banco precisa criar bancos | `config/database.php`, `config/tenancy.php`, `compose.yaml` |
 | Redis | cache (store padrão), com etiqueta por empresa; cache de permissões e limiter com a empresa na chave | `config/cache.php`, `CACHE_STORE=redis` |
-| Fila `database` | filas `whatsapp`, `media`, `default`; tabelas no banco central; 1 worker atende todas as empresas | `config/queue.php`, `QueueTenancyBootstrapper` |
-| Agenda | 4 entradas em `routes/console.php`, todas por `tenants:each` | agendador do Laravel (`Schedule::command`) |
+| Fila `database` | filas `whatsapp` (envio), `media` (mídia recebida), `default` (`TriggerAiReply` e e-mails); tabelas no banco central; 1 worker atende todas as empresas | `config/queue.php`, `QueueTenancyBootstrapper` |
+| Agenda | 4 entradas em `routes/console.php`, todas por `tenants:each`; travas contra sobreposição de 5 min (`ai:watch-replies`) e 15 min (colheita de e-mails) | agendador do Laravel (`Schedule::command`) |
 | Reverb | canal privado por empresa, `atendimento.{id da empresa}` | `config/reverb.php`, `REVERB_*`; `BROADCAST_CONNECTION` |
 | Sessão | driver `database`, tabela `sessions` do banco da empresa; `SESSION_DOMAIN` vazio (cookie só do host) | `config/session.php` |
 | S3 | raiz por produto e por empresa | `config/filesystems.php` |

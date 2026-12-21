@@ -3,11 +3,17 @@
 use App\Enums\UserRole;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Models\WhatsappNumberOwner;
+use App\Services\Whatsapp\WhatsappAccountApi;
 use App\Services\Whatsapp\WhatsappCloudApi;
 use App\Support\InitialContent;
 use App\Support\TenantSettings;
 use App\Support\TenantUrl;
+use App\Support\WhatsappNumberRegistry;
 use Filament\Facades\Filament;
+use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\FakeWhatsappAccountApi;
 use Tests\Support\FakeWhatsappCloudApi;
 use Tests\Support\InTestTenant;
 use Tests\Support\TwoTenants;
@@ -136,12 +142,81 @@ function useIntegrationSecret(string $secret = 'segredo-n8n'): void
 }
 
 /**
+ * Stores the WhatsApp access token of the started company (`principal` in `tests/Feature`), the one its sends
+ * to Meta carry. Invented value. In `tests/Tenancy`, call it inside `inTenant()`.
+ */
+function useWhatsappToken(string $token = 'tok-teste-123'): void
+{
+    TenantSettings::setWhatsappToken($token);
+}
+
+/**
+ * Puts the fake in place of the account reads of Meta and returns it, to count the reads.
+ */
+function useFakeAccountApi(FakeWhatsappAccountApi $fake): FakeWhatsappAccountApi
+{
+    app()->instance(WhatsappAccountApi::class, $fake);
+
+    return $fake;
+}
+
+/**
+ * Stores the WhatsApp token and account of the started company, so the account reads of Meta can be made.
+ * Invented values. In `tests/Tenancy`, call it inside `inTenant()`.
+ */
+function storeWhatsappCredentials(): void
+{
+    useWhatsappToken('tok-teste-123');
+    TenantSettings::setWhatsappBusinessAccountId('200000000000001');
+}
+
+/**
+ * Stores the secret of the Meta application of the started company, the one that signs its webhooks.
+ * Invented value. In `tests/Tenancy`, call it inside `inTenant()`.
+ */
+function useWhatsappAppSecret(string $appSecret = 'seg-teste-456'): void
+{
+    TenantSettings::setWhatsappAppSecret($appSecret);
+}
+
+/**
  * Stores the display timezone of the started company (`principal` in `tests/Feature`), the one every date on
  * screen follows. In `tests/Tenancy`, call it inside `inTenant()`.
  */
 function useDisplayTimezone(string $timezone): void
 {
     TenantSettings::setDisplayTimezone($timezone);
+}
+
+/**
+ * The raw body of a Meta webhook (CT-02): each given `value` (the object `POST /api/integrations/whatsapp/inbound`
+ * receives) becomes its own entry, with one change of the field `messages`, in the given order.
+ *
+ * @param  array<string, mixed>  ...$values
+ */
+function metaWebhookEnvelope(array ...$values): string
+{
+    return (string) json_encode([
+        'object' => 'whatsapp_business_account',
+        'entry' => array_map(fn (array $value): array => [
+            'id' => '200000000000001',
+            'changes' => [['field' => 'messages', 'value' => $value]],
+        ], array_values($values)),
+    ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+}
+
+/**
+ * Posts the raw body to the webhook the way Meta does: as it is, with `X-Hub-Signature-256` made from the body and
+ * the given application secret. No cookie, no session and no API secret go along.
+ *
+ * @return TestResponse<Response>
+ */
+function signedMetaPost(string $url, string $body, string $secret): TestResponse
+{
+    return test()->call('POST', $url, [], [], [], [
+        'CONTENT_TYPE' => 'application/json',
+        'HTTP_X_HUB_SIGNATURE_256' => 'sha256='.hash_hmac('sha256', $body, $secret),
+    ], $body);
 }
 
 /**
@@ -184,4 +259,39 @@ function fakeWhatsapp(): FakeWhatsappCloudApi
     app()->instance(WhatsappCloudApi::class, $fake);
 
     return $fake;
+}
+
+/**
+ * Another company in the central database (only the row: no database is created) owning the given WhatsApp
+ * number id at Meta, as if it had registered it.
+ */
+function centralNumberOwnedByAnotherCompany(string $phoneNumberId, string $companyId = 'vizinha'): Tenant
+{
+    $other = Tenant::query()->firstOrCreate(['id' => $companyId], ['name' => 'Vizinha Exemplo', 'ready_at' => now()]);
+
+    WhatsappNumberOwner::query()->create(['phone_number_id' => $phoneNumberId, 'tenant_id' => $other->id]);
+
+    return $other;
+}
+
+/**
+ * The owner of each WhatsApp number id in the central table, by id.
+ *
+ * @return array<string, string>
+ */
+function centralNumberOwners(): array
+{
+    return WhatsappNumberOwner::query()->orderBy('phone_number_id')->pluck('tenant_id', 'phone_number_id')->all();
+}
+
+/**
+ * Makes the next central statement starting with the given SQL fail, as a central database that broke.
+ */
+function failCentralStatement(string $startingWith): void
+{
+    WhatsappNumberRegistry::connection()->beforeExecuting(function (string $query) use ($startingWith): void {
+        if (str_starts_with($query, $startingWith)) {
+            throw new RuntimeException('Falha forçada no banco central.');
+        }
+    });
 }

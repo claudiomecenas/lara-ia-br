@@ -10,12 +10,13 @@
 
 #### Banco central
 
-Migrations em `database/migrations` (3 arquivos), aplicadas por `migrate`.
+Migrations em `database/migrations` (4 arquivos), aplicadas por `migrate`.
 
 | Tabela | Colunas | Notas |
 |---|---|---|
 | `tenants` | `id` string PK (o subdomínio), `name`, `ready_at` nullable, `data` json nullable, timestamps | `App\Models\Tenant`; só empresa com `ready_at` responde (escopo `ready`) |
 | `domains` | `id`, `domain` único (255), `tenant_id` FK → `tenants.id` (cascata em update e delete), timestamps | 1 domínio por empresa: `subdominio.dominio-do-produto` |
+| `whatsapp_number_owners` | `id`, `phone_number_id` (40) único, `tenant_id` FK → `tenants.id` (cascata em update e delete), timestamps | `App\Models\WhatsappNumberOwner`; de qual empresa é cada id de número da Meta. Gravada só por `App\Support\WhatsappNumberRegistry` (sempre para a empresa iniciada), dentro das Actions de número; o índice único decide a corrida entre duas empresas |
 | `jobs` | `id`, `queue` (índice), `payload`, `attempts`, `reserved_at`, `available_at`, `created_at` | fila de todas as empresas |
 | `job_batches` | `id` string PK, `name`, contadores, `failed_job_ids`, `options`, datas | |
 | `failed_jobs` | `id`, `uuid` único, `connection`, `queue`, `payload`, `exception`, `failed_at` | |
@@ -133,13 +134,13 @@ Migrations em `database/migrations/tenant` (20 arquivos, 1 por tabela), aplicada
 | `roles` | `Role` | tabela do spatie + `label` (60), `level` (padrão 10), `is_system` |
 | `permissions`, `model_has_permissions`, `model_has_roles`, `role_has_permissions` | spatie | `teams` desligado (`config/permission.php`) |
 | `closing_reasons` | `ClosingReason` | `name` (80) único, `position`, `is_active` |
-| `whatsapp_numbers` | `WhatsappNumber` | `label` (60), `phone` único, `phone_number_id` (40) único, `is_default` (1 só padrão), `is_active` |
+| `whatsapp_numbers` | `WhatsappNumber` | `label` (60), `phone` único, `phone_number_id` (40) único, `is_default` (1 só padrão), `is_active`; o `phone_number_id` também fica registrado no banco central (`whatsapp_number_owners`) |
 | `whatsapp_templates` | `WhatsappTemplate` | `whatsapp_number_id` FK (`restrictOnDelete`), `name` (100), `language` (padrão `pt_BR`), `body`, `uses_contact_name`, `uses_attendant_name`, `category` (`utility`, `marketing`), `is_active`; único `(whatsapp_number_id, name, language)` |
 | `simulations` | `Simulation` | `conversation_id` FK único, `user_id` FK, `mode` (`new`, `client`), `phone`, `client_name`, `outcome` (`handoff`, `closed`, `abandoned`), `closing_reason`, `ai_messages`, `verdict` (`ok`, `wrong`), `comment`, `finished_at` |
 | `quick_messages` | `QuickMessage` | `title` (80) único, `body`, `images` json (até 5, pasta `quick-messages/`), `is_active`, `created_by_user_id` |
 | `ai_knowledge` | `AiKnowledge` | `title` (100) único por `lower(title)`, `keywords` (300), `content`, `status` (`testing`, `active`, `inactive`; padrão `testing`), `expires_on` date, `created_by_user_id`, `updated_by_user_id` |
 | `team_board_columns` | — | `key` (20) PK, `position` |
-| `settings` | `Setting` | `key` único, `value` text; lida e gravada só por `TenantSettings` (`integration_secret` cifrado, `display_timezone`) |
+| `settings` | `Setting` | `key` único, `value` text; lida e gravada só por `TenantSettings` (`integration_secret` cifrado, `display_timezone`, `whatsapp_business_account_id`, `whatsapp_token` cifrado, `whatsapp_app_secret` cifrado, `whatsapp_verify_token`) |
 
 ### Storage
 
@@ -164,7 +165,7 @@ Migrations em `database/migrations/tenant` (20 arquivos, 1 por tabela), aplicada
 - Cache de permissões do spatie: chave própria por empresa, `spatie.permission.cache.tenant.<id>` (`TenancyServiceProvider::permissionCacheKey`), e a coleção em memória é descartada quando a empresa começa ou termina.
 - Limiter da API: chave `integrations:<empresa>:<ip>` (`AppServiceProvider`).
 - Em memória por requisição ou job: fuso lido (`LocalTime`, binding `scoped`), eventos pendentes (`Realtime`, `scoped`).
-- O segredo da API nunca vai para o cache: `TenantSettings` lê o banco a cada chamada.
+- O segredo da API e as credenciais do WhatsApp nunca vão para o cache: `TenantSettings` lê o banco a cada chamada.
 - Suíte: Redis no banco 15 (`phpunit.xml`), esvaziado só por `Tests\Support\TestCache::flush()`.
 
 ## Related documents

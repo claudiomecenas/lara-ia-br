@@ -110,6 +110,15 @@ final class InitialContent
     }
 
     /**
+     * Same again, for the permission to configure the WhatsApp account of the company: its credentials, its
+     * verification code and the connection test (Administrador; the Super Admin holds every permission).
+     */
+    public function installConfigureWhatsappPermission(): void
+    {
+        $this->installPermission(Permission::ConfigureWhatsapp);
+    }
+
+    /**
      * Creates one permission and gives it to the system roles that start with it, for roles that
      * exist without it. Idempotent; roles that had it taken away on purpose get it back only here.
      */

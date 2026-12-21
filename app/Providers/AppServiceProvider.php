@@ -15,8 +15,9 @@ use App\Services\Speech\GeminiSpeechToText;
 use App\Services\Speech\OpenAiSpeechToText;
 use App\Services\Speech\SpeechToText;
 use App\Services\Speech\UnavailableSpeechToText;
-use App\Services\Whatsapp\GraphWhatsappCloudApi;
-use App\Services\Whatsapp\UnconfiguredWhatsappCloudApi;
+use App\Services\Whatsapp\TenantWhatsappAccountApi;
+use App\Services\Whatsapp\TenantWhatsappCloudApi;
+use App\Services\Whatsapp\WhatsappAccountApi;
 use App\Services\Whatsapp\WhatsappCloudApi;
 use App\Support\Realtime;
 use Carbon\CarbonImmutable;
@@ -54,15 +55,8 @@ class AppServiceProvider extends ServiceProvider
             return new ClaudeConversationSummarizer($app->make(AnthropicClient::class), (string) config('services.anthropic.summary_model'));
         });
 
-        $this->app->bind(WhatsappCloudApi::class, function (): WhatsappCloudApi {
-            $token = (string) config('services.whatsapp.token');
-
-            if ($token === '') {
-                return new UnconfiguredWhatsappCloudApi;
-            }
-
-            return new GraphWhatsappCloudApi($token, (string) config('services.whatsapp.graph_version'));
-        });
+        $this->app->bind(WhatsappCloudApi::class, TenantWhatsappCloudApi::class);
+        $this->app->bind(WhatsappAccountApi::class, TenantWhatsappAccountApi::class);
 
         $this->app->bind(N8nClient::class, function (): N8nClient {
             $url = (string) config('services.n8n.simulation_webhook_url');

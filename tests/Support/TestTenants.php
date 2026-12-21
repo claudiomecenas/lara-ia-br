@@ -313,8 +313,8 @@ final class TestTenants
 
     /**
      * Puts the central database back as the arrangement left it: only the companies of the arrangement (and
-     * the ones a test file asked to keep), each with its own domain and ready, no queued job, and no company
-     * database besides theirs. Guarded.
+     * the ones a test file asked to keep), each with its own domain and ready, no queued job, no owner of a
+     * WhatsApp number, and no company database besides theirs. Guarded.
      */
     public static function cleanCentral(): void
     {
@@ -328,7 +328,7 @@ final class TestTenants
         $central->table('tenants')->whereNotIn('id', $ids)->delete();
         $central->table('tenants')->whereNull('ready_at')->update(['ready_at' => now()]);
 
-        foreach (['jobs', 'job_batches', 'failed_jobs'] as $table) {
+        foreach (['jobs', 'job_batches', 'failed_jobs', 'whatsapp_number_owners'] as $table) {
             if ($central->table($table)->exists()) {
                 $central->table($table)->delete();
             }

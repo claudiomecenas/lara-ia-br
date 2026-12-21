@@ -47,7 +47,6 @@
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
         <env name="ANTHROPIC_API_KEY" value=""/>
-        <env name="WHATSAPP_TOKEN" value=""/>
         <env name="OPENAI_API_KEY" value=""/>
         <env name="GEMINI_API_KEY" value=""/>
         <env name="N8N_PLATFORM_SECRET" value=""/>
