@@ -29,13 +29,14 @@ class MetaWhatsappWebhookController extends Controller
 
     /**
      * The signed events of the WhatsApp of the company. The signature was checked by `VerifyMetaSignature`; the raw
-     * body goes as it is to the Action, and Meta gets nothing it needs to read.
+     * body goes as it is to the Action, and Meta gets nothing it needs to read. When an item failed for an unexpected
+     * reason the answer is 500 with an empty body, so Meta delivers the batch again (RF-22).
      */
     public function receive(Request $request, HandleMetaWebhook $handle): Response
     {
-        $handle->handle($request->getContent());
+        $outcome = $handle->handle($request->getContent());
 
-        return response('', 200);
+        return response('', $outcome->failed ? 500 : 200);
     }
 
     private function queryText(Request $request, string $key): ?string

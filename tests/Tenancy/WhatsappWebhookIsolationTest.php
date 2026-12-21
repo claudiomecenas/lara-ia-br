@@ -5,8 +5,13 @@ use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\Stage;
 use App\Models\Tenant;
+use App\Services\Whatsapp\WhatsappCloudApi;
 use App\Support\TenantSettings;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Tests\Support\FakeWhatsappCloudApi;
+use Tests\Support\TenantDisks;
 
 /**
  * The verification query Meta sends, on the host of the given company.
@@ -139,4 +144,29 @@ test('a without an application secret answers 404 while b keeps receiving', func
 
     expect(webhookCountsIn($this->a)['messages'])->toBe(0)
         ->and(webhookCountsIn($this->b)['messages'])->toBe(1);
+});
+
+test('media received in a stays only under the files root of a', function () {
+    TenantDisks::fake(Message::MEDIA_DISK);
+    app()->instance(WhatsappCloudApi::class, FakeWhatsappCloudApi::returning('%PDF-1.4 arquivo de a', 'application/pdf'));
+    arrangeWebhookCompany($this->a, 'seg-de-a');
+    arrangeWebhookCompany($this->b, 'seg-de-b');
+
+    signedMetaPost(tenantUrl($this->a, '/webhooks/whatsapp'), metaWebhookEnvelope([
+        'messaging_product' => 'whatsapp',
+        'metadata' => ['display_phone_number' => '5511999990001', 'phone_number_id' => '100000000000001'],
+        'contacts' => [['profile' => ['name' => 'Mariana'], 'wa_id' => '5511999990000']],
+        'messages' => [[
+            'from' => '5511999990000', 'id' => 'wamid.documento-de-a', 'timestamp' => '1760000000', 'type' => 'document',
+            'document' => ['id' => '1000000000000003', 'mime_type' => 'application/pdf', 'sha256' => 'abc', 'filename' => 'orcamento.pdf'],
+        ]],
+    ]), 'seg-de-a')->assertOk();
+
+    $path = inTenant($this->a, fn (): ?string => Message::query()->where('wamid', 'wamid.documento-de-a')->value('media_path'));
+    $rootOfA = (Str::slug((string) config('app.name')) ?: 'app').'/'.config('tenancy.filesystem.suffix_base').$this->a->getTenantKey();
+
+    expect($path)->toBeString()
+        ->and(inTenant($this->a, fn (): string => (string) Storage::disk(Message::MEDIA_DISK)->get((string) $path)))->toBe('%PDF-1.4 arquivo de a')
+        ->and(inTenant($this->b, fn (): array => Storage::disk(Message::MEDIA_DISK)->allFiles()))->toBe([])
+        ->and(TenantDisks::everything(Message::MEDIA_DISK))->toBe([$rootOfA.'/'.$path]);
 });
