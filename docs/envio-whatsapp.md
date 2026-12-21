@@ -1,16 +1,17 @@
 # Envio pela equipe no WhatsApp
 
-Como a resposta da equipe sai do sistema para o WhatsApp do cliente, o que precisa estar configurado e como testar. Os conceitos gerais estão em `docs/dominio.md`; a entrada das mensagens e os avisos de entrega, em `docs/api-n8n.md`.
+Como a resposta da equipe sai do sistema para o WhatsApp do cliente, o que precisa estar configurado e como testar. Os conceitos gerais estão em `docs/dominio.md`; a API que o workflow da IA chama, em `docs/api-n8n.md`. A entrada das mensagens e os avisos de entrega chegam pelo webhook da empresa, descrito aqui (seção 3).
 
-Os passos que mexem na Meta, no `.env` do servidor, na fila e no n8n são de quem administra a instalação. Faça os passos 2 a 5 de uma vez, num horário calmo, e avise a equipe antes: entre o token (passo 2) e o cadastro do número (passo 4) a equipe não consegue escrever no Chat, e a partir do passo 4 tudo o que ela escrever chega ao cliente de verdade.
+As credenciais do WhatsApp são de cada empresa: o identificador da conta, o token e o segredo do aplicativo são informados na tela **Configurações → WhatsApp** da própria empresa, guardados no banco dela (o token e o segredo cifrados) e nunca mostrados de volta. Não há token do WhatsApp no `.env` do servidor. A fila e o n8n continuam sendo de quem administra a instalação. Faça os passos 2 a 6 de uma vez, num horário calmo, e avise a equipe antes: entre as credenciais (passo 2) e o cadastro do número (passo 5) a equipe não consegue escrever no Chat, e a partir do passo 5 tudo o que ela escrever chega ao cliente de verdade.
 
 ## Como funciona
 
 - A mensagem da equipe só nasce pelas Actions `SendAgentMessage` (texto), `SendAgentMedia` (áudio, imagem e PDF), `SendTemplateMessage` (mensagem de retomada) e `RetryMessageDelivery` ("Tentar de novo"). Elas gravam a mensagem com `delivery_status = pending` e, depois do commit, despacham o job `DeliverWhatsappMessage` na fila `whatsapp`, que chama a Cloud API da Meta (`WhatsappCloudApi`). Nenhuma tela, controller ou outra Action chama a Meta.
-- A IA não passa por aqui: a resposta dela é enviada pelo workflow do n8n e depois gravada no sistema.
+- Cada chamada à Meta usa o token da empresa em que a mensagem nasceu, lido na hora da execução do job.
+- A IA não passa por aqui: a resposta dela é enviada pelo workflow do n8n e depois gravada no sistema. Quem aciona o workflow é o sistema, quando uma mensagem nova chega pelo webhook da empresa numa conversa com a IA (ver `docs/ia/workflow.md`).
 - O número de saída do texto livre é sempre `Conversation::sendingNumber()`: o número pelo qual o cliente escreveu por último, ou o padrão. Números e modelos são dados (`whatsapp_numbers`, `whatsapp_templates`), cadastrados no painel; não há id de número no `.env` nem no código.
 - A situação só avança (`DeliveryStatus::canBecome()`): enviando, enviada, entregue, lida ou falhou.
-- Sem `WHATSAPP_TOKEN` (ambiente local e testes), nada sai: a mensagem fica só gravada, com a marca "Não enviada: WhatsApp desligado neste ambiente". Simulação e nota interna nunca enviam.
+- Empresa sem token gravado em Configurações → WhatsApp (como as do ambiente local e as dos testes), nada sai: a mensagem fica só gravada, com a marca "Não enviada: WhatsApp não configurado nesta empresa". Simulação e nota interna nunca enviam.
 
 ## O que a equipe vê
 
@@ -25,31 +26,48 @@ Os passos que mexem na Meta, no `.env` do servidor, na fila e no n8n são de que
 
 ## 1. Token da Meta
 
-O `WHATSAPP_TOKEN` é o token de um **usuário de sistema** do portfólio de negócios da empresa na Meta. Confira, em Configurações do negócio → Usuários do sistema:
+O token é o de um **usuário de sistema** do portfólio de negócios da empresa na Meta. Confira, em Configurações do negócio → Usuários do sistema:
 
 - o usuário tem acesso à **conta do WhatsApp** de cada número que vai ser cadastrado, com controle total;
 - o token foi gerado com as permissões `whatsapp_business_messaging` e `whatsapp_business_management`;
 - o token **não expira** (usuário de sistema).
 
-Pode ser o mesmo token da credencial `Meta WhatsApp (Bearer)` do n8n. O token fica só no `.env` do servidor e na credencial do n8n, nunca no repositório.
+O passo a passo completo, com o aplicativo, o usuário de sistema e o webhook, está no próprio painel, em **Configurações → Tutorial da Meta**. O token fica só nas configurações da empresa (e, para a IA, na credencial `Meta WhatsApp (Bearer)` do n8n), nunca no repositório nem no `.env`.
 
-## 2. `.env` do servidor
+## 2. Configurações → WhatsApp
 
-```dotenv
-WHATSAPP_TOKEN=<o token do passo 1>
-WHATSAPP_GRAPH_VERSION=v23.0
+No painel, com a permissão `configurar_whatsapp` (Administrador ou Super Admin): **Configurações → WhatsApp**.
+
+- **Identificador da conta do WhatsApp:** o id da conta que aparece no Gerenciador do WhatsApp.
+- **Token de acesso:** o token do passo 1.
+- **Segredo do aplicativo:** o segredo do aplicativo da Meta (Configurações do aplicativo → Básico). Sem ele o webhook da empresa não aceita nada.
+
+O token e o segredo nunca são mostrados de novo: deixe o campo vazio para manter o valor guardado. Depois de salvar, use **"Testar conexão"**: o sistema consulta a Meta com as credenciais salvas e diz se o token vale, se ele enxerga a conta informada e quais números a conta tem (telefone e id de cada um). Se faltar o token ou a conta, diz o que falta sem chamar a Meta; se a Meta recusar, mostra o motivo em português, sem expor o token.
+
+A versão da Graph API (`WHATSAPP_GRAPH_VERSION`, padrão `v23.0`) e o fator de custo do marketing continuam no `.env` da instalação, iguais para todas as empresas.
+
+Com o token e ainda sem número cadastrado, o Chat mostra "Cadastre um número do WhatsApp para responder" no lugar do campo de mensagem: siga para os passos 3 a 5.
+
+## 3. Webhook da empresa
+
+Cada empresa recebe os eventos da Meta no seu próprio endereço:
+
+```text
+https://<subdomínio>.<domínio do produto>/webhooks/whatsapp
 ```
 
-Com o token e ainda sem número cadastrado, o Chat mostra "Cadastre um número do WhatsApp para responder" no lugar do campo de mensagem: siga direto para os passos 3 e 4. Depois de salvar o `.env`, refaça o cache de configuração e reinicie os workers:
+A tela Configurações → WhatsApp mostra o **Endereço do webhook** e o **Código de verificação** da empresa ("Gerar novo código" troca o código; o anterior deixa de valer). Cole os dois na configuração do webhook do aplicativo na Meta e assine o campo `messages`.
 
-```bash
-php artisan optimize
-php artisan queue:restart
-```
+- **Verificação (`GET`).** A Meta manda `hub.mode`, `hub.verify_token` e `hub.challenge`. Com `hub.mode=subscribe` e o código da empresa, a resposta é 200 com o `hub.challenge` no corpo; nos demais casos, 403.
+- **Eventos (`POST`).** Corpo no envelope da Meta (`entry[]` → `changes[]` → `field` e `value`), com o cabeçalho `X-Hub-Signature-256` (HMAC-SHA256 do corpo bruto com o segredo do aplicativo da empresa). Assinatura ausente, errada ou de outra empresa: 401, nada gravado. Empresa sem segredo do aplicativo: 404. Assinatura certa: cada mensagem é gravada e cada aviso de entrega (enviada, entregue, lida, falhou) é aplicado, com as mesmas regras de `POST /api/integrations/whatsapp/inbound`, e a resposta é 200, também com item recusado, ignorado ou duplicado. Se um item falha por erro inesperado do produto, os outros seguem e a resposta é 500, para a Meta reenviar o lote; o que já foi gravado volta como duplicado.
+- O endereço só responde no subdomínio de uma empresa pronta: o domínio central e subdomínio desconhecido respondem 404. Não usa sessão, nem o segredo da API `integrations/*`, nem o limite de requisições dela.
+- **A IA é acionada pelo sistema.** Mensagem nova numa conversa aberta com a IA despacha o job `TriggerAiReply` (fila `default`), uma vez por conversa por lote, com a mensagem mais nova; ele chama o webhook do n8n com até 3 tentativas (10 s e 30 s entre elas). **Mensagem duplicada não aciona a IA de novo**; se a IA não responder, a vigia `ai:watch-replies` avisa a equipe e o botão "Fazer a IA responder" do Chat repete o pedido.
 
-## 3. Fila
+Contrato formal: `.spec/features/fase-2-whatsapp/openapi.yaml`.
 
-O envio usa a fila `whatsapp`. O worker precisa atendê-la **antes** das outras:
+## 4. Fila
+
+O envio usa a fila `whatsapp`, a mídia a fila `media` e o acionamento da IA a fila `default`. O worker precisa atender `whatsapp` **antes** das outras:
 
 ```bash
 php artisan queue:work --queue=whatsapp,media,default
@@ -57,20 +75,22 @@ php artisan queue:work --queue=whatsapp,media,default
 
 Sem isso as mensagens ficam em "enviando"; depois de cinco minutos o Chat mostra "Ainda não saiu" com "Tentar de novo".
 
-## 4. Cadastrar o número
+## 5. Cadastrar o número
 
-No painel, com a permissão `gerenciar_whatsapp` (Administrador ou Super Admin): **Cadastros → Números do WhatsApp → Criar**.
+No painel, com a permissão `gerenciar_whatsapp` (Administrador ou Super Admin): **Cadastros → Números do WhatsApp**. O jeito mais simples é **"Buscar da Meta"**: lista os números da conta salva em Configurações → WhatsApp e cadastra os escolhidos. Para cadastrar à mão, **Criar**:
 
 - **Nome:** nome interno, por exemplo "Principal" ou "Campanhas".
 - **Telefone:** o número, com DDD.
 - **Id do número na Meta:** a "Identificação do número de telefone" que aparece no Gerenciador do WhatsApp (Configuração da API). É o mesmo valor do campo `whatsapp_phone_number_id` do nó "Configuração" do workflow.
 - **Ativo** e **Padrão** ligados. Pelo padrão saem as conversas que ainda não têm número, como as abertas pela equipe.
 
+Um id de número pertence a uma única empresa: o sistema guarda o dono numa tabela central (`whatsapp_number_owners`) e recusa cadastrar um número que já é de outra empresa, sem dizer de qual.
+
 A partir daqui a equipe já responde dentro da janela de 24 horas, e **mensagem que chegar por um número não cadastrado, ou inativo, é recusada**: não vira conversa. Enquanto nenhum número estiver cadastrado, tudo é aceito.
 
 **Teste na hora:** logo depois de salvar, mande um "oi" de um celular seu para o número e confira que a conversa aparece no painel e que a IA responde. Se o id foi digitado errado, as mensagens dos clientes são **recusadas e perdidas** (não ficam guardadas para depois): os Administradores recebem o e-mail "Mensagens recusadas: número do WhatsApp não cadastrado" (`RefusedWhatsappNumberMail`, com intervalo mínimo entre avisos do mesmo número) e o log registra cada recusa. Pelo mesmo motivo, nunca desative o único número ativo.
 
-## 5. Mensagem de retomada
+## 6. Mensagem de retomada
 
 1. No **Gerenciador do WhatsApp → Modelos de mensagens → Criar modelo**, na conta do número:
    - Categoria: **Utilidade** se o texto só retoma um atendimento em andamento; a Meta pode reclassificar como **Marketing** se parecer oferta.
@@ -82,19 +102,21 @@ A partir daqui a equipe já responde dentro da janela de 24 horas, e **mensagem 
    - Botões de **resposta rápida** podem ser usados ("Agora", "Mais tarde"): o toque do cliente chega ao Chat como uma mensagem de texto com o nome do botão e reabre a janela. Botão de link ou com variável não é suportado.
    - Sem cabeçalho e sem rodapé.
 2. Espere a aprovação (costuma levar de minutos a algumas horas).
-3. No painel: **Cadastros → Modelos de mensagens → Criar**, com o mesmo número, o mesmo nome, idioma `pt_BR`, a mesma categoria, o texto exatamente como foi aprovado e "Usa o nome do contato" (e "Usa o nome de quem atende", se o texto tem `{{2}}`) ligado.
+3. No painel: **Cadastros → Modelos de mensagens → "Buscar da Meta"**, que lista os modelos aprovados da conta e cadastra os escolhidos; ou **Criar**, à mão, com o mesmo número, o mesmo nome, idioma `pt_BR`, a mesma categoria, o texto exatamente como foi aprovado e "Usa o nome do contato" (e "Usa o nome de quem atende", se o texto tem `{{2}}`) ligado.
 
 **Custo:** mensagem de modelo é cobrada pela Meta por mensagem entregue, conforme a categoria. Texto livre dentro da janela de 24 horas, em resposta ao cliente, não é cobrado.
 
 **Categoria no cadastro.** No Chat, a janela de envio abre na aba **Utilidade**; a aba **Marketing** mostra um aviso de que essas mensagens custam várias vezes mais. O número do aviso vem de `WHATSAPP_MARKETING_COST_FACTOR` no `.env` (padrão 9; confira a tabela oficial da Meta e ajuste se mudar; zero deixa o aviso sem número).
 
-## 6. Workflow do n8n
+## 7. Workflow do n8n
 
-O workflow da IA (`docs/ia/workflow.md`) envia a resposta dela pelo número que o sistema informa em `conversation.whatsapp` e repassa ao sistema os avisos de enviada, entregue, lida e falhou. Ele não filtra por número: conta com o sistema para recusar o que chega por número não cadastrado. Por isso o workflow só deve estar ativo **depois de o passo 4 estar feito e testado**.
+O workflow da IA (`docs/ia/workflow.md`) não recebe nada da Meta: é acionado pelo sistema e envia a resposta da IA pelo número que o sistema informa em `conversation.whatsapp`. Os avisos de enviada, entregue, lida e falhou chegam ao sistema direto pelo webhook da empresa (passo 3), sem passar pelo n8n.
 
-Sem o workflow repassando os avisos, os tiques param em "enviada" e **as falhas que a Meta só avisa depois** (número sem WhatsApp, fora da janela) não aparecem: a mensagem fica com um tique, como se tivesse saído.
+Até a fase 3, a IA responde só pela empresa cujas credenciais estão no n8n. Nas outras, desligue "atendida pela IA" na etapa da IA (tela de Etapas): as conversas novas vão direto para a equipe.
 
-## 7. Roteiro de teste, com um celular de verdade
+Sem o webhook da empresa assinado na Meta, os tiques param em "enviada" e **as falhas que a Meta só avisa depois** (número sem WhatsApp, fora da janela) não aparecem: a mensagem fica com um tique, como se tivesse saído.
+
+## 8. Roteiro de teste, com um celular de verdade
 
 Use um celular seu, escrevendo para o número cadastrado.
 
@@ -155,9 +177,11 @@ Quando a equipe responde a uma mensagem pela seta do Chat, o envio (texto, image
 
 ## Se der errado
 
-- **Mensagem presa em "enviando":** o worker não está atendendo a fila `whatsapp` (passo 3). Depois de cinco minutos o Chat mostra "Ainda não saiu" com "Tentar de novo".
+- **Mensagem presa em "enviando":** o worker não está atendendo a fila `whatsapp` (passo 4). Depois de cinco minutos o Chat mostra "Ainda não saiu" com "Tentar de novo".
 - **Falhou com "Sem confirmação da Meta: confira com o cliente antes de reenviar":** a Meta pode ter entregado a mensagem, mas não confirmou (a resposta demorou ou a conexão caiu no meio). O painel não reenvia sozinho, para o cliente não receber duas vezes. Veja no celular do cliente, ou pergunte, antes de clicar em "Tentar de novo".
-- **"Nenhum número do WhatsApp ativo":** falta o passo 4, ou o número foi desativado.
+- **"Nenhum número do WhatsApp ativo":** falta o passo 5, ou o número foi desativado.
 - **Falhou com "Modelo inexistente ou não aprovado na Meta":** o nome ou o idioma cadastrado no painel não bate com o do Gerenciador, ou o modelo ainda não foi aprovado.
 - **Falhou com "Problema de pagamento na conta do WhatsApp":** confira a forma de pagamento da conta do WhatsApp na Meta.
-- **A IA parou de responder depois do passo 4:** o id cadastrado não é o do número que recebe as mensagens, e por isso elas estão sendo recusadas. Corrija o id no cadastro do número; desativar o número não resolve, porque número inativo também é recusado.
+- **A IA parou de responder depois do passo 5:** o id cadastrado não é o do número que recebe as mensagens, e por isso elas estão sendo recusadas. Corrija o id no cadastro do número; desativar o número não resolve, porque número inativo também é recusado.
+- **"Não enviada: WhatsApp não configurado nesta empresa":** falta o token em Configurações → WhatsApp (passo 2).
+- **Nenhuma mensagem chega ao painel:** confira em Configurações → WhatsApp que o segredo do aplicativo está salvo (sem ele o webhook responde 404) e que o endereço e o código colados na Meta são os mostrados na tela. Assinatura recusada responde 401; o segredo salvo precisa ser o do mesmo aplicativo que assina o webhook.

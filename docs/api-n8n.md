@@ -6,7 +6,7 @@ São seis rotas, e nenhuma outra:
 
 | Método | Rota | Para quê |
 |---|---|---|
-| `POST` | `/whatsapp/inbound` | recebe o objeto `value` do webhook da Meta |
+| `POST` | `/whatsapp/inbound` | recebe o objeto `value` do webhook da Meta (o fluxo deixou de usar; ver abaixo) |
 | `POST` | `/ai-fallback` | registra que o provedor principal de IA falhou |
 | `GET` | `/conversations/{conversation}` | estado da conversa com o histórico |
 | `POST` | `/conversations/{conversation}/ai-messages` | grava a resposta da IA |
@@ -38,19 +38,25 @@ Um não serve no lugar do outro, e os dois devem ter valores diferentes. Quem co
 
 ## Fluxo esperado do workflow
 
-1. A Meta chama o webhook do n8n. O n8n repassa o objeto `value` do webhook, sem alterar, para `POST /whatsapp/inbound`.
-2. A IA roda **só** para itens com `status` `recorded` e `conversation.with_ai = true`. Para `duplicate` (também com `with_ai = true`), só se o último item de `history` não for do tipo `ai`: a resposta anterior não chegou a ser gravada. A Meta entrega cada mensagem pelo menos uma vez e a reenvia quando o webhook demora, então `duplicate` é esperado e quase sempre já foi respondido.
+1. **O produto aciona o n8n.** A Meta entrega as mensagens e os avisos de entrega no webhook da própria empresa, no sistema (`/webhooks/whatsapp`, descrito abaixo e em `docs/envio-whatsapp.md`), e não fala mais com o n8n. Quando uma mensagem é gravada agora numa conversa aberta com a IA, o sistema chama o webhook do n8n (ver "No sentido contrário") com `conversation_id`, `message_id` e `company_url`, por um job em fila (`TriggerAiReply`) com até 3 tentativas, uma vez por conversa por lote, com a mensagem mais nova.
+2. A IA roda **só** para mensagem gravada agora numa conversa com a IA. **Mensagem duplicada não aciona a IA de novo**: a Meta entrega cada mensagem pelo menos uma vez e a reenvia quando o webhook demora, e o reenvio volta como duplicado, sem chamar o n8n. Se a resposta anterior não chegou a ser gravada, a rede de segurança é a vigia `ai:watch-replies`, que avisa a equipe, e o botão "Fazer a IA responder" do Chat.
 3. **Agrupamento.** O lead costuma mandar várias mensagens seguidas. O n8n espera alguns segundos (campo `debounce_seconds` do nó "Configuração", padrão 5) e consulta `GET /conversations/{conversation}`. Se o último item `inbound` do `history` tem `id` maior que o `message.id` desta execução, chegou mensagem mais nova: esta execução para, e a da mensagem mais nova responde a todas. Também para se a conversa não está mais com a IA (`with_ai = false`). Daqui em diante vale o `history` recém-consultado.
 4. **Teto.** Com `ai_messages.remaining = 0`, o n8n não chama o modelo e entrega direto (`handoff` com a nota `Limite de mensagens atingido; ver histórico`). É rede de segurança: o prompt já manda a IA encerrar a coleta e entregar com despedida antes do teto.
 5. **Modelo.** O n8n monta o prompt com `conversation`, `ai_messages`, `ai`, `knowledge`, `now`, `previous` (resumos e a última conversa na íntegra) e `history` (a conversa atual inteira). O nome do lead vem de `conversation.contact.name`, e "já conversou antes" vem de `previous`. Imagem e PDF da última leva do lead são baixados da Meta pelo `media_id` e anexados; áudio já vem transcrito no `body`. Não há memória no n8n: tudo vem destas respostas. O modelo devolve JSON com `reply`, `action` (`none`, `handoff`, `close`), `reason`, `summary` e `language`.
-6. **Envio e gravação.** O n8n envia `reply` pela Meta e **só depois** grava em `POST /conversations/{conversation}/ai-messages`, com o `wamid` do envio. Nessa ordem, um histórico que termina sem `ai` quer dizer que a resposta não foi entregue, e a regra do `duplicate` continua valendo.
+6. **Envio e gravação.** O n8n envia `reply` pela Meta e **só depois** grava em `POST /conversations/{conversation}/ai-messages`, com o `wamid` do envio. Nessa ordem, um histórico que termina sem `ai` quer dizer que a resposta não foi entregue.
 7. **Ação.** `handoff`: `POST /conversations/{conversation}/handoff` com o resumo; a conversa sai da etapa da IA e fica pendente para a equipe. `close`: `POST /conversations/{conversation}/close` com o motivo e o resumo; a conversa fecha sem passar pela equipe e acende o sino no painel. `none`: a IA espera a próxima mensagem.
 8. **IA de Fallback.** Se o provedor principal falha e a IA de Fallback está ligada no workflow, o n8n repete o pedido no outro provedor e registra o incidente em `POST /ai-fallback`.
-9. Itens com `with_ai = false` são só registrados; a equipe responde pelo painel. `ignored` (reação) e `invalid` (telefone ou número não reconhecido) não exigem ação.
+9. Mensagem numa conversa que não está com a IA, recusada (telefone ou número não reconhecido) ou ignorada (reação) é só registrada pelo webhook da empresa, sem acionar o n8n; a equipe responde pelo painel.
 
 Lead que para de responder não recebe cobrança: o comando agendado `ai:close-silent` fecha a conversa depois de `AI_SILENCE_HOURS` (ver abaixo).
 
+## Webhook da empresa (a Meta chama o sistema)
+
+Não é rota de `/api/integrations`: é o endereço em que a Meta entrega os eventos do WhatsApp de cada empresa, `https://{subdomínio}.{domínio do produto}/webhooks/whatsapp`, mostrado na tela Configurações → WhatsApp com o código de verificação da empresa. `GET` confere `hub.mode`, `hub.verify_token` e `hub.challenge` (200 com o desafio, 403 nos demais casos); `POST` recebe o envelope da Meta assinado em `X-Hub-Signature-256` com o segredo do aplicativo da empresa (401 com assinatura ausente ou errada, 404 sem segredo gravado, 200 depois de tratar o lote, 500 quando um item falha por erro inesperado, para a Meta reenviar). Cada `value` do envelope passa pelas mesmas regras de `POST /whatsapp/inbound` abaixo: mensagens, avisos de entrega, número não cadastrado recusado e idempotência pelo `wamid`. Não usa `X-Integration-Secret` nem o limite de 300 por minuto. Descrição completa em `docs/envio-whatsapp.md` (seção 3); contrato formal em `.spec/features/fase-2-whatsapp/openapi.yaml`.
+
 ## `POST /whatsapp/inbound`
+
+**O fluxo deixou de usar esta rota.** Com o webhook da empresa, a Meta entrega as mensagens direto no sistema, e o workflow não chama mais o inbound. A rota continua existindo e respondendo do mesmo jeito, sem mudança de formato; ela não aciona a IA.
 
 Corpo: o objeto `value` do webhook da Meta. `messages`, `contacts`, `statuses` e `metadata` são opcionais. Cada item de `messages` precisa de `id` (até 100 caracteres) e `from` (até 30); `type` é opcional (até 30).
 
@@ -235,7 +241,7 @@ Resposta `202`: `{ "message": "Incidente registrado" }`. O sistema grava no log 
 
 ## No sentido contrário: o webhook do n8n que o sistema chama
 
-Não é rota do sistema: é o único ponto em que o sistema chama o workflow. Ao gravar a mensagem do "lead" no Simulador da IA, e no botão "Fazer a IA responder" do Chat, o sistema faz uma chamada HTTP `POST` para o endereço de `N8N_SIMULATION_WEBHOOK_URL` (o webhook `ia-simulacao` do workflow, por exemplo `https://SEU-N8N/webhook/ia-simulacao`), com o header `X-Platform-Secret` (o segredo da plataforma, de `N8N_PLATFORM_SECRET`) e o corpo:
+Não é rota do sistema: é o único ponto em que o sistema chama o workflow, e a única entrada do workflow. Ao gravar uma mensagem nova do cliente pelo webhook da empresa numa conversa com a IA (pelo job `TriggerAiReply`, fila `default`, até 3 tentativas com 10 s e 30 s de intervalo), ao gravar a mensagem do "lead" no Simulador da IA, e no botão "Fazer a IA responder" do Chat, o sistema faz uma chamada HTTP `POST` para o endereço de `N8N_SIMULATION_WEBHOOK_URL` (o webhook `ia-simulacao` do workflow, por exemplo `https://SEU-N8N/webhook/ia-simulacao`), com o header `X-Platform-Secret` (o segredo da plataforma, de `N8N_PLATFORM_SECRET`) e o corpo:
 
 ```json
 { "conversation_id": 42, "message_id": 1001, "company_url": "https://acme.exemplo.test" }
@@ -244,11 +250,11 @@ Não é rota do sistema: é o único ponto em que o sistema chama o workflow. Ao
 - `conversation_id` e `message_id`: ids no banco da empresa.
 - `company_url`: o endereço da empresa em que a chamada nasceu, isto é, a base da URL do subdomínio dela, com esquema e host e sem barra no fim. O esquema e a porta vêm de `APP_URL` e o host é o subdomínio mais o domínio do produto, também quando a chamada parte de job ou comando. O workflow usa esse endereço como base das chamadas a `/api/integrations/*` daquela execução.
 
-O segredo da API de uma empresa nunca aparece nessa requisição, nem em header nem no corpo. Com `N8N_SIMULATION_WEBHOOK_URL` ou `N8N_PLATFORM_SECRET` vazio a chamada é "não configurada": nada é enviado, o simulador avisa e não deixa começar, e o botão "Fazer a IA responder" não aparece.
+O segredo da API de uma empresa nunca aparece nessa requisição, nem em header nem no corpo. Com `N8N_SIMULATION_WEBHOOK_URL` ou `N8N_PLATFORM_SECRET` vazio a chamada é "não configurada": nada é enviado, o simulador avisa e não deixa começar, o botão "Fazer a IA responder" não aparece e a mensagem que chega pelo webhook da empresa é só gravada.
 
 O nó do webhook confere o header com a credencial `Plataforma (X-Platform-Secret)` (errado → 403) e segue pelo caminho normal: agrupamento, `GET /conversations/{conversation}`, teto, modelo, gravação e ação. Quando `conversation.is_simulation` vem `true`, o envio pelo WhatsApp é pulado, e a resposta da IA chega à tela do simulador pelo `POST /conversations/{conversation}/ai-messages`. Tempo limite da chamada: `N8N_SIMULATION_TIMEOUT` (padrão 5 s); falha grava um evento na conversa e avisa na tela. No código, é `N8nClient::triggerSimulation` e `N8nClient::triggerReply`. Detalhes dos nós em `docs/ia/workflow.md`, seção "Simulação".
 
-Enquanto o workflow guardar o segredo da API de uma única empresa (até a fase 3), o Simulador e o "Fazer a IA responder" funcionam para essa empresa. Nas outras, o workflow chama a API no endereço certo, a API recusa o segredo (401) e a tela mostra o aviso de sempre, "A IA não respondeu desta vez".
+Enquanto o workflow guardar o segredo da API de uma única empresa (até a fase 3), o Simulador, o "Fazer a IA responder" e a resposta automática às mensagens do webhook funcionam só para essa empresa. Nas outras, o passo de operação é desligar "atendida pela IA" na etapa (tela de Etapas), para as conversas novas irem direto à equipe (ver `docs/ia/workflow.md`). Se ficar ligado, o workflow chama a API no endereço certo, a API recusa o segredo (401) e a tela mostra o aviso de sempre, "A IA não respondeu desta vez".
 
 ## Comandos agendados ligados à IA
 
@@ -266,7 +272,7 @@ Rodar as filas: `vendor/bin/sail artisan queue:work --queue=whatsapp,media,defau
 
 ## Variáveis do `.env`
 
-O segredo da API (`X-Integration-Secret`) e o fuso de exibição não são variáveis do `.env`: são configurações de cada empresa, trocadas por `tenants:settings`.
+O segredo da API (`X-Integration-Secret`) e o fuso de exibição não são variáveis do `.env`: são configurações de cada empresa, trocadas por `tenants:settings`. As credenciais do WhatsApp também são da empresa, informadas na tela Configurações → WhatsApp.
 
 | Variável | Uso |
 |---|---|
@@ -283,7 +289,7 @@ O segredo da API (`X-Integration-Secret`) e o fuso de exibição não são vari�
 | `AI_REPLY_ALERT_EMAILS` | quem recebe o e-mail desse aviso, separados por vírgula; vazio, só o sino |
 | `AI_FALLBACK_ALERT_EVERY_MINUTES` | janela entre e-mails do mesmo tipo de incidente de IA (padrão 60) |
 | `MAIL_*` | SMTP dos e-mails de aviso; sem ele, só o log |
-| `WHATSAPP_TOKEN`, `WHATSAPP_GRAPH_VERSION` | Cloud API da Meta (download de mídia e envio das respostas da equipe; os números são cadastrados no painel) |
+| `WHATSAPP_GRAPH_VERSION` | versão da Graph API da Meta, igual para todas as empresas (o token, a conta e o segredo do aplicativo são de cada empresa, informados em Configurações → WhatsApp; os números são cadastrados no painel) |
 | `GEMINI_API_KEY`, `GEMINI_TRANSCRIPTION_MODEL` | transcrição principal |
 | `OPENAI_API_KEY`, `OPENAI_TRANSCRIPTION_MODEL` | transcrição de reserva |
 | `AWS_*` | disco `s3` da mídia; tudo fica na pasta com o nome do produto (raiz em `config/filesystems.php`) |

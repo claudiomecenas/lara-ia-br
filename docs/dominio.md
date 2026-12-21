@@ -117,7 +117,7 @@ Uma simulação é um teste da IA feito por alguém da equipe, pelo "Simulador d
 - **Situação de entrega** de cada mensagem da equipe (`DeliveryStatus`): enviando, enviada, entregue, lida ou falhou, com o motivo em português. Os avisos da Meta chegam pelo mesmo `POST /whatsapp/inbound` e só fazem a situação avançar.
 - **Número não cadastrado é recusado:** o que chega por um número que não está em `whatsapp_numbers`, ou está inativo, não vira conversa.
 - **Mídia.** Áudio, imagem e PDF do cliente são baixados por `ProcessInboundMedia` (fila `media`) e guardados no disco `s3`; o áudio é transcrito. A equipe envia nota de voz, imagens e PDF (`SendAgentMedia`).
-- **Sem token** (`WHATSAPP_TOKEN` vazio, como no ambiente local e nos testes), nada é enviado: a mensagem fica só gravada e o Chat diz isso.
+- **Sem token** (empresa sem token do WhatsApp gravado em Configurações → WhatsApp, como as do ambiente local e as dos testes), nada é enviado: a mensagem fica só gravada e o Chat diz isso.
 - Simulação e nota interna nunca enviam.
 
 ## Contatos: e-mails, números e união
