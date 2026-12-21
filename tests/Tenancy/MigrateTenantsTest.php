@@ -141,7 +141,7 @@ test('migrate on the central database creates no business table', function () {
     expect($exitCode)->toBe(0)
         ->and(tenant())->toBeNull()
         ->and(DB::scalar('select current_database()'))->toBe(TestTenants::CENTRAL_DATABASE)
-        ->and(tablesHere())->toBe(['domains', 'failed_jobs', 'job_batches', 'jobs', 'migrations', 'sessions', 'tenants', 'whatsapp_number_owners'])
+        ->and(tablesHere())->toBe(['domains', 'failed_jobs', 'job_batches', 'jobs', 'migrations', 'platform_users', 'sessions', 'tenants', 'whatsapp_number_owners'])
         ->and(DB::table('migrations')->where('migration', 'like', '%create_users_table')->exists())->toBeFalse();
 });
 

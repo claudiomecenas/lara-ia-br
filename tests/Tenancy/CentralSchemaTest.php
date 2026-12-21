@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\PlatformUser;
 use App\Models\Tenant;
 use App\Models\WhatsappNumberOwner;
 use App\Support\WhatsappNumberRegistry;
@@ -50,13 +51,14 @@ function migrationNamesIn(string $directory): array
     return $names;
 }
 
-test('the central folder holds only the five central migrations', function () {
+test('the central folder holds only the six central migrations', function () {
     expect(migrationNamesIn(database_path('migrations')))->toBe([
         '0001_01_01_000002_create_jobs_table.php',
         '2026_12_19_000100_create_tenants_table.php',
         '2026_12_19_000200_create_domains_table.php',
         '2026_12_21_000100_create_whatsapp_number_owners_table.php',
         '2026_12_22_000100_create_sessions_table.php',
+        '2026_12_22_000200_create_platform_users_table.php',
     ]);
 });
 
@@ -94,7 +96,7 @@ test('no migration creates a cache table', function () {
 test('the central database holds only what belongs to the platform', function () {
     expect(tenant())->toBeNull()
         ->and(DB::scalar('select current_database()'))->toBe('testing')
-        ->and(publicTables())->toBe(['domains', 'failed_jobs', 'job_batches', 'jobs', 'migrations', 'sessions', 'tenants', 'whatsapp_number_owners']);
+        ->and(publicTables())->toBe(['domains', 'failed_jobs', 'job_batches', 'jobs', 'migrations', 'platform_users', 'sessions', 'tenants', 'whatsapp_number_owners']);
 });
 
 test('the central database registers only the central migrations', function () {
@@ -115,6 +117,7 @@ test('the two companies have the same company tables, none of them central', fun
         ->not->toContain('job_batches')
         ->not->toContain('failed_jobs')
         ->not->toContain('whatsapp_number_owners')
+        ->not->toContain('platform_users')
         ->not->toContain('cache')
         ->not->toContain('cache_locks');
 });
@@ -149,4 +152,14 @@ test('a central session written by one test of this folder', function () {
 
 test('is gone in the next one: the cleaning empties the central table of sessions', function () {
     expect(DB::table('sessions')->count())->toBe(0);
+});
+
+test('a person of the platform written by one test of this folder', function () {
+    PlatformUser::factory()->create();
+
+    expect(PlatformUser::query()->count())->toBe(1);
+});
+
+test('is gone in the next one: the cleaning empties the central table of people of the platform', function () {
+    expect(PlatformUser::query()->count())->toBe(0);
 });
