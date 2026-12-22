@@ -108,10 +108,11 @@
 - URL fora de requisição por `App\Support\TenantUrl`; configuração da empresa por `App\Support\TenantSettings`; canal por `TenantChannel`.
 - Dentro de empresa o cache passa pela fachada `Cache` ou `cache()` (etiqueta por empresa); `Cache::store()`, `Cache::driver()`, `Cache::lock()` e repositório injetado não levam etiqueta (`config/tenancy.php`). O único `Cache::lock` do código é o de `App\Actions\Platform\CreateCompany`, tomado só fora de empresa.
 - Rota de empresa no grupo `web` declara o middleware `tenant`; rota só do domínio central, `central` (`EnsureCentral`). O grupo `web` sozinho não decide a empresa.
-- Model do banco central usa o trait `CentralConnection` do pacote (`PlatformUser`).
+- Model do banco central usa o trait `CentralConnection` do pacote (`PlatformUser`, `AiUsage`).
+- Configuração e uso da IA: tela, componente, controller e comando só leem; quem grava são as Actions de `app/Actions/Ai` e `RecordAiMessage`; enforced by `AiAuditTest`.
 - Senha e segredo mostrados 1 vez ficam em propriedade protegida da página (`App\Filament\Platform\Pages\CreateCompany`), nunca em propriedade pública, sessão, notificação ou log.
 - Migration de tabela de negócio vai em `database/migrations/tenant`; as do banco central ficam em `database/migrations`.
-- Nome do produto por `config('app.name')` e nome da IA por `config('services.n8n.ai_name')` (`AdminPanelProvider`, `ConversationController::aiName()`).
+- Nome do produto por `config('app.name')` e nome da IA por `App\Support\Ai\AiSettings::name()` (`AdminPanelProvider`, `ConversationController::aiName()`); enforced by `AiSettingsSourceTest`.
 
 ## Related documents
 

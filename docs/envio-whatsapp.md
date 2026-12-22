@@ -8,7 +8,7 @@ As credenciais do WhatsApp são de cada empresa: o identificador da conta, o tok
 
 - A mensagem da equipe só nasce pelas Actions `SendAgentMessage` (texto), `SendAgentMedia` (áudio, imagem e PDF), `SendTemplateMessage` (mensagem de retomada) e `RetryMessageDelivery` ("Tentar de novo"). Elas gravam a mensagem com `delivery_status = pending` e, depois do commit, despacham o job `DeliverWhatsappMessage` na fila `whatsapp`, que chama a Cloud API da Meta (`WhatsappCloudApi`). Nenhuma tela, controller ou outra Action chama a Meta.
 - Cada chamada à Meta usa o token da empresa em que a mensagem nasceu, lido na hora da execução do job.
-- A IA não passa por aqui: a resposta dela é enviada pelo workflow do n8n e depois gravada no sistema. Quem aciona o workflow é o sistema, quando uma mensagem nova chega pelo webhook da empresa numa conversa com a IA (ver `docs/ia/workflow.md`).
+- A resposta da IA sai pelo mesmo caminho: o n8n a entrega ao sistema, que grava e depois envia pelo job `DeliverWhatsappMessage`, com o token da empresa e sem nome na primeira linha. Quem aciona o workflow é o sistema, quando uma mensagem nova chega pelo webhook da empresa numa conversa com a IA (ver `docs/ia/workflow.md`).
 - O número de saída do texto livre é sempre `Conversation::sendingNumber()`: o número pelo qual o cliente escreveu por último, ou o padrão. Números e modelos são dados (`whatsapp_numbers`, `whatsapp_templates`), cadastrados no painel; não há id de número no `.env` nem no código.
 - A situação só avança (`DeliveryStatus::canBecome()`): enviando, enviada, entregue, lida ou falhou.
 - Empresa sem token gravado em Configurações → WhatsApp (como as do ambiente local e as dos testes), nada sai: a mensagem fica só gravada, com a marca "Não enviada: WhatsApp não configurado nesta empresa". Simulação e nota interna nunca enviam.
@@ -32,7 +32,7 @@ O token é o de um **usuário de sistema** do portfólio de negócios da empresa
 - o token foi gerado com as permissões `whatsapp_business_messaging` e `whatsapp_business_management`;
 - o token **não expira** (usuário de sistema).
 
-O passo a passo completo, com o aplicativo, o usuário de sistema e o webhook, está no próprio painel, em **Configurações → Tutorial da Meta**. O token fica só nas configurações da empresa (e, para a IA, na credencial `Meta WhatsApp (Bearer)` do n8n), nunca no repositório nem no `.env`.
+O passo a passo completo, com o aplicativo, o usuário de sistema e o webhook, está no próprio painel, em **Configurações → Tutorial da Meta**. O token fica só nas configurações da empresa, nunca no repositório nem no `.env`.
 
 ## 2. Configurações → WhatsApp
 
@@ -110,9 +110,9 @@ A partir daqui a equipe já responde dentro da janela de 24 horas, e **mensagem 
 
 ## 7. Workflow do n8n
 
-O workflow da IA (`docs/ia/workflow.md`) não recebe nada da Meta: é acionado pelo sistema e envia a resposta da IA pelo número que o sistema informa em `conversation.whatsapp`. Os avisos de enviada, entregue, lida e falhou chegam ao sistema direto pelo webhook da empresa (passo 3), sem passar pelo n8n.
+O workflow da IA (`docs/ia/workflow.md`) não fala com a Meta: é acionado pelo sistema e devolve a resposta da IA, que o sistema envia pelo número da conversa. Os avisos de enviada, entregue, lida e falhou chegam ao sistema direto pelo webhook da empresa (passo 3), sem passar pelo n8n.
 
-Até a fase 3, a IA responde só pela empresa cujas credenciais estão no n8n. Nas outras, desligue "atendida pela IA" na etapa da IA (tela de Etapas): as conversas novas vão direto para a equipe.
+Cada empresa liga e desliga a sua IA em **Configurações → IA** (permissão `configurar_ia`). Desligada, ou no teto de mensagens do mês, as conversas novas vão direto para a equipe.
 
 Sem o webhook da empresa assinado na Meta, os tiques param em "enviada" e **as falhas que a Meta só avisa depois** (número sem WhatsApp, fora da janela) não aparecem: a mensagem fica com um tique, como se tivesse saído.
 

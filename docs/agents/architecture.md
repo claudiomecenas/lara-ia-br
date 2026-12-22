@@ -14,37 +14,38 @@ Monolito Laravel 13 em camadas (painéis Filament/Livewire e API → Actions →
 .
 ├── app/
 │   ├── Actions/            # regra de negócio, 1 classe por operação, método handle()
+│   │   ├── Ai/             # SaveAiSettings, TurnAiOn, TurnAiOff
 │   │   ├── Atendimento/    # conversa: abrir, aceitar, mover, transferir, fechar, enviar, IA, simulador
 │   │   ├── Contacts/       # telefones, e-mails, união, lixeira, perfil
-│   │   ├── Platform/       # CreateCompany (trava por subdomínio), CreatePlatformUser, ResetPlatformUserPassword, ResetPlatformUserTwoFactor
+│   │   ├── Platform/       # CreateCompany (trava por subdomínio), CreatePlatformUser, ResetPlatformUserPassword, ResetPlatformUserTwoFactor, SetCompanyAiCap
 │   │   ├── Tenants/        # CreateTenant, RotateIntegrationSecret, SetDisplayTimezone
 │   │   └── Whatsapp/       # credenciais, código de verificação, webhook da Meta, Testar conexão, Buscar da Meta, números
 │   ├── Broadcasting/       # AtendimentoChannel (autorização do canal da empresa)
 │   ├── Console/            # Commands/ (11 comandos) + RefusedTenantCommand
-│   ├── Enums/              # 20 enums (Permission, UserRole, MessageType, MessageKind, DeliveryStatus...)
+│   ├── Enums/              # 28 enums (Permission, UserRole, MessageType, MessageKind, DeliveryStatus...)
 │   ├── Events/             # 5 eventos de broadcast (ShouldBroadcastNow)
-│   ├── Exceptions/         # Atendimento/ConversationActionNotAllowed (WhatsappActionNotAllowed fica em Actions/Whatsapp)
-│   ├── Filament/           # Auth/, Pages/ (Atendimento, Chat, AiSimulator, Dashboard, MarketingAudience, WhatsappSettings, WhatsappTutorial), Resources/ (11), Platform/ (painel da plataforma: Auth/Login, Pages/Home e CreateCompany, Resources/Companies)
-│   ├── Http/               # Controllers (+ Api/Integrations, Webhooks/MetaWhatsappWebhookController), Middleware (8), Requests, Resources
-│   ├── Jobs/               # DeliverWhatsappMessage, ProcessInboundMedia, TriggerAiReply
+│   ├── Exceptions/         # Atendimento/ConversationActionNotAllowed e StaleAiReply (as recusas de WhatsApp, IA e plataforma ficam na pasta das Actions)
+│   ├── Filament/           # Auth/, Pages/ (Atendimento, Chat, AiSimulator, Dashboard, MarketingAudience, AiSettings, WhatsappSettings, WhatsappTutorial), Resources/ (11), Platform/ (painel da plataforma: Auth/Login, Pages/Home e CreateCompany, Resources/Companies)
+│   ├── Http/               # Controllers (+ Api/Integrations, Webhooks/MetaWhatsappWebhookController), Middleware (9), Requests, Resources
+│   ├── Jobs/               # DeliverWhatsappMessage, HandOffOpenAiConversations, ProcessInboundMedia, TriggerAiReply
 │   ├── Livewire/           # Chat/, Simulator/, sinos, MobileNav, RealtimeAlerts, Concerns/
-│   ├── Mail/               # AiFallbackAlertMail, AiReplyFailedMail, RefusedWhatsappNumberMail
-│   ├── Models/             # Tenant, WhatsappNumberOwner e PlatformUser (centrais) + 16 models de empresa + Scopes/NotSimulated
+│   ├── Mail/               # AiFallbackAlertMail, AiReplyFailedMail, AiUsageThresholdMail, RefusedWhatsappNumberMail
+│   ├── Models/             # Tenant, WhatsappNumberOwner, PlatformUser e AiUsage (centrais) + 17 models de empresa + Scopes/NotSimulated
 │   ├── Observers/          # ConversationObserver, StageObserver, QuickMessageObserver
-│   ├── Policies/           # 15 policies (SettingPolicy guarda Configurações → WhatsApp; TenantPolicy, o painel da plataforma)
+│   ├── Policies/           # 15 policies (SettingPolicy guarda Configurações → WhatsApp e Configurações → IA; TenantPolicy, o painel da plataforma)
 │   ├── Providers/          # AppServiceProvider, TenancyServiceProvider, Filament/AdminPanelProvider, Filament/PlatformPanelProvider
 │   ├── Rules/              # CanonicalPhone
 │   ├── Services/           # Ai/, N8n/, Speech/, Whatsapp/ (interface + implementação real + não configurada; no WhatsApp, cliente por empresa)
-│   └── Support/            # 48 helpers (LocalTime, PhoneNormalizer, Realtime, TenantSettings, TenantUrl, WhatsappNumberRegistry...)
+│   └── Support/            # 59 classes (Ai/ com prompt, chave de acesso, uso e disponibilidade da IA; LocalTime, PhoneNormalizer, Realtime, TenantSettings, TenantUrl, WhatsappNumberRegistry...)
 ├── bootstrap/              # app.php (rotas, middleware, exceções), providers.php
 ├── config/                 # tenancy, services, queue, cache, filesystems, session, permission, marketing...
 ├── database/
-│   ├── factories/          # 14 factories
-│   ├── migrations/         # banco central: jobs, tenants, domains, whatsapp_number_owners, sessions, platform_users (6 arquivos)
-│   │   └── tenant/         # banco da empresa: 20 arquivos (1 por tabela + conteúdo inicial)
+│   ├── factories/          # 15 factories
+│   ├── migrations/         # banco central: jobs, tenants, domains, whatsapp_number_owners, sessions, platform_users, ai_usages, ai_monthly_cap (8 arquivos)
+│   │   └── tenant/         # banco da empresa: 21 arquivos (1 por tabela + conteúdo inicial)
 │   └── seeders/            # DatabaseSeeder, DemoSeeder
 ├── docs/                   # agents/ (gerado), ia/ (prompt e workflow do n8n), docs escritos à mão
-├── resources/              # css/ (tema Filament), js/ (chat-*.js), views/ (central, chat, filament, livewire, mail)
+├── resources/              # ai/ (parte fixa do prompt, funções, segmentos), css/ (tema Filament), js/ (chat-*.js), views/ (central, chat, filament, livewire, mail)
 ├── routes/                 # api.php, web.php, console.php (agenda), channels.php
 └── tests/
     ├── Feature/            # dentro da empresa de teste `principal` (trait InTestTenant)
@@ -58,15 +59,15 @@ Monolito Laravel 13 em camadas (painéis Filament/Livewire e API → Actions →
 
 | Layer | Owns | Does NOT own |
 |---|---|---|
-| Middleware (`app/Http/Middleware`) | Empresa pelo host, 404 fora de empresa (`EnsureTenant`) ou dentro de uma (`EnsureCentral`), sessão presa à empresa ou ao domínio central, segredo da API, assinatura da Meta no webhook da empresa | Regra de negócio |
+| Middleware (`app/Http/Middleware`) | Empresa pelo host, 404 fora de empresa (`EnsureTenant`) ou dentro de uma (`EnsureCentral`), sessão presa à empresa ou ao domínio central, segredo da API ou chave de acesso da IA (`EnsureIntegrationAccess`), assinatura da Meta no webhook da empresa | Regra de negócio |
 | Controllers + Requests + Resources (`app/Http`) | Validação de forma, chamada da Action, serialização JSON | Mudança de estado direta; envio ao WhatsApp |
 | Filament (`app/Filament`) e Livewire (`app/Livewire`) | Telas, formulários, escuta do canal, conversão de `ConversationActionNotAllowed` em aviso | Regra de negócio; models em propriedade pública |
 | Actions (`app/Actions`) | Regra, transação, trava de linha (`LocksConversation`, `LocksContact`), evento gravado, despacho de job depois do commit | Renderização; decisão de autorização |
 | Policies (`app/Policies`) + `Gate::before` | Autorização por `App\Enums\Permission` e nível (`RoleHierarchy`) | Decisão por nome de papel |
 | Models + Observers | Casts, escopos, estados derivados, ganchos `saving`; aviso de tempo real em toda gravação de `Conversation` e `Stage` | Chamada a serviço externo |
-| Jobs (`app/Jobs`) | Entrega à Meta, download de mídia e acionamento da IA no n8n, com retentativa | Decidir se a mensagem pode ser enviada (Actions decidem) |
+| Jobs (`app/Jobs`) | Entrega à Meta (equipe e IA), download de mídia, acionamento da IA no n8n e transferência em massa quando a IA para, com retentativa | Decidir se a mensagem pode ser enviada (Actions decidem) |
 | Services (`app/Services`) | Cliente de cada integração atrás de interface | Acesso ao banco |
-| Support (`app/Support`) | Regras transversais: telefone, horário, tempo real, configurações da empresa, URL da empresa | Estado de conversa |
+| Support (`app/Support`) | Regras transversais: telefone, horário, tempo real, configurações da empresa, URL da empresa, prompt, chave e uso da IA | Estado de conversa |
 | Console (`app/Console`) | Agenda por empresa, criação e configuração de empresa, publicação do workflow | Regra de negócio (casca fina sobre Actions) |
 
 ### External integration points
@@ -74,8 +75,8 @@ Monolito Laravel 13 em camadas (painéis Filament/Livewire e API → Actions →
 | System | Client/config | Notes |
 |---|---|---|
 | Meta (entrada) | `/webhooks/whatsapp` em `bootstrap/app.php`, `VerifyMetaSignature`, `MetaWhatsappWebhookController` → `ConfirmMetaWebhookSubscription` e `HandleMetaWebhook` | Só no host de empresa pronta, fora dos grupos `web` e `api` (sem sessão, CSRF, segredo da API nem limitador); `GET` confere o código de verificação (200 com `hub.challenge` ou 403); `POST` exige `X-Hub-Signature-256` com o segredo do aplicativo da empresa (sem segredo: 404; ausente ou errada: 401) |
-| n8n (entrada) | `routes/api.php`, `EnsureIntegrationSecret` | Segredo por empresa, cifrado na tabela `settings`; limite `integrations` de 300/min por empresa e IP (`AppServiceProvider`) |
-| n8n (saída) | `App\Services\N8n\N8nClient` → `HttpN8nClient`; `services.n8n.*` | `X-Platform-Secret` (`N8N_PLATFORM_SECRET`); sem URL ou sem segredo → `UnconfiguredN8nClient` |
+| n8n (entrada) | `routes/api.php`, `EnsureIntegrationAccess` (chave de acesso em `X-Ai-Access-Key` ou, sem ela, o segredo por `EnsureIntegrationSecret`) | Chave de 10 minutos presa à conversa, só o hash em `ai_access_keys`; a rota de mídia só aceita a chave e a de entrada de mensagens só o segredo, cifrado na tabela `settings`; limite `integrations` de 300/min por empresa e IP (`AppServiceProvider`) |
+| n8n (saída) | `App\Services\N8n\N8nClient` → `HttpN8nClient`; `services.n8n.*` | `X-Platform-Secret` (`N8N_PLATFORM_SECRET`); cada chamada emite uma chave de acesso nova e a leva só no corpo; sem URL ou sem segredo → `UnconfiguredN8nClient` |
 | Meta WhatsApp Cloud API (envio) | `WhatsappCloudApi` → `TenantWhatsappCloudApi`, que a cada chamada lê o token da empresa (`TenantSettings::whatsappToken()`) e entrega a `GraphWhatsappCloudApi`; versão em `services.whatsapp.graph_version` | Empresa sem token → `UnconfiguredWhatsappCloudApi`: nada é enviado |
 | Meta WhatsApp Cloud API (leituras da conta) | `WhatsappAccountApi` → `TenantWhatsappAccountApi` → `GraphWhatsappAccountApi` | Usada só por `TestWhatsappConnection` e pelas Actions de "Buscar da Meta"; sem token ou conta → `UnconfiguredWhatsappAccountApi` |
 | Anthropic | `ConversationSummarizer` → `ClaudeConversationSummarizer`; `services.anthropic.*` | Sem chave → `NullConversationSummarizer`; timeout 20 s, 0 retentativas |
@@ -86,7 +87,7 @@ Monolito Laravel 13 em camadas (painéis Filament/Livewire e API → Actions →
 
 ### Empresas
 
-- 2 bancos: o banco central (`tenants`, `domains`, `whatsapp_number_owners`, `platform_users`, `sessions`, `jobs`, `job_batches`, `failed_jobs`) e 1 banco por empresa, de nome `TENANT_DB_PREFIX` (padrão `empresa_`) + subdomínio com `-` trocado por `_` (`Tenant::databaseName()`).
+- 2 bancos: o banco central (`tenants`, `domains`, `whatsapp_number_owners`, `platform_users`, `ai_usages`, `sessions`, `jobs`, `job_batches`, `failed_jobs`) e 1 banco por empresa, de nome `TENANT_DB_PREFIX` (padrão `empresa_`) + subdomínio com `-` trocado por `_` (`Tenant::databaseName()`).
 - O id da empresa é o subdomínio (`id_generator` nulo em `config/tenancy.php`).
 - Domínio do produto: `config('tenancy.product_domain')` (`PRODUCT_DOMAIN`; sem valor, o host de `APP_URL`).
 - Ordem dos middlewares (`bootstrap/app.php`):
@@ -101,6 +102,7 @@ Monolito Laravel 13 em camadas (painéis Filament/Livewire e API → Actions →
 - Comandos: `tenants:create`, `tenants:settings`, `tenants:each`, `tenants:migrate` (classe `MigrateTenants`, no lugar do comando do pacote). `tenants:migrate-fresh`, `tenants:rollback`, `tenants:seed` e `tenants:run` respondem com `RefusedTenantCommand` e não alteram nada. Pessoas da plataforma: `platform:user {name} {email}` e `platform:user-reset {email} {--new-password} {--reset-2fa}`, sobre `app/Actions/Platform`.
 - Migrations: `migrate` aplica `database/migrations` no banco central; `tenants:migrate` aplica `database/migrations/tenant` em cada empresa pronta e segue quando uma falha.
 - Rota `/`: dentro de empresa redireciona para `/admin`; no domínio central mostra a view `central`, sem abrir sessão.
+- Teto da IA pelo painel da plataforma: lista "Empresas" → `SetCompanyAiCap` → `tenants.ai_monthly_cap`, zera as marcas de aviso do mês e reavalia os limiares dentro da empresa, numa transação central só.
 - Tabela central `whatsapp_number_owners`: `WhatsappNumberRegistry` grava de qual empresa é cada id de número da Meta. `RegisterWhatsappNumber`, `UpdateWhatsappNumber` e `DeleteWhatsappNumber` gravam primeiro a linha central, numa transação central que envolve a gravação na empresa; o índice único decide a corrida entre duas empresas. `UpdateWhatsappNumber` lê o id antigo da linha travada. O host escolhe a empresa da mensagem; a tabela só faz o webhook recusar mudança cujo `phone_number_id` é de outra empresa (`HandleMetaWebhook`, log `FOREIGN_NUMBER_LOG`, 200).
 
 ### Macro flow: mensagem recebida do WhatsApp
@@ -131,12 +133,38 @@ Meta ──POST /webhooks/whatsapp (X-Hub-Signature-256)──> host da empresa
        conversa aberta com a IA e mensagem nova ──commit──> fila `default`: TriggerAiReply
        (1 por conversa por lote; duplicada não aciona)        (3 tentativas, 10 s e 30 s)
                                                                         │
-                                                  n8n (X-Platform-Secret, company_url)
+                    IA parada (AiAvailability)? ──sim──> HandOffFromAi, n8n não é chamado
+                                                                        │ não
+                                                  n8n (X-Platform-Secret, company_url, access_key)
                                                                         │
-                                  lê a conversa e grava a resposta por /api/integrations/*
+                                  lê a conversa e entrega a resposta por /api/integrations/*
+                                                       (X-Ai-Access-Key)
 ```
 
-A rota `POST /api/integrations/whatsapp/inbound` (n8n → `WhatsappInboundController`, com `X-Integration-Secret`) continua e usa as mesmas Actions, mas o fluxo do n8n deixou de usá-la.
+A rota `POST /api/integrations/whatsapp/inbound` (`WhatsappInboundController`, com `X-Integration-Secret`) continua e usa as mesmas Actions, mas o fluxo do n8n deixou de usá-la.
+
+### Macro flow: resposta da IA
+
+```
+n8n ──GET conversations/{conversation}──> ConversationStateResource (histórico, Conhecimento, prompt de PromptBuilder, fuso)
+ │  ──GET conversations/{conversation}/messages/{message}/media──> MediaForAi (imagem ou PDF do disco da empresa)
+ │  modelo
+ └──POST conversations/{conversation}/ai-messages (message_id, tokens)──> RecordAiMessage
+                                              │ transação + trava da conversa e da chave
+                                              │ chave já usada ──> 200 com a mensagem gravada
+                                              │ lead escreveu depois ──> 409 stale_reply, nada gravado
+                                              ▼
+                              Message ai, delivery_status = pending (simulação: nulo)
+                                              │ depois do commit
+                         ┌────────────────────┴────────────────────┐
+                         ▼                                         ▼
+       fila `whatsapp`: DeliverWhatsappMessage       AiUsageMeter::record (banco central, ai_usages)
+       (token da empresa, sem o nome da IA)                        │ 80%: e-mail; 100%: e-mail e
+                                                                   ▼
+                                               fila `default`: HandOffOpenAiConversations
+```
+
+`TurnAiOff` despacha o mesmo `HandOffOpenAiConversations`.
 
 ### Macro flow: mensagem enviada pela equipe
 

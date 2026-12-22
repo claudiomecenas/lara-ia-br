@@ -7,11 +7,11 @@
 ### Overview
 
 - Empresa (`Tenant`): 1 banco e 1 subdomínio; só responde depois de pronta (`ready_at`).
-- Pessoa da plataforma (`PlatformUser`): cria e lista empresas no painel `/plataforma`; não pertence a empresa, não tem papel nem permissão.
+- Pessoa da plataforma (`PlatformUser`): cria e lista empresas e troca o teto mensal da IA delas no painel `/plataforma`; não pertence a empresa, não tem papel nem permissão.
 - Contato (`Contact`): pessoa identificada pelo telefone canônico; e-mails e outros números em listas próprias.
 - Conversa (`Conversation`): 1 aberta por contato, numa etapa (`Stage`) do quadro, com ou sem atendente.
 - Mensagem (`Message`): tipo `inbound`, `outbound`, `ai`, `note` ou `event`; formato `text`, `audio`, `image`, `document`, `sticker`, `location`, `contacts`, `unsupported`.
-- Etapa da IA: a etapa ativa com `handled_by_ai`; etapa de entrega: a marcada `receives_ai_handoff`.
+- Etapa da IA: a etapa ativa com `handled_by_ai`; etapa de entrega: a escolhida em Configurações → IA ou, sem ela, a marcada `receives_ai_handoff`.
 - Papéis (`Role`) são dados com nível; permissões (`App\Enums\Permission`) são lista fixa no código.
 - Simulação (`Simulation`): conversa marcada `is_simulation`, escondida da operação pelo escopo global `NotSimulated`.
 
@@ -35,7 +35,7 @@
 - Passo que falha desfaz linha, domínio e banco criados nesta rodada; se o desfazer falhar, a empresa fica não pronta e a próxima rodada limpa e recria.
 - A senha e o segredo saem 1 vez, no retorno `CreatedTenant`.
 - `tenants:settings {subdomain} --new-secret --timezone=` troca o segredo (o antigo deixa de valer na hora) e o fuso de exibição.
-- `InitialContent` instala 9 permissões (as 8 de antes mais `configurar_whatsapp`, por `installConfigureWhatsappPermission()`), 4 papéis de sistema, 5 etapas (`SDR` com a IA; `ATENDIMENTO`, `FOLLOW UP`, `LOGISTICA`, `POS-VENDA`), `ATENDIMENTO` como etapa de entrega e 7 motivos de fechamento (`Contratou`, `Sem resposta`, `Preço`, `Desrespeito`, `Fora da área`, `Duplicado`, `Outro`). Não cria usuário e não sobrescreve o que existe.
+- `InitialContent` instala 10 permissões (`App\Enums\Permission`), 4 papéis de sistema, 5 etapas (`SDR` com a IA; `ATENDIMENTO`, `FOLLOW UP`, `LOGISTICA`, `POS-VENDA`), `ATENDIMENTO` como etapa de entrega e 7 motivos de fechamento (`Contratou`, `Sem resposta`, `Preço`, `Desrespeito`, `Fora da área`, `Duplicado`, `Outro`). Não cria usuário e não sobrescreve o que existe.
 - `DemoSeeder` (só com `APP_ENV=local`) cria as empresas `exemplo` e `exemplo2`, cada uma com `admin@example.com` e senha `password`; se o banco de uma delas já existe, para com mensagem e não altera nada.
 - `tenants:each` só entra em empresas prontas, por ordem de id; com `--local-time=HH:MM` só nas empresas cuja hora local está nos 15 minutos que começam em `HH:MM` (`RunForEachTenant::WINDOW_MINUTES`).
 
@@ -71,7 +71,7 @@ Implementação: `ReceiveWhatsappMessage`, `RecordInboundMessage`, `InboundWhats
 - Sem nenhum número cadastrado, ou sem `phone_number_id` no evento, tudo é aceito por `ReceiveWhatsappMessage`; no webhook, a recusa do número de outra empresa vem antes.
 - Trava por telefone: `pg_advisory_xact_lock(hashtext(telefone))` dentro da transação.
 - Contato: achado pelo telefone (lixeira incluída, e então restaurado) ou criado com origem `whatsapp`; nome de enfeite (vazio ou o próprio telefone) é trocado pelo nome do perfil.
-- Conversa: a aberta do contato; sem ela, `OpenConversation` na etapa da IA, ou na primeira etapa humana, ou erro "Nenhuma etapa ativa para receber a conversa".
+- Conversa: a aberta do contato; sem ela, `OpenConversation` na etapa da IA (com a IA parada, na primeira etapa humana), ou na primeira etapa humana, ou erro "Nenhuma etapa ativa para receber a conversa".
 - A conversa passa para o número pelo qual o cliente escreveu por último (evento gravado na troca); `last_inbound_at` vira agora; `contacts.wa_id` guarda o id da Meta.
 - Número registrado como outro número de outro contato: nota de alerta (`Message::NOTE_PHONE_ALERT`) 1 vez por conversa aberta.
 - Mensagem citada só vira referência quando é do próprio contato.
@@ -84,7 +84,7 @@ Implementação: `ReceiveWhatsappMessage`, `RecordInboundMessage`, `InboundWhats
 - Verificação (`GET`): `ConfirmMetaWebhookSubscription` aceita só `hub.mode=subscribe` com o código de verificação da empresa, comparado em tempo constante (200 com `hub.challenge`; senão 403). Empresa sem código não aceita assinatura. O código é gerado pelo produto (`EnsureWhatsappVerifyToken`, 40 caracteres) e trocado por `RotateWhatsappVerifyToken` (o anterior deixa de valer na hora).
 - Recebimento (`POST`): `VerifyMetaSignature` confere `X-Hub-Signature-256` (HMAC-SHA256 do corpo bruto com o segredo do aplicativo da empresa) antes de ler o conteúdo; empresa sem segredo: 404; ausente ou errada: 401; nada é gravado.
 - `HandleMetaWebhook`: cada mudança do campo `messages` de cada entrada, na ordem; cada mensagem vai a `ReceiveWhatsappMessage` com o número que recebeu, cada aviso a `RecordWhatsappStatuses`. Outro campo grava nada. Mudança cujo `metadata.phone_number_id` é de outra empresa na tabela central `whatsapp_number_owners` (`WhatsappNumberRegistry::isTakenByAnother`) grava nada, mesmo antes de a empresa cadastrar algum número: log `FOREIGN_NUMBER_LOG` ("Webhook da Meta: número de outra empresa recusado") só com o id, e a Meta recebe 200. Item recusado, ignorado ou duplicado é resultado normal (200). Falha inesperada de um item vai ao log só com o id da Meta e a classe da exceção, os outros seguem e a resposta é 500, para a Meta reenviar; o que já foi gravado volta como duplicado.
-- Acionar a IA: mensagem gravada agora numa conversa aberta com a IA despacha `TriggerAiReply` depois do commit, uma vez por conversa por lote, com a mensagem mais nova. Duplicada, recusada, ignorada, conversa da equipe ou aviso de entrega não acionam. O job chama o n8n (3 tentativas, esperas de 10 s e 30 s) e não lê nem grava a conversa; se o n8n não responde, `ai:watch-replies` avisa a equipe e "Fazer a IA responder" repete o pedido.
+- Acionar a IA: mensagem gravada agora numa conversa aberta com a IA despacha `TriggerAiReply` depois do commit, uma vez por conversa por lote, com a mensagem mais nova. Duplicada, recusada, ignorada, conversa da equipe ou aviso de entrega não acionam. O job chama o n8n (3 tentativas, esperas de 10 s e 30 s), com uma chave de acesso nova por tentativa, e não lê nem grava a conversa; com a IA parada, não chama o n8n e transfere a conversa à equipe com a nota do motivo; se o n8n não responde, `ai:watch-replies` avisa a equipe e "Fazer a IA responder" repete o pedido.
 
 ### WhatsApp da empresa
 
@@ -106,18 +106,62 @@ Implementação: `ReceiveWhatsappMessage`, `RecordInboundMessage`, `InboundWhats
 
 | Operação | Pré-condição | Efeito | Action |
 |---|---|---|---|
-| gravar resposta | aberta e com a IA | mensagem `ai` com o nome da IA; repetição com o mesmo `wamid` devolve a já gravada | `RecordAiMessage` |
+| gravar resposta | aberta e com a IA; o lead não escreveu depois da mensagem respondida | mensagem `ai` com o nome da IA, `pending`, enviada depois do commit por `DeliverWhatsappMessage` (simulação só grava); conta no uso do mês; repetição com a mesma chave de acesso ou o mesmo `wamid` devolve a já gravada | `RecordAiMessage` |
 | entregar | aberta e com a IA; existe etapa de entrega | move para o fim da etapa de entrega, sem atendente, não lidas 0, `handed_off_at`, resumo como nota, evento `ConversationHandedOff` | `HandOffFromAi` |
 | fechar | aberta e com a IA; motivo conhecido e ativo; resumo de 1 a 2.000 caracteres | fecha com `closed_by_ai`, resumo como nota, evento `ConversationClosedByAi` quando pede revisão | `CloseConversationByAi` |
 | assumir | aberta e com a IA | move para a etapa de entrega com o atendente | `TakeOverFromAi` |
-| pedir resposta | aberta, com a IA, lead esperando, janela aberta, sem pedido nos últimos 2 minutos | chama o n8n depois do commit; falha do n8n devolve a marca de falha e grava evento | `RequestAiReply` |
+| pedir resposta | aberta, com a IA, lead esperando, janela aberta, sem pedido nos últimos 2 minutos | chama o n8n depois do commit; falha do n8n devolve a marca de falha e grava evento; se a última resposta da IA falhou no envio, reenvia essa resposta e não chama o n8n | `RequestAiReply` |
 
 - Pré-condição violada: `ConversationActionNotAllowed` ("A conversa não está com a IA" e outras).
-- Etapa de entrega: a ativa marcada `receives_ai_handoff`, ou a primeira etapa humana (`Stage::aiHandoffStage()`).
+- Resposta velha: `StaleAiReply` (409 com `reason: stale_reply`); nada é gravado, enviado nem contado, e não vai ao log.
+- Resposta com `wamid` já foi enviada por quem chama: gravada como `sent`, sem reenvio.
+- Etapa de entrega: a escolhida em Configurações → IA enquanto ativa e humana; senão a ativa marcada `receives_ai_handoff`; senão a primeira etapa humana (`Stage::aiHandoffStage()`).
 - Motivos que a IA pode mandar: `price`, `disrespect`, `other` (mapa `services.n8n.closing_reasons` sem `no_reply`, `AiClosingReasons::apiKeys()`); `no_reply` é só do sistema.
 - Teto de mensagens da IA: `services.n8n.ai_message_limit` (padrão 30); é aviso ao n8n, gravar nunca é recusado (`AiMessageBudget`).
-- `ai:close-silent`: fecha como "Sem resposta" a conversa com a IA cuja última atividade é da IA e tem mais de `services.ai.silence_hours` (padrão 24); nasce revisada, sem aviso à equipe.
+- `ai:close-silent`: fecha como "Sem resposta" a conversa com a IA cuja última atividade é da IA e tem mais horas que as de silêncio da empresa (`AiConfiguration::$silenceHours`, padrão 24); nasce revisada, sem aviso à equipe.
 - Simulação entregue ou fechada termina a simulação (`FinishSimulation`) e não avisa a equipe.
+
+### Configuração da IA da empresa
+
+Implementação: `TenantSettings::aiConfiguration()`, `AiConfiguration`, `app/Actions/Ai`; tela Configurações → IA (`App\Filament\Pages\AiSettings`), permissão `configurar_ia` (`SettingPolicy::configureAi`).
+
+| Campo | Regra | Padrão |
+|---|---|---|
+| nome | 1 a 40 caracteres, sem asterisco nem quebra de linha | `IA` |
+| segmento | um do catálogo (`SegmentCatalog`, `resources/ai/segments.php`; hoje só "Outro segmento") | nenhum |
+| estilo | tom, tratamento, emoji e tamanho (enums `Ai*`); ainda sem campo na tela | profissional e cordial, "você", pouco emoji, respostas curtas |
+| funções | só `sdr` e `venda` podem ser ligadas (`AiFunction::isAvailable()`) | nenhuma |
+| etapa de destino | ativa e humana | a marcada `receives_ai_handoff` |
+| texto da empresa | até 6.000 caracteres | vazio |
+| horário do atendimento humano | até 200 caracteres, uma linha | `em horário comercial` |
+| link de avaliações | endereço `https://` | nenhum |
+| horas de silêncio | 1 a 720 | 24 |
+| minutos até o aviso | 1 a 1.439 | 5 |
+| e-mails do aviso | válidos, separados por vírgula; vazio deixa só o sino | vazio |
+
+- `SaveAiSettings` grava tudo ou nada e não liga nem desliga. Nenhum texto pode trazer `{{...}}` nem os dois títulos em que o n8n corta o prompt. Recusa: `AiSettingsActionNotAllowed`, com o campo.
+- Valor ausente ou ilegível em `settings` vale o padrão. Empresa nova nasce com a IA desligada.
+- `TurnAiOn` exige segmento, texto da empresa, ao menos uma função, token do WhatsApp e etapa ativa da IA. `TurnAiOff` despacha a transferência em massa.
+- O prompt (`PromptBuilder`) junta, nesta ordem: parte fixa (`resources/ai/fixed.md`), segmento, texto da empresa, estilo, funções ligadas e os dados da conversa (`resources/ai/cut.md`), com seis marcadores que o n8n preenche. A prévia da tela usa o mesmo montador e não salva nada.
+- Para estender: segmento novo entra em `resources/ai/segments.php` com `id` que nunca muda.
+
+### Chave de acesso da IA
+
+Implementação: `AiAccessKeys`, `EnsureIntegrationAccess`.
+
+- Cada chamada ao n8n emite uma chave (40 bytes aleatórios); o banco da empresa guarda só o SHA-256 em `ai_access_keys`. A chave em claro só existe no corpo do acionamento (`access_key`): nunca em log, evento, payload de job ou resposta.
+- Volta em `X-Ai-Access-Key`; vale 10 minutos e abre só as rotas da conversa dela, no host da empresa dela. Fora disso, 401.
+- Cada chave grava no máximo uma resposta (`recorded_message_id`). Emitir apaga as vencidas há mais de 10 minutos.
+- Mídia para a IA (`MediaForAi`): só com a chave; imagem JPEG, PNG, GIF ou WebP até 5 MB e PDF até 10 MB, da conversa da chave.
+
+### Uso do mês, teto e IA parada
+
+- `AiUsageMeter::record` soma 1 mensagem e os tokens na linha da empresa e do mês (fuso da empresa) em `ai_usages`, num comando só; simulação também conta, repetição e recusa não. Só `RecordAiMessage` chama; falha ao contar é reportada e não derruba a resposta.
+- Teto: `tenants.ai_monthly_cap`; nulo vale `services.ai_usage.default_monthly_cap` (`AI_MONTHLY_CAP_DEFAULT`, padrão 3000). Trocado só pela pessoa da plataforma (`SetCompanyAiCap`, inteiro de 0 a 2147483647), que zera as marcas do mês e reavalia na hora.
+- Limiares de 80% e 100%, uma vez por mês cada (`warned_80_at`, `warned_100_at`): `AiUsageThresholdMail` a cada pessoa de nível Administrador ou acima. O sino `AiUsageBell` aparece para o mesmo nível a partir de 80%.
+- IA parada (`AiAvailability::stopReason()`): `disabled` ou `monthly_cap_reached`. Enquanto parada: `HandOffOpenAiConversations` transfere em massa as conversas abertas com a IA (uma a uma, por `HandOffFromAi`, com a nota fixa do motivo; simulações ficam; a que falha vai ao log), conversa nova nasce na equipe, o n8n não é acionado e `MoveConversation` recusa a etapa da IA.
+- O teto nunca recusa gravar a resposta que já estava a caminho nem operação da equipe. Mês novo ou teto maior reativa a IA sozinha.
+- Simulador: funciona com a IA desligada; no teto, `StartSimulation` e `SendSimulatedLeadMessage` recusam (`ChecksMonthlyCap`).
 
 ### O que a IA lê
 
@@ -127,7 +171,8 @@ Implementação: `ConversationStateResource`.
 - Notas: só a orientação escrita enquanto a IA atendia (`Message::isAiGuidance()`), e só na conversa atual; alertas do sistema e demais notas da equipe ficam fora.
 - Conversas anteriores do contato: até 3, a mais recente com mensagens, as outras só com resumo; `has_more_previous` diz se há mais.
 - Simulação em modo cliente: as anteriores vêm do contato real, por `simulations.phone`.
-- Conhecimento em vigor (`AiKnowledge::inForce`), bloco `ai` (nome, link de avaliações, horário) e `now` no fuso da empresa.
+- Conhecimento em vigor (`AiKnowledge::inForce`), bloco `ai` (nome, link de avaliações, horário), `prompt` montado, `now` no fuso da empresa e `timezone`.
+- Cada mensagem `ai` traz `delivery_status`: a que falhou no envio não foi lida pelo lead.
 
 ### Conhecimento da IA
 
@@ -139,8 +184,9 @@ Implementação: `ConversationStateResource`.
 
 ### IA sem responder
 
-- Escopo `awaitingAiReplyTooLong`: aberta, com a IA, lead esperando há mais de `services.ai.reply_alert_minutes` (padrão 5) e menos de 1 dia, ainda sem marca, e sem pedido da equipe dentro do mesmo prazo.
-- `ai:watch-replies` (a cada minuto): `MarkAiReplyFailed` reconfere com a linha travada, grava `ai_reply_failed_at` e o evento; depois log e e-mail `AiReplyFailedMail` aos destinatários de `AiReplyAlertRecipients`.
+- Escopo `awaitingAiReplyTooLong`: aberta, com a IA, lead esperando há mais minutos que os do aviso da empresa (`AiConfiguration::$replyAlertMinutes`, padrão 5) e menos de 1 dia, ainda sem marca, e sem pedido da equipe dentro do mesmo prazo.
+- `ai:watch-replies` (a cada minuto): `MarkAiReplyFailed` reconfere com a linha travada, grava `ai_reply_failed_at` e o evento; depois log e e-mail `AiReplyFailedMail` aos destinatários da empresa (`AiReplyAlertRecipients`).
+- Resposta da IA que falha no envio (na hora ou por aviso `failed` da Meta) põe o lead de novo à espera (`Conversation::recordAiReplyFailure`), e a vigia avisa; reenviá-la encerra a espera.
 - Incidente de provedor relatado pelo n8n (`/ai-fallback`): log e e-mail a quem tem nível de Administrador ou mais, 1 por recurso, provedor e tipo a cada `services.ai_fallback.alert_every_minutes` (padrão 60) (`AiFallbackAlerter`).
 
 ### Envio pela equipe e situação de entrega
@@ -152,7 +198,8 @@ Implementação: `ConversationStateResource`.
 - O token é o da empresa em que a mensagem nasceu, lido a cada chamada (`TenantWhatsappCloudApi`), inclusive no job.
 - Fora da janela: só modelo (`SendTemplateMessage`); o modelo sai pelo número a que pertence e a conversa passa para esse número.
 - Número de envio: o da conversa enquanto ativo, senão o padrão ativo (`Conversation::sendingNumber()`).
-- Texto sai com o nome de quem responde em negrito na primeira linha (até 80 caracteres); o corpo gravado fica como digitado.
+- Resposta da IA segue as mesmas situações de entrega e o mesmo job, sem nome na primeira linha.
+- Texto da equipe sai com o nome de quem responde em negrito na primeira linha (até 80 caracteres); o corpo gravado fica como digitado.
 
 | De | Para | Quando |
 |---|---|---|
@@ -192,7 +239,7 @@ Implementação: `ConversationStateResource`.
 - Pessoa de empresa não entra no painel da plataforma nem o contrário, mesmo com o mesmo e-mail, a mesma senha ou o mesmo id (`canAccessPanel`, guardas separados, `BindSessionToTenant`).
 - `CreateCompany`: 1 criação por vez por subdomínio, por uma trava (`Cache::lock`) de 15 minutos tomada fora de empresa; a segunda é recusada ("Criação em andamento para este subdomínio...") sem mudar nada. Chamada com empresa iniciada: `LogicException`.
 - Recusa de `CreateTenant` vai ao campo do formulário; passo que falha aparece com o nome do passo e o estado da empresa. A senha e o segredo aparecem só na resposta da criação.
-- A lista "Empresas" mostra nome, subdomínio (link só quando pronta), situação ("pronta" ou "não pronta") e data; não abre, edita nem apaga.
+- A lista "Empresas" mostra nome, subdomínio (link só quando pronta), situação ("pronta" ou "não pronta"), teto mensal da IA e data; não abre, edita nem apaga. A única ação é "Trocar teto", em empresa pronta.
 
 ### Papéis e permissões
 
@@ -200,7 +247,7 @@ Implementação: `ConversationStateResource`.
 |---|---|---|
 | `atendente` | 10 | nenhuma |
 | `gerente` | 20 | `excluir_registros`, `gerenciar_usuarios`, `ver_papeis`, `ensinar_ia`, `exportar_contatos`, `unir_contatos` |
-| `administrador` | 30 | as do gerente + `gerenciar_papeis`, `gerenciar_whatsapp`, `configurar_whatsapp` |
+| `administrador` | 30 | as do gerente + `gerenciar_papeis`, `gerenciar_whatsapp`, `configurar_whatsapp`, `configurar_ia` |
 | `super_admin` | 40 | todas; passa em toda checagem (`Gate::before`) |
 
 | Recurso | Ver, criar, editar | Excluir / restaurar |
@@ -211,10 +258,12 @@ Implementação: `ConversationStateResource`.
 | números e modelos do WhatsApp (`WhatsappRegistryPolicy`) | `gerenciar_whatsapp` | `gerenciar_whatsapp` |
 | conhecimento da IA (`AiKnowledgePolicy`) | `ensinar_ia` | `ensinar_ia` |
 | Configurações → WhatsApp e tutorial (`SettingPolicy`) | `configurar_whatsapp` | — |
+| Configurações → IA (`SettingPolicy::configureAi`) | `configurar_ia` | — |
+| sino do uso da IA (`SettingPolicy::viewAiUsage`) | nível Administrador ou acima | — |
 | exportar e-mails / unir contatos (`ContactPolicy`) | `exportar_contatos` / `unir_contatos` | — |
-| empresas (`TenantPolicy`) | ver a lista e criar: só pessoa da plataforma; abrir e editar: ninguém | ninguém |
+| empresas (`TenantPolicy`) | ver a lista, criar e trocar o teto da IA: só pessoa da plataforma; abrir e editar: ninguém | ninguém |
 
-- Para estender: nova permissão entra em `App\Enums\Permission`, em `UserRole::permissions()` e num método de instalação de `InitialContent`.
+- Para estender: nova permissão entra em `App\Enums\Permission`, em `UserRole::permissions()`; `InitialContent` instala o que está nos dois. Empresa já criada não recebe a permissão nova no papel; o Super Admin passa sem ela.
 
 ### Telefone canônico
 

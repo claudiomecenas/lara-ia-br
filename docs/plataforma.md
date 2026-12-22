@@ -69,7 +69,7 @@ Para quando a empresa foi criada, mas a senha ou o segredo da entrega se perdeu.
 php artisan tenants:settings {subdomain} --new-secret
 ```
 
-O segredo novo aparece uma única vez e o antigo deixa de valer na hora. Se a empresa já usa a IA, atualize também a credencial dela no n8n (ver `docs/api-n8n.md`).
+O segredo novo aparece uma única vez e o antigo deixa de valer na hora. A IA não usa esse segredo, então nada muda no n8n; só outra integração que chame a API da empresa precisa do novo (ver `docs/api-n8n.md`).
 
 **Senha da primeira pessoa.** Ela mesma troca: no login do painel da empresa (`{subdomain}.{dominio-do-produto}/admin`), usa o "esqueci a senha" e recebe o link no e-mail informado na criação. O e-mail sai pela fila: o servidor precisa de `MAIL_*` configurado e do worker rodando.
 

@@ -8,19 +8,19 @@
 
 | Service | Purpose |
 |---|---|
-| n8n | Orquestra a IA de pré-atendimento: é acionado pelo produto (job `TriggerAiReply`, "Fazer a IA responder" e simulação; `HttpN8nClient`, cabeçalho `X-Platform-Secret`, `N8N_PLATFORM_SECRET`) e chama a API `integrations/*` de cada empresa. Não recebe nada da Meta |
-| Meta WhatsApp Cloud API | Envio de texto, mídia e modelo; download de mídia recebida (`GraphWhatsappCloudApi`); leituras de "Testar conexão" e "Buscar da Meta" (`GraphWhatsappAccountApi`). Sempre com o token da empresa, gravado em Configurações → WhatsApp; versão `WHATSAPP_GRAPH_VERSION`, padrão `v23.0`. A Meta entrega mensagens e avisos de entrega ao webhook de cada empresa (`/webhooks/whatsapp`, assinado com o segredo do aplicativo da empresa) |
+| n8n | Orquestra a IA de pré-atendimento: é acionado pelo produto (job `TriggerAiReply`, "Fazer a IA responder" e simulação; `HttpN8nClient`, cabeçalho `X-Platform-Secret`, `N8N_PLATFORM_SECRET`) e chama a API `integrations/*` de cada empresa com a chave de acesso do acionamento (`X-Ai-Access-Key`). Um fluxo só atende todas; as chaves dos modelos que respondem ao lead ficam nas credenciais dele. Não recebe nada da Meta |
+| Meta WhatsApp Cloud API | Envio de texto (da equipe e da IA), mídia e modelo; download de mídia recebida (`GraphWhatsappCloudApi`); leituras de "Testar conexão" e "Buscar da Meta" (`GraphWhatsappAccountApi`). Sempre com o token da empresa, gravado em Configurações → WhatsApp; versão `WHATSAPP_GRAPH_VERSION`, padrão `v23.0`. A Meta entrega mensagens e avisos de entrega ao webhook de cada empresa (`/webhooks/whatsapp`, assinado com o segredo do aplicativo da empresa) |
 | Anthropic API | Sugestão de resumo da conversa (`ClaudeConversationSummarizer`, `ANTHROPIC_API_KEY`, `ANTHROPIC_SUMMARY_MODEL`) |
 | Google Gemini | Transcrição principal de áudio (`GeminiSpeechToText`, `GEMINI_API_KEY`) |
 | OpenAI | Reserva da transcrição (`OpenAiSpeechToText`, `OPENAI_API_KEY`) |
 | AWS S3 | Mídia das mensagens e imagens de mensagens rápidas (disco `s3`, `AWS_*`) |
-| Servidor de e-mail | Alertas (`AiFallbackAlertMail`, `AiReplyFailedMail`, `RefusedWhatsappNumberMail`), `MAIL_*` |
+| Servidor de e-mail | Alertas (`AiFallbackAlertMail`, `AiReplyFailedMail`, `AiUsageThresholdMail`, `RefusedWhatsappNumberMail`), `MAIL_*` |
 | API do n8n | Só local, comando `ai:publish-workflow` (`N8N_API_URL`, `N8N_API_KEY`, `N8N_WORKFLOW_ID`, `N8N_WORKFLOW_NAME`) |
 | Bunny Fonts | Fonte Instrument Sans pelo `laravel-vite-plugin` (`vite.config.js`) |
 
 - Cada integração sem chave cai numa implementação "não configurada" e o sistema segue de pé (`AppServiceProvider::register()`); no WhatsApp a decisão é por empresa, a cada chamada (`TenantWhatsappCloudApi`, `TenantWhatsappAccountApi`).
 - Credenciais do WhatsApp (identificador da conta, token, segredo do aplicativo, código de verificação): tabela `settings` de cada empresa, nunca o ambiente.
-- Chaves de IA, `N8N_AI_NAME`, `AI_*` e `N8N_SIMULATION_WEBHOOK_URL` vêm do ambiente e valem para todas as empresas (`config/services.php`).
+- Chaves de IA do resumo e da transcrição, `N8N_SIMULATION_WEBHOOK_URL`, `N8N_AI_MESSAGE_LIMIT`, `AI_FALLBACK_ALERT_EVERY_MINUTES` e `AI_MONTHLY_CAP_DEFAULT` vêm do ambiente e valem para todas as empresas (`config/services.php`). Nome e comportamento da IA são de cada empresa (Configurações → IA).
 
 ### Internal libraries
 
@@ -52,9 +52,9 @@ Nenhum pacote privado ou de primeira parte: `composer.json` e `package.json` só
 
 | Item | Uso | Config |
 |---|---|---|
-| PostgreSQL 18 | banco central (`tenants`, `domains`, `whatsapp_number_owners`, `platform_users`, `sessions`, `jobs`, `job_batches`, `failed_jobs`) e 1 banco por empresa; o usuário do banco precisa criar bancos | `config/database.php`, `config/tenancy.php`, `compose.yaml` |
+| PostgreSQL 18 | banco central (`tenants`, `domains`, `whatsapp_number_owners`, `platform_users`, `ai_usages`, `sessions`, `jobs`, `job_batches`, `failed_jobs`) e 1 banco por empresa; o usuário do banco precisa criar bancos | `config/database.php`, `config/tenancy.php`, `compose.yaml` |
 | Redis | cache (store padrão), com etiqueta por empresa; cache de permissões e limiter com a empresa na chave | `config/cache.php`, `CACHE_STORE=redis` |
-| Fila `database` | filas `whatsapp` (envio), `media` (mídia recebida), `default` (`TriggerAiReply` e e-mails); tabelas no banco central; 1 worker atende todas as empresas | `config/queue.php`, `QueueTenancyBootstrapper` |
+| Fila `database` | filas `whatsapp` (envio), `media` (mídia recebida), `default` (`TriggerAiReply`, `HandOffOpenAiConversations` e e-mails); tabelas no banco central; 1 worker atende todas as empresas | `config/queue.php`, `QueueTenancyBootstrapper` |
 | Agenda | 4 entradas em `routes/console.php`, todas por `tenants:each`; travas contra sobreposição de 5 min (`ai:watch-replies`) e 15 min (colheita de e-mails) | agendador do Laravel (`Schedule::command`) |
 | Reverb | canal privado por empresa, `atendimento.{id da empresa}` | `config/reverb.php`, `REVERB_*`; `BROADCAST_CONNECTION` |
 | Sessão | driver `database`, tabela `sessions` do banco da empresa ou, no domínio central, do banco central; `SESSION_DOMAIN` vazio (cookie só do host) | `config/session.php` |

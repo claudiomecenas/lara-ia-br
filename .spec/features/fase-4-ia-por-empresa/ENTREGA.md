@@ -23,14 +23,17 @@ A última rodada registrada na fase 3 levou 542,25 s com 3.287 testes. A diferen
 | Fase | Testes | Duração da suíte | Diferença contra a linha de base |
 |---|---|---|---|
 | Linha de base (T01) | 3.288 | 846,7 s | — |
-| Fase 1 (T01 a T04) | a preencher | a preencher com o portão 2 do ralph | a preencher |
-| Fase 2 (T05 a T07) | a preencher | a preencher com o portão 2 do ralph | a preencher |
-| Fase 3 (T08 a T10) | a preencher | a preencher com o portão 2 do ralph | a preencher |
-| Fase 4 (T11 a T13) | a preencher | a preencher com o portão 2 do ralph | a preencher |
-| Fase 5 (T14 a T16) | a preencher | a preencher com o portão 2 do ralph | a preencher |
-| Fase 6 (T17 a T19) | 3.664 | 685,0 s (portão 2, primeira tentativa: 1 falha, ver nota) | -161,7 s |
-| Fase 7 (T20) | a preencher | a preencher com o portão 2 do ralph | a preencher |
-| Fase 8 (T21 e T22) | a preencher | a preencher com o portão 2 do ralph | a preencher |
+| Fase 1 (T01 a T04) | 3.336 | 844,3 s | -2,4 s |
+| Fase 2 (T05 a T07) | 3.361 | 867,1 s | +20,4 s |
+| Fase 3 (T08 a T10) | 3.416 | 877,4 s | +30,7 s |
+| Fase 4 (T11 a T13) | 3.486 | 874,7 s | +28,0 s |
+| Fase 5 (T14 a T16) | 3.588 | 939,2 s (segunda rodada) | +92,5 s |
+| Fase 6 (T17 a T19) | 3.664 | 660,1 s (segunda rodada; a primeira, com 1 falha, levou 685,0 s, ver nota) | -186,6 s |
+| Fase 7 (T20) | 3.695 | 718,6 s | -128,1 s |
+| Fase 8 (T21 e T22) | 3.715 | 671,8 s | -174,9 s |
+| Fase 9 (T23 e T24) | a preencher | a preencher com o portão 2 do ralph | a preencher |
+
+Os números das fases 1 a 8 são os do portão 2 do ralph (`.phases/logs/phase-NN.test-N.log`), todos verdes na rodada indicada. A duração varia de uma rodada para outra na mesma máquina: a queda a partir da fase 6 não foi investigada.
 
 Nota da fase 1: a suíte inteira rodou uma vez na sessão, para a linha de base. Depois das mudanças ela **não** rodou de novo: a instrução do orquestrador (ralph) proíbe, porque o portão 2 dele a roda logo depois da sessão, antes do commit da fase; a duração sai de lá. Rodaram juntos os arquivos da fase e os que cobrem o código alterado (`tests/Feature/Config`, `Docs`, `Console` e `Api` inteiros, os de configuração, conversa, quadro, Simulador, resumo e sinos, e onze arquivos de `tests/Tenancy`, com `IsolationMatrixTest`, `WhatsappIsolationMatrixTest` e `ScheduleIsolationTest`): 692 testes, 4.904 afirmações, todos verdes em 152,8 s. PHPStan com 0 erros, Pint sem ajuste e `npm run build` com código 0.
 
@@ -165,6 +168,16 @@ Pendência para T24 (fora dos arquivos de T22, não alterado): ainda descrevem o
 - `docs/agents/project_overview.md`: linha 54 (envio da resposta no n8n).
 
 Ponto que já existia e não foi alterado: os três nós de incidente leem o status em `error.httpCode`. No n8n 1.100.0, a saída de erro do nó HTTP traz esse número em `error.statusCode`, então o incidente deve chegar sem o status. Conferir no primeiro teste real.
+
+Nota da fase 9: a suíte inteira **não** rodou na sessão, pela mesma instrução do orquestrador; a duração sai do portão 2 dele. Rodaram juntos os arquivos da fase e os que cobrem o que mudou: `tests/Feature/Config` e `Docs` inteiros, as quatro matrizes e os nove arquivos que a matriz da IA cita (313 testes, 3.585 afirmações, todos verdes em 37,9 s). PHPStan com 0 erros, Pint sem ajuste e `npm run build` com código 0. `pest --list-tests` carrega todos os arquivos juntos, sem nome de função repetido.
+
+Decisões de construção da fase 9, além do plano:
+
+- **Matriz:** cada teste precisa citar as duas empresas, pela propriedade (`$this->a`) ou por variável (`$this->{$nome}` com `'a'` e `'b'`). O ponto 2 aponta para o teste entre empresas; a recusa em outra conversa de `a` e a da chave vencida usam uma empresa só e ficam em `tests/Feature/Api/Integrations/AccessKeyAuthTest.php`. O ponto 1 prova nomes, textos e fusos; segmentos diferentes entram em T25, porque o catálogo só tem um.
+- **Auditoria:** as buscas foram conferidas com arquivos temporários que violavam cada regra (todas acusaram) e apagados em seguida. Além do pedido, ela confere que só `RecordAiMessage` chama `AiUsageMeter::record` e que nenhuma resposta da API devolve a chave nem o hash.
+- **Documentos fora da lista de arquivos de T24:** `docs/envio-whatsapp.md`, `docs/dominio.md` e `docs/plataforma.md` (a pendência anotada na fase 8) e `docs/agents/dependencies.md` e `coding_guidelines.md`, que também citavam o nome da IA do `.env`. O teste novo confere todos.
+- `AGENTS.md` foi atualizado, mas **não é versionado** (`.gitignore`): a mudança existe só nesta máquina.
+- O `git diff` da seção "Regras absolutas" do `CLAUDE.md` é vazio contra a `dev`. A regra 4 ainda cita as credenciais "Meta" e "segredo da integração" do workflow, que o fluxo novo não usa mais; só o dono altera essa seção.
 
 ## Testes alterados ou removidos
 
@@ -308,9 +321,43 @@ Fora da lista do plano:
 
 Novo: `tests/Feature/Docs/AiContractDocsTest.php`.
 
+### Fase 9
+
+Nenhum teste foi removido.
+
+Com afirmação alterada:
+
+- `tests/Feature/Docs/AgentDocsTest.php`, "the owner guide takes the WhatsApp of the company out of the scope still to come": afirmava que "IA por empresa" estava em "Fora de escopo" do `CLAUDE.md`. A IA por empresa existe agora, então essa afirmação saiu; um caso novo afirma o contrário.
+
+O mesmo arquivo ganhou quatro testes novos (frases retiradas, frases novas, listas de tabelas centrais e o guia do dono). Os do aviso do `/ai-context` e das quatro regras passaram sem mudança.
+
+Novos: `tests/Tenancy/AiIsolationMatrixTest.php` e `tests/Feature/Config/AiAuditTest.php`. As matrizes das fases 1 a 3 passaram sem mudança.
+
 ## Entrega do motor (fase 9)
 
-A preencher em T24.
+O motor (fases 1 a 9, T01 a T24) está implementado na branch `feature/fase-4-ia-por-empresa`, e a execução pode parar aqui. Falta só o portão 2 da fase 9, que roda depois desta sessão.
+
+**O que funciona:** cada empresa configura, testa no Simulador, liga e desliga a sua IA em Configurações → IA; um fluxo só do n8n atende todas, com uma chave de acesso por acionamento; o sistema monta o prompt, entrega a mídia, grava e envia a resposta, mede o uso do mês e para a IA no teto.
+
+**O que fica para as fases 10 a 12:** os 40 segmentos (hoje só "Outro segmento"), os campos de estilo na tela, o Conhecimento sugerido e o tutorial da IA.
+
+**Duração da suíte:** linha de base 846,7 s com 3.288 testes; última rodada inteira (fase 8) 671,8 s com 3.715 testes, verde. A da fase 9 entra na tabela "Duração por fase".
+
+**Testes alterados até aqui:** lista completa, por fase, em "Testes alterados ou removidos". Um arquivo foi removido, `tests/Feature/Config/AiNameTest.php`, porque o nome da IA deixou de vir do `.env`.
+
+**Não alterados (`git diff dev` vazio):** `HandOffFromAi.php`, `CloseConversationByAi.php`, `HandleMetaWebhook.php` e as matrizes `IsolationMatrixTest.php`, `WhatsappIsolationMatrixTest.php` e `PlatformIsolationMatrixTest.php`.
+
+**Conferir antes de usar:**
+
+- O fluxo novo nunca rodou num n8n de verdade, e a tela Configurações → IA não foi aberta num navegador.
+- Código, migrations e fluxo entram juntos: sem as migrations o acionamento da IA falha, e o fluxo antigo não funciona contra a API nova.
+
+**Para o dono decidir** (detalhes nas notas das fases 3 e 5):
+
+- `ai:close-silent` fecha como "Sem resposta" a conversa cuja última resposta da IA falhou no envio, se ninguém agir.
+- "Fazer a IA responder" não confere se a IA está parada.
+
+Os passos do dono estão na seção "Passos do dono", no fim deste arquivo.
 
 ## Tamanho do prompt (RNF-04)
 
@@ -318,4 +365,24 @@ Base: `docs/ia/prompt.md` tinha 38.576 caracteres em 2026-12-22, antes de ser re
 
 ## Passos do dono
 
-A preencher em T24 e T31, a partir de "Passos do dono" do `PLAN.md`. Nenhum desses comandos é rodado por quem executa.
+Copiados do `PLAN.md`. Nenhum desses comandos foi rodado por quem executou.
+
+Antes do `ralph.sh`:
+
+1. Criar a branch a partir da `dev`: `git switch dev && git switch -c feature/fase-4-ia-por-empresa`. Versionar a pasta `.spec/features/fase-4-ia-por-empresa/` nela, se quiser o plano no histórico.
+2. Conferir que os containers do Sail estão de pé (`pgsql` e `redis`).
+3. Rodar `./ralph.sh .spec/features/fase-4-ia-por-empresa/PHASES.md --to 9` para só o motor, ou sem `--to` para tudo.
+
+Depois da execução, no ambiente local:
+
+4. Aplicar as duas migrations centrais novas: `vendor/bin/sail artisan migrate`.
+5. Aplicar a migration de empresa nova (`ai_access_keys`) nas empresas locais: `vendor/bin/sail artisan tenants:migrate`.
+6. `npm run build`.
+7. Em cada empresa local, abrir Configurações → IA com o Super Admin (as empresas locais não têm `configurar_ia` no papel Administrador, decisão Q-07), escolher o segmento, escrever o texto, testar no Simulador. Ligar exige as credenciais do WhatsApp gravadas.
+8. Publicar o fluxo novo no n8n quando quiser testar a IA de verdade: pedir ao Claude Code `ai:publish-workflow` no turno (regra absoluta 4) e depois retirar do n8n as credenciais `Atendimento (X-Integration-Secret)` e `Meta WhatsApp (Bearer)`, como descreve `docs/ia/workflow.md`.
+
+Em produção (só o dono):
+
+9. `php artisan migrate --force` e `php artisan tenants:migrate`; opcionalmente `AI_MONTHLY_CAP_DEFAULT` no `.env` (sem valor: 3000); retirar do `.env` de produção `N8N_AI_NAME` e as cinco `AI_*` que saíram.
+10. Publicar o fluxo novo antes de ligar a IA em qualquer empresa (o fluxo antigo não funciona contra a API nova).
+11. Antes de vender para saúde, farmácia, estética, pet e advocacia: revisão jurídica dos textos de `resources/ai/restrictions/`.
