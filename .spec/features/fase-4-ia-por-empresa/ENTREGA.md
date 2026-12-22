@@ -26,6 +26,7 @@ A última rodada registrada na fase 3 levou 542,25 s com 3.287 testes. A diferen
 | Fase 1 (T01 a T04) | a preencher | a preencher com o portão 2 do ralph | a preencher |
 | Fase 2 (T05 a T07) | a preencher | a preencher com o portão 2 do ralph | a preencher |
 | Fase 3 (T08 a T10) | a preencher | a preencher com o portão 2 do ralph | a preencher |
+| Fase 4 (T11 a T13) | a preencher | a preencher com o portão 2 do ralph | a preencher |
 
 Nota da fase 1: a suíte inteira rodou uma vez na sessão, para a linha de base. Depois das mudanças ela **não** rodou de novo: a instrução do orquestrador (ralph) proíbe, porque o portão 2 dele a roda logo depois da sessão, antes do commit da fase; a duração sai de lá. Rodaram juntos os arquivos da fase e os que cobrem o código alterado (`tests/Feature/Config`, `Docs`, `Console` e `Api` inteiros, os de configuração, conversa, quadro, Simulador, resumo e sinos, e onze arquivos de `tests/Tenancy`, com `IsolationMatrixTest`, `WhatsappIsolationMatrixTest` e `ScheduleIsolationTest`): 692 testes, 4.904 afirmações, todos verdes em 152,8 s. PHPStan com 0 erros, Pint sem ajuste e `npm run build` com código 0.
 
@@ -66,6 +67,23 @@ Decisões de construção da fase 3, além do plano:
 - `docs/api-n8n.md` e o `workflow.json` ainda descrevem o contrato antigo; o plano os atualiza em T21 e T22. **Até o fluxo novo ser publicado, o fluxo atual recebe 422 em `ai-messages`, porque não manda `message_id`:** código e fluxo têm de entrar juntos.
 
 Ponto para o dono decidir (não alterado, fora do escopo das tarefas): `ai:close-silent` fecha a conversa cuja última mensagem é da IA há mais que as horas de silêncio, mesmo quando essa resposta falhou no envio e o lead nunca a recebeu. A vigia avisa a equipe bem antes, mas, se ninguém agir, a conversa fecha como "Sem resposta".
+
+Nota da fase 4: a suíte inteira **não** rodou na sessão, pela mesma instrução do orquestrador; a duração sai do portão 2 dele. Rodaram juntos os arquivos da fase e os que cobrem o código alterado (`tests/Feature/Api`, `Support/Ai`, `Docs` e `Config` inteiros e oito arquivos de `tests/Tenancy`, com `IsolationMatrixTest`): 421 testes, 3.629 afirmações, todos verdes em 75,4 s; `ConversationWithoutStageTest.php` rodou à parte, verde. PHPStan com 0 erros e Pint sem ajuste.
+
+Decisões de construção da fase 4, além do plano:
+
+- O `search-docs` do Boost continua sem conexão; `Storage::size` e `Storage::get` foram conferidos na documentação do Laravel pelo Context7.
+- **Mídia:** caminho fora da pasta das mensagens e arquivo que sumiu do disco também respondem 404. Imagem sem tipo gravado responde 415.
+- **Preço na parte fixa:** o prompt da escola proibia a IA de citar valor. Como a venda usa o Conhecimento, a IA agora pode citar valor, mas só o que estiver no Conhecimento ou no texto da empresa.
+- **Avaliações sem link:** antes a IA falava das avaliações no Google mesmo sem link. Sem link, ela agora não fala delas, porque seria um depoimento não cadastrado (RF-14).
+- **Exemplos de conversa:** saíram com a escola. Ficou só um exemplo do formato JSON.
+- A parte fixa vale também sem nenhuma função ligada: a IA acolhe, entende e transfere. Segmento gravado que saiu do catálogo não acrescenta nada ao prompt.
+- O prompt fala em "horário local da empresa", e não mais em horário de Brasília.
+
+Pendências para as próximas tarefas:
+
+- **T21:** "Montar pedido" monta cada linha do `history` sem a situação de entrega. Para a regra da resposta não lida funcionar, a linha precisa trazer a marca de envio falho quando `delivery_status` for `failed`.
+- **T14:** o nome da IA e o horário também entram no prompt. A gravação deve recusar neles `{{...}}` e quebra de linha, como já recusa no texto da empresa; o montador não filtra.
 
 ## Testes alterados ou removidos
 
@@ -130,6 +148,15 @@ Com afirmação ou nome alterado:
 Só com a preparação trocada (mandam `message_id`), sem mudar o que afirmam: `AiMessageBudgetTest.php`, `SimulationVisibilityTest.php` e `AccessKeyAuthTest.php` em `tests/Feature/Api/Integrations`, e `tests/Tenancy/IntegrationsApiIsolationTest.php`. Não estavam na lista do plano.
 
 Só com casos novos: `DeliverWhatsappMessageTest.php`, `RetryMessageDeliveryTest.php`, `RequestAiReplyTest.php`, `RequestAiReplyButtonTest.php`, `ConversationShowTest.php` e `WatchAiRepliesTest.php`. `RecordMessagesTest.php` e `ConversationAiReplyFailureTest.php` passaram sem mudança.
+
+### Fase 4
+
+Nenhum teste foi removido.
+
+Com afirmação ou nome alterado:
+
+- `tests/Feature/Api/Integrations/ConversationShowTest.php`: a lista exata de campos da resposta ganhou `prompt` e `timezone`. Os campos de antes continuam. Ganhou também casos novos.
+- `tests/Feature/Docs/AiWorkflowJsonTest.php`: o teste de nomes proibidos varre também `resources/ai` e mudou de nome para dizer isso.
 
 ## Entrega do motor (fase 9)
 

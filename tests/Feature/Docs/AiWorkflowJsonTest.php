@@ -1,5 +1,7 @@
 <?php
 
+use Illuminate\Support\Facades\File;
+
 /**
  * @return array<string, mixed>
  */
@@ -400,13 +402,18 @@ it('reports the incidents to ai-fallback with the feature ai, from the three inc
         ->toContain('`feature: ai`');
 });
 
-it('names no company, old system or old assistant in the three documents of the ai', function () {
+it('names no company, old system or old assistant in the three documents of the ai nor in the texts of the prompt', function () {
     // The terms are split so this file itself passes the repository audit that searches for them.
     $company = 'lara'.'transfer|jet'.'sales|leg'.'acy|seu '.'transfer|app'.'transfer|lara '.'atende|lara'.'-atende';
     $service = '\b(transfer'.'s|um '.'transfer|o '.'transfer|de '.'transfer)\b';
 
-    foreach (['prompt.md', 'workflow.json', 'workflow.md'] as $file) {
-        $text = (string) file_get_contents(base_path("docs/ia/{$file}"));
+    $documents = array_map(fn (string $file): string => base_path("docs/ia/{$file}"), ['prompt.md', 'workflow.json', 'workflow.md']);
+    $prompts = array_map(fn (SplFileInfo $file): string => $file->getPathname(), File::allFiles(resource_path('ai')));
+
+    expect($prompts)->toContain(resource_path('ai/fixed.md'), resource_path('ai/segments.php'));
+
+    foreach ([...$documents, ...$prompts] as $file) {
+        $text = (string) file_get_contents($file);
 
         expect(preg_match("/{$company}/iu", $text))->toBe(0, $file)
             ->and(preg_match('/\bbe'.'la\b/iu', $text))->toBe(0, $file)

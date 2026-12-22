@@ -13,6 +13,9 @@ use App\Models\Simulation;
 use App\Models\Stage;
 use App\Models\User;
 use App\Models\WhatsappNumber;
+use App\Support\Ai\AiConfiguration;
+use App\Support\Ai\PromptBuilder;
+use App\Support\TenantSettings;
 use Carbon\CarbonImmutable;
 
 beforeEach(function () {
@@ -125,7 +128,7 @@ it('serves the state without the contact snapshot, with the previous conversatio
     foreach ([$returning, $new] as $conversation) {
         $response = ($this->show)($conversation)->assertOk()->assertJsonMissingPath($snapshotKey);
 
-        expect(array_keys($response->json()))->toBe(['conversation', 'history', 'previous', 'has_more_previous', 'ai_messages', 'ai', 'knowledge', 'now'])
+        expect(array_keys($response->json()))->toBe(['conversation', 'history', 'previous', 'has_more_previous', 'ai_messages', 'ai', 'prompt', 'knowledge', 'now', 'timezone'])
             ->and(array_keys($response->json('ai')))->toBe(['name', 'google_reviews_url', 'business_hours']);
         $response->assertJsonMissingPath('be'.'la');
     }
@@ -337,4 +340,46 @@ it('tells where the delivery of each reply of the AI is, and null for everything
         ['ai', null],
         ['outbound', null],
     ]);
+});
+
+it('hands over the prompt of the company, built from its configuration', function () {
+    $configuration = useAiConfiguration([
+        'name' => 'Lia Inventada',
+        'segment' => 'outro-segmento',
+        'companyText' => 'Pizzaria Inventada, de massa fina.',
+    ]);
+    $conversation = Conversation::factory()->for($this->contact)->for($this->sdr)->create();
+
+    $prompt = ($this->show)($conversation)->assertOk()->json('prompt');
+
+    expect($prompt)->toBe(PromptBuilder::build($configuration))
+        ->toContain('Você é Lia Inventada')
+        ->toContain('Pizzaria Inventada, de massa fina.')
+        ->toContain('{{history}}');
+});
+
+it('hands over the display timezone of the company', function () {
+    $conversation = Conversation::factory()->for($this->contact)->for($this->sdr)->create();
+
+    ($this->show)($conversation)->assertOk()->assertJsonPath('timezone', TenantSettings::DEFAULT_DISPLAY_TIMEZONE);
+
+    useDisplayTimezone('America/Manaus');
+
+    ($this->show)($conversation)->assertOk()->assertJsonPath('timezone', 'America/Manaus');
+});
+
+it('hands over the prompt and the timezone to a simulation, with the AI turned off', function () {
+    useAiConfiguration(['name' => 'Lia Inventada', 'enabled' => false]);
+    $conversation = Conversation::factory()->simulation()->for($this->sdr)->for(Contact::factory()->simulation())->create();
+    Simulation::factory()->create(['conversation_id' => $conversation->id]);
+
+    $response = ($this->show)($conversation)->assertOk()->assertJsonPath('timezone', TenantSettings::DEFAULT_DISPLAY_TIMEZONE);
+
+    expect($response->json('prompt'))->toContain('Você é Lia Inventada');
+});
+
+it('hands over a prompt also for a company that configured nothing', function () {
+    $conversation = Conversation::factory()->for($this->contact)->for($this->sdr)->create();
+
+    ($this->show)($conversation)->assertOk()->assertJsonPath('prompt', PromptBuilder::build(AiConfiguration::defaults()));
 });

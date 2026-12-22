@@ -7,8 +7,10 @@ use App\Models\AiKnowledge;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Support\Ai\AiSettings;
+use App\Support\Ai\PromptBuilder;
 use App\Support\AiMessageBudget;
 use App\Support\LocalTime;
+use App\Support\TenantSettings;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
@@ -67,8 +69,11 @@ class ConversationStateResource extends JsonResource
                 'google_reviews_url' => $ai->googleReviewsUrl,
                 'business_hours' => $ai->businessHours,
             ],
+            // The parts of the company come filled in; the placeholders of the turn are left for the n8n.
+            'prompt' => PromptBuilder::build($ai),
             'knowledge' => self::knowledge($this->conversation),
             'now' => LocalTime::now()->toIso8601String(),
+            'timezone' => TenantSettings::displayTimezone(),
         ];
     }
 
