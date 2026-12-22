@@ -10,18 +10,20 @@
 
 #### Banco central
 
-Migrations em `database/migrations` (4 arquivos), aplicadas por `migrate`.
+Migrations em `database/migrations` (6 arquivos), aplicadas por `migrate`.
 
 | Tabela | Colunas | Notas |
 |---|---|---|
 | `tenants` | `id` string PK (o subdomínio), `name`, `ready_at` nullable, `data` json nullable, timestamps | `App\Models\Tenant`; só empresa com `ready_at` responde (escopo `ready`) |
 | `domains` | `id`, `domain` único (255), `tenant_id` FK → `tenants.id` (cascata em update e delete), timestamps | 1 domínio por empresa: `subdominio.dominio-do-produto` |
 | `whatsapp_number_owners` | `id`, `phone_number_id` (40) único, `tenant_id` FK → `tenants.id` (cascata em update e delete), timestamps | `App\Models\WhatsappNumberOwner`; de qual empresa é cada id de número da Meta. Gravada só por `App\Support\WhatsappNumberRegistry` (sempre para a empresa iniciada), dentro das Actions de número; o índice único decide a corrida entre duas empresas. Nenhuma tela a lê e ela não escolhe a empresa da mensagem (o host escolhe); `HandleMetaWebhook` lê por `isTakenByAnother` para recusar número de outra empresa |
+| `platform_users` | `id`, `name` (255), `email` (255) único, `password` (hash), `app_authentication_secret` text nullable (cifrado), timestamps | `App\Models\PlatformUser`; pessoas da plataforma, criadas por `platform:user` e reabertas por `platform:user-reset`. E-mail em minúsculas e sem espaços nas pontas (mutator). Sem `remember_token` e sem códigos de recuperação |
+| `sessions` | a mesma estrutura da tabela das empresas | só sessões do domínio central (painel `/plataforma`); `user_id` é o id em `platform_users` |
 | `jobs` | `id`, `queue` (índice), `payload`, `attempts`, `reserved_at`, `available_at`, `created_at` | fila de todas as empresas |
 | `job_batches` | `id` string PK, `name`, contadores, `failed_job_ids`, `options`, datas | |
 | `failed_jobs` | `id`, `uuid` único, `connection`, `queue`, `payload`, `exception`, `failed_at` | |
 
-- Não existe tabela `users` nem `sessions` no banco central.
+- Não existe tabela `users`, de papéis nem de permissões no banco central; `platform_users` e a `sessions` central não existem nos bancos de empresa (cada empresa tem a sua `sessions`).
 
 #### Banco da empresa
 

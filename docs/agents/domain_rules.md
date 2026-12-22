@@ -7,6 +7,7 @@
 ### Overview
 
 - Empresa (`Tenant`): 1 banco e 1 subdomínio; só responde depois de pronta (`ready_at`).
+- Pessoa da plataforma (`PlatformUser`): cria e lista empresas no painel `/plataforma`; não pertence a empresa, não tem papel nem permissão.
 - Contato (`Contact`): pessoa identificada pelo telefone canônico; e-mails e outros números em listas próprias.
 - Conversa (`Conversation`): 1 aberta por contato, numa etapa (`Stage`) do quadro, com ou sem atendente.
 - Mensagem (`Message`): tipo `inbound`, `outbound`, `ai`, `note` ou `event`; formato `text`, `audio`, `image`, `document`, `sticker`, `location`, `contacts`, `unsupported`.
@@ -17,7 +18,7 @@
 ### Empresas
 
 - Subdomínio: só `a-z`, `0-9` e hífen, 3 a 40 caracteres, sem hífen nas pontas, fora dos reservados `www`, `app`, `admin`, `api`, `suporte`, `painel` (`App\Support\Subdomain`, `config/tenancy.php`).
-- `CreateTenant` (chamada por `tenants:create`) roda em passos e só então marca `ready_at`:
+- `CreateTenant` (chamada por `tenants:create` e, pela tela "Nova empresa", por `App\Actions\Platform\CreateCompany`) roda em passos e só então marca `ready_at`:
 
 | Passo | O que faz |
 |---|---|
@@ -183,6 +184,16 @@ Implementação: `ConversationStateResource`.
 
 - `Conversation::pendingFor($user)`: pendentes das etapas ligadas à pessoa (`stage_user`) e das etapas sem ninguém ligado; pessoa sem etapa vê todas.
 
+### Plataforma
+
+- A pessoa da plataforma nasce só por `platform:user {name} {email}` (`CreatePlatformUser`): nome até 255, e-mail válido e único, guardado em minúsculas e sem espaços nas pontas; senha gerada de 24 caracteres, mostrada 1 vez.
+- `platform:user-reset {email}` exige `--new-password` (`ResetPlatformUserPassword`), `--reset-2fa` (`ResetPlatformUserTwoFactor`) ou as duas; qualquer uma encerra todas as sessões da pessoa (`PlatformSessions::endFor`). Recusa: `PlatformActionNotAllowed`.
+- Login em `/plataforma`: senha e código do aplicativo autenticador, configurado no primeiro acesso; sem ele nenhuma página abre.
+- Pessoa de empresa não entra no painel da plataforma nem o contrário, mesmo com o mesmo e-mail, a mesma senha ou o mesmo id (`canAccessPanel`, guardas separados, `BindSessionToTenant`).
+- `CreateCompany`: 1 criação por vez por subdomínio, por uma trava (`Cache::lock`) de 15 minutos tomada fora de empresa; a segunda é recusada ("Criação em andamento para este subdomínio...") sem mudar nada. Chamada com empresa iniciada: `LogicException`.
+- Recusa de `CreateTenant` vai ao campo do formulário; passo que falha aparece com o nome do passo e o estado da empresa. A senha e o segredo aparecem só na resposta da criação.
+- A lista "Empresas" mostra nome, subdomínio (link só quando pronta), situação ("pronta" ou "não pronta") e data; não abre, edita nem apaga.
+
 ### Papéis e permissões
 
 | Papel de sistema | Nível | Permissões iniciais |
@@ -201,6 +212,7 @@ Implementação: `ConversationStateResource`.
 | conhecimento da IA (`AiKnowledgePolicy`) | `ensinar_ia` | `ensinar_ia` |
 | Configurações → WhatsApp e tutorial (`SettingPolicy`) | `configurar_whatsapp` | — |
 | exportar e-mails / unir contatos (`ContactPolicy`) | `exportar_contatos` / `unir_contatos` | — |
+| empresas (`TenantPolicy`) | ver a lista e criar: só pessoa da plataforma; abrir e editar: ninguém | ninguém |
 
 - Para estender: nova permissão entra em `App\Enums\Permission`, em `UserRole::permissions()` e num método de instalação de `InitialContent`.
 

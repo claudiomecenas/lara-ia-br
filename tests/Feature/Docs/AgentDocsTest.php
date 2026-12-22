@@ -292,3 +292,84 @@ test('the owner guide takes the WhatsApp of the company out of the scope still t
         ->toContain('IA por empresa')
         ->and(substr_count(substr($guide, 0, (int) $start), 'WhatsApp da empresa'))->toBeGreaterThanOrEqual(1);
 });
+
+test('no set of documents still says that the platform has no panel nor people', function (string $set) {
+    skipWithoutLocalIndex(...agentDocSets()[$set]);
+
+    $text = mb_strtolower(agentDocSet($set));
+
+    $old = [
+        'no person of the platform' => 'não existe usuário '.'de plataforma',
+        'no panel of the platform' => 'não existe '.'painel',
+        'a central domain without a panel' => 'página simples e '.'não tem painel',
+        'a central domain that only has its page' => 'o domínio central responde só '.'a view',
+        'a central database without sessions' => 'não existe tabela `users` nem '.'`sessions`',
+        'a company guard on the whole web group' => 'guarda os grupos '.'`web` e `api`',
+        'a company guard at the start of the web group' => 'início de '.'`web` e `api`',
+        'a company born only on the terminal' => 'cadastro da empresa '.'pela web',
+    ];
+
+    foreach ($old as $what => $statement) {
+        expect(str_contains($text, $statement))->toBeFalse("[{$set}] still states {$what}: \"{$statement}\".");
+    }
+})->with(array_keys(agentDocSets()));
+
+test('each set of documents describes the panel of the platform', function (string $set) {
+    skipWithoutLocalIndex(...agentDocSets()[$set]);
+
+    $text = agentDocSet($set);
+
+    $expected = [
+        'the address of the panel' => '/plataforma',
+        'the central table of people' => 'platform_users',
+        'the command that creates a person' => 'platform:user {name} {email}',
+        'the command that lets a person back in' => 'platform:user-reset',
+        'the guard of the panel' => 'guarda `platform`',
+        'the middleware of the central domain' => 'EnsureCentral',
+        'the second factor' => 'autenticador',
+        'the screen that creates a company' => 'Nova empresa',
+        'the lock of the creation' => 'Cache::lock',
+        'the Actions of the platform' => 'app/Actions/Platform',
+        'the step by step of the owner' => 'docs/plataforma.md',
+    ];
+
+    foreach ($expected as $what => $piece) {
+        expect(str_contains($text, $piece))->toBeTrue("[{$set}] does not describe {$what} ({$piece}).");
+    }
+})->with(array_keys(agentDocSets()));
+
+test('the lists of central tables name the people and the sessions of the platform', function (string $path, string $start) {
+    skipWithoutLocalIndex($path);
+
+    $lines = array_values(array_filter(
+        explode("\n", agentDoc($path)),
+        fn (string $line): bool => str_contains($line, $start),
+    ));
+
+    expect($lines)->toHaveCount(1);
+
+    // Only the sentence about the central database: the company database has a table of sessions too.
+    $central = (string) preg_replace('/(Cada empresa tem um banco|Banco da empresa:|1 banco por empresa).*$/u', '', $lines[0]);
+
+    expect($central)->toContain('`platform_users`')
+        ->toContain('`sessions`')
+        ->toContain('`whatsapp_number_owners`');
+})->with([
+    'CLAUDE.md' => ['CLAUDE.md', '- **Dois bancos.**'],
+    'AGENTS.md' => ['AGENTS.md', '- Banco central: só'],
+    'architecture.md' => ['docs/agents/architecture.md', '- 2 bancos: o banco central'],
+    'dependencies.md' => ['docs/agents/dependencies.md', '| PostgreSQL 18 | banco central'],
+]);
+
+test('the owner guide keeps the commands of the platform for the owner and only the rest of the panel out of scope', function () {
+    $guide = agentDoc('CLAUDE.md');
+
+    preg_match('/^- \*\*Comandos\.\*\*.*$/mu', $guide, $commands);
+    preg_match('/^## Fora de escopo até nova fase\n(.*?)(?=^## |^===|\z)/msu', $guide, $outOfScope);
+
+    expect($commands[0] ?? '')->toContain('`platform:user {name} {email}`')
+        ->toContain('`platform:user-reset {email} --new-password --reset-2fa`')
+        ->toContain('**Nenhum deles é rodado pelo Claude Code no ambiente local nem em produção:**')
+        ->and($outOfScope[1] ?? '')->toContain('o restante do painel do dono da plataforma')
+        ->not->toContain('cadastro embutido da Meta, painel do dono da plataforma');
+});

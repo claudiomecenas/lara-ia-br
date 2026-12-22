@@ -32,7 +32,7 @@ Todas exigem o header `X-Integration-Secret` com o segredo da API da empresa do 
 | Segredo | Header | Sentido | Onde fica |
 |---|---|---|---|
 | da plataforma, um só para todas as empresas | `X-Platform-Secret` | o sistema chama o webhook do n8n | `N8N_PLATFORM_SECRET` no `.env` do sistema; no n8n, a credencial `Plataforma (X-Platform-Secret)` |
-| da API da empresa | `X-Integration-Secret` | o n8n chama `/api/integrations/*` no subdomínio da empresa | no sistema, nas configurações da empresa (gerado por `tenants:create`, trocado por `tenants:settings <empresa> --new-secret`, mostrado uma única vez); no n8n, a credencial `Atendimento (X-Integration-Secret)` |
+| da API da empresa | `X-Integration-Secret` | o n8n chama `/api/integrations/*` no subdomínio da empresa | no sistema, nas configurações da empresa (gerado na criação da empresa, pela tela "Nova empresa" do painel da plataforma ou por `tenants:create`, trocado por `tenants:settings <empresa> --new-secret`, mostrado uma única vez); no n8n, a credencial `Atendimento (X-Integration-Secret)` |
 
 Um não serve no lugar do outro, e os dois devem ter valores diferentes. Quem conhece o segredo da plataforma só consegue pedir uma resposta da IA; não consegue ler nem gravar nada pela API.
 

@@ -28,6 +28,7 @@
 ### 5. Mudança de estado: transação, trava de linha, exceção de domínio
 
 - Dentro de `DB::transaction`, a linha é relida com `lockForUpdate` pelo trait `LocksConversation` (`AcceptConversation`, `TransferConversation`, `RecordAiMessage`) ou `LocksContact` (Actions de `app/Actions/Contacts`).
+- As Actions de `app/Actions/Platform` lançam `PlatformActionNotAllowed` (pessoa da plataforma) e `CompanyCreationInProgress` (criação em andamento); `CreateCompany` deixa passar a `TenantCreationFailed` de `CreateTenant`.
 - Pré-condição violada lança `ConversationActionNotAllowed` ou `ContactActionNotAllowed` com mensagem em português; as Actions de `app/Actions/Whatsapp` lançam `WhatsappActionNotAllowed`, que a tela converte em aviso.
 - Gravação em duas conexões (Actions de número do WhatsApp): a linha central (`WhatsappNumberRegistry`) primeiro, dentro de uma transação da conexão central (`WhatsappNumberRegistry::connection()->transaction`) que envolve a gravação na empresa; o índice único decide a corrida. Valor antigo lido da linha travada (`lockForUpdate`) dentro das duas transações (`UpdateWhatsappNumber`).
 - A API devolve 409 com a mensagem (`bootstrap/app.php`).
@@ -63,7 +64,8 @@
 ### 9. Autorização por permissão e nível, nunca por nome de papel
 
 - Policies em `app/Policies` checam `App\Enums\Permission` (`RecordPolicy::delete` → `DeleteRecords`; `UserPolicy` → `ManageUsers` + `RoleHierarchy::outranks`; `SettingPolicy::configureWhatsapp` → `ConfigureWhatsapp`, 9 permissões no total).
-- Única exceção: `Gate::before` do Super Admin em `AppServiceProvider`.
+- Única exceção: `Gate::before` do Super Admin em `AppServiceProvider`, que só decide para `App\Models\User`.
+- `TenantPolicy` decide pelo tipo da pessoa: só `PlatformUser` lista e cria empresa; ela não tem papel nem permissão. O painel `/plataforma` usa o guarda `platform`; o padrão continua `web`.
 - A etapa da IA é marcada por `stages.handled_by_ai`, não pelo nome (`Stage::aiStage()`, `Conversation::isHandledByAi()`).
 
 ### 10. Telefone sempre canônico
@@ -98,12 +100,16 @@
 - Models de teste nascem de factories com estados (`Conversation::factory()->closed()->openedAt(...)`, `Message::factory()->ai()`).
 - Login por `loginAs(UserRole)` e irmãos, que instalam papéis e permissões por `InitialContent`.
 - Bancos de empresa da suíte têm prefixo `teste_empresa_`.
+- Painel da plataforma testado em `tests/Tenancy`, com `centralUrl()`, `enterPlatform()` e `platformCode()`; `Tests\Support\HostBrowser` guarda os cookies por host e `FakeCreateTenant` evita criar banco.
 
 ### 16. Empresas: nada escrito à mão
 
 - Domínio do produto só por `config('tenancy.product_domain')` (`PRODUCT_DOMAIN`); enforced by `RepositoryAuditTest` ("the product domain is written by hand in no code, route, view or migration").
 - URL fora de requisição por `App\Support\TenantUrl`; configuração da empresa por `App\Support\TenantSettings`; canal por `TenantChannel`.
-- Dentro de empresa o cache passa pela fachada `Cache` ou `cache()` (etiqueta por empresa); `Cache::store()`, `Cache::driver()`, `Cache::lock()` e repositório injetado não levam etiqueta (`config/tenancy.php`).
+- Dentro de empresa o cache passa pela fachada `Cache` ou `cache()` (etiqueta por empresa); `Cache::store()`, `Cache::driver()`, `Cache::lock()` e repositório injetado não levam etiqueta (`config/tenancy.php`). O único `Cache::lock` do código é o de `App\Actions\Platform\CreateCompany`, tomado só fora de empresa.
+- Rota de empresa no grupo `web` declara o middleware `tenant`; rota só do domínio central, `central` (`EnsureCentral`). O grupo `web` sozinho não decide a empresa.
+- Model do banco central usa o trait `CentralConnection` do pacote (`PlatformUser`).
+- Senha e segredo mostrados 1 vez ficam em propriedade protegida da página (`App\Filament\Platform\Pages\CreateCompany`), nunca em propriedade pública, sessão, notificação ou log.
 - Migration de tabela de negócio vai em `database/migrations/tenant`; as do banco central ficam em `database/migrations`.
 - Nome do produto por `config('app.name')` e nome da IA por `config('services.n8n.ai_name')` (`AdminPanelProvider`, `ConversationController::aiName()`).
 

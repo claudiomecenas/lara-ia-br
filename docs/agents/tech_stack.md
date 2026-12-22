@@ -11,7 +11,8 @@
 
 | Item | Valor | Fonte |
 |---|---|---|
-| Painel | Filament `^5.0` (v5.12.7), painel `admin` em `/admin` | `composer.json`, `AdminPanelProvider` |
+| Painel | Filament `^5.0` (v5.12.7), painel `admin` em `/admin` (empresas) e painel `platform` em `/plataforma` (domínio central, com aplicativo autenticador obrigatório) | `composer.json`, `AdminPanelProvider`, `PlatformPanelProvider` |
+| Autenticação | guarda `web` (provedor `users`, padrão) e guarda `platform` (provedor `platform_users`) | `config/auth.php` |
 | Componentes reativos | Livewire `^4.1` (v4.4.13), `livewire/blaze ^1.0` | `composer.json` |
 | Empresas | `stancl/tenancy ^3.10` (v3.10.1), 1 banco por empresa | `config/tenancy.php` |
 | Papéis e permissões | `spatie/laravel-permission ^8.3` (8.6.5) | `config/permission.php` |
@@ -22,7 +23,7 @@
 | Banco | PostgreSQL 18 (`postgres:18-alpine`) | `compose.yaml`, `.github/workflows/tests.yml` |
 | Cache | Redis (`redis:alpine`), `CACHE_STORE=redis` | `config/cache.php`, `.env.example` |
 | Fila | conexão `database`, tabelas no banco central | `config/queue.php` |
-| Sessão | driver `database`, tabela `sessions` no banco de cada empresa | `config/session.php`, migration `tenant/0001_01_01_000000` |
+| Sessão | driver `database`, tabela `sessions` no banco de cada empresa e, para o domínio central, no banco central | `config/session.php`, migrations `tenant/0001_01_01_000000` e `2026_12_22_000100` |
 | Ambiente local | Laravel Sail: `laravel.test` (imagem `sail-8.5/app`), `pgsql`, `redis`; volumes `sail-pgsql`, `sail-redis` | `compose.yaml` |
 | CSS | Tailwind CSS `^4.3.3`, tema `resources/css/filament/admin/theme.css` | `package.json`, `AdminPanelProvider` |
 | Build de assets | `vite-plus 0.3.3` (`vp build`, `vp dev`), `laravel-vite-plugin ^3.1` | `package.json`, `vite.config.js` |
@@ -44,6 +45,7 @@ Comandos:
 | CI | cria o banco `testing`, `composer setup`, `composer ci:check` (config:clear, `pint --parallel --test`, `phpstan analyse`, `artisan test`) | `.github/workflows/tests.yml`, `composer.json` |
 | Fila local | `vendor/bin/sail artisan queue:work --queue=whatsapp,media,default` | `CLAUDE.md`; filas em `DeliverWhatsappMessage::QUEUE`, `ProcessInboundMedia::QUEUE` |
 | Empresas | `tenants:create`, `tenants:settings`, `tenants:each`, `tenants:migrate` | `app/Console/Commands` |
+| Pessoas da plataforma | `platform:user {name} {email}`, `platform:user-reset {email} {--new-password} {--reset-2fa}` | `app/Console/Commands` |
 
 - PHP, Composer, Pint e PHPStan passam pelo Sail no ambiente local; npm e git ficam fora dele (`CLAUDE.md`, seção Ambiente).
 - Ferramentas de análise: Pint preset `laravel` (`pint.json`); PHPStan + Larastan nível 7 sobre `app/`, `bootstrap/app.php`, `config/`, `database/`, `routes/`, sem baseline (`phpstan.neon`); `.editorconfig` (UTF-8, LF, 4 espaços); Dependabot (`.github/dependabot.yml`).
@@ -80,7 +82,7 @@ Variáveis de ambiente (nomes, de `.env.example`):
 | Asserções | Expectations do Pest (extensão `toBeOne` em `tests/Pest.php`); helpers de teste do Laravel, Livewire e Filament |
 | Mocks | `mockery/mockery ^1.6`; fakes próprios em `tests/Support` (`FakeN8nClient`, `FakeWhatsappCloudApi`, `FakeWhatsappAccountApi`, `FakeSpeechToText`, `FakeConversationSummarizer`) |
 | Cobertura | não encontrada (CI roda com `coverage: none`) |
-| Dados | 13 factories em `database/factories`; `fakerphp/faker ^1.24` |
+| Dados | 14 factories em `database/factories`; `fakerphp/faker ^1.24` |
 | Suítes (`phpunit.xml`) | `Unit`, `Feature`, `Tenancy` |
 
 - `tests/Feature` roda dentro da empresa de teste `principal` (trait `Tests\Support\InTestTenant`, 1 transação por teste).

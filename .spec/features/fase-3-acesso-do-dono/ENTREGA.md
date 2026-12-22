@@ -25,7 +25,10 @@ Medida na tarefa T01, em 2026-12-21, antes de qualquer mudança de código, na b
 | Fase 3 (T07 a T10) | 3.189 (39 novos: `PlatformAuthConfigTest.php` 5, `PlatformPanelTest.php` 11, `PlatformTwoFactorTest.php` 11, `PlatformIsolationTest.php` 10, +1 em `UserTest.php` e +1 no dataset de `SessionIsolationTest.php`) | 531,33 s no portão 2 do ralph, verde | +12,1 s |
 | Fase 4 (T11 a T13) | 3.237 (48 novos: `CreateCompanyActionTest.php` 7, `CreateCompanyPageTest.php` 27, `CreateCompanyDeliveryTest.php` 5, `TenantPolicyTest.php` 9) | 536,98 s no portão 2 do ralph, verde | +17,8 s |
 | Fase 5 (T14) | 3.249 (12 novos: `CompanyListTest.php` 11 e +1 no dataset do visitante em `PlatformPanelTest.php`) | 539,85 s no portão 2 do ralph, verde | +20,7 s |
-| Fase 6 (T15) | 3.269 esperados (20 novos: `PlatformIsolationMatrixTest.php` 9 e `PlatformAuditTest.php` 11) | a anotar depois do portão 2 do ralph (ver nota da fase 6) | — |
+| Fase 6 (T15) | 3.269 (20 novos: `PlatformIsolationMatrixTest.php` 9 e `PlatformAuditTest.php` 11) | 544,82 s no portão 2 do ralph, verde | +25,6 s |
+| Fase 7 (T16 a T18) | 3.287 (18 novos: `PlatformDocsTest.php` 7 e +11 em `AgentDocsTest.php`) | 542,25 s no portão 2 do ralph, verde | +23,1 s |
+
+**Duração final contra a linha de base.** A última rodada inteira é a da fase 7, com a entrega completa: 3.287 passaram, 0 falharam, 15.652 afirmações, em **542,25 s** contra 519,2 s, **+23,1 s (+4,4%)** para 194 testes a mais.
 
 Nota da fase 1: a suíte inteira rodou uma vez na sessão, para a linha de base. Depois das mudanças ela não rodou de novo: a instrução do orquestrador (ralph) proíbe, porque o portão 2 dele a roda logo depois da sessão, antes do commit da fase. Rodaram juntos os arquivos da fase e os que cobrem o código alterado: em `tests/Tenancy`, `CentralRoutesTest`, `CentralSchemaTest`, `DataIsolationTest`, `TestTenantsGuardTest`, `HostRoutingTest`, `FilesIsolationTest`, `SessionIsolationTest`, `RealtimeIsolationTest`, `IsolationMatrixTest`, `WhatsappIsolationMatrixTest`, `WhatsappWebhookIsolationTest` e `IntegrationsApiIsolationTest`; e `tests/Feature/Http`, `Broadcasting`, `Config`, `Docs`, `Database` e `Tenancy` (485 testes, 4.028 afirmações, todos verdes em 74,8 s). PHPStan com 0 erros e Pint sem ajuste.
 
@@ -86,6 +89,15 @@ Decisões de construção da fase 6, além do plano:
 - A auditoria confere também que página e comando da plataforma não gravam em banco nem decidem por papel (RNF-08).
 - A auditoria foi provada com violações plantadas e apagadas em seguida: uma página que chamava `CreateTenant`, usava o termo proibido e consultava o banco, uma view com script de outro domínio e uma migration de empresa a mais. Os cinco testes correspondentes falharam.
 
+Nota da fase 7: a suíte inteira **não** rodou na sessão. O texto da fase pede a rodada em T18, mas a instrução do orquestrador a proíbe, porque o portão 2 dele a roda logo depois da sessão, antes do commit da fase; o resultado e a duração finais, anotados acima, são de lá (`.phases/logs/phase-07.test-1.log`: 3.287 passaram, 542,25 s). Depois dessa rodada só este arquivo mudou. Rodaram juntos `tests/Feature/Docs` e `tests/Feature/Config`: 178 testes, 2.210 afirmações, todos verdes em 13,1 s. PHPStan com 0 erros, Pint sem ajuste e `npm run build` com código 0. Nenhum código da aplicação mudou nesta fase.
+
+Decisões de construção da fase 7, além do plano:
+
+- `AGENTS.md` foi atualizado, mas **não entra no commit**: está no `.gitignore` e só existe nesta máquina. Num checkout limpo, os testes dele são pulados, como já eram.
+- `docs/agents/api_contracts.md` e `docs/agents/dependencies.md`, fora da lista do plano, também mudaram: listavam as tabelas centrais e as rotas sem as da plataforma.
+- `docs/plataforma.md` recomenda 120 segundos em cada camada que corta requisição demorada. É uma folga escolhida aqui, não uma medida de produção.
+- O "esqueci a senha" da empresa manda o e-mail pela fila (a notificação do Filament é `ShouldQueue`): sem `MAIL_*` e sem o worker, a pessoa não recebe o link. Está dito em `docs/plataforma.md`.
+
 ## Duração de uma criação pela tela
 
 Medida na tarefa T13 (RNF-05), em 2026-12-21, na mesma máquina da linha de base, dentro da suíte: tempo da requisição que envia o formulário, com o `CreateTenant` real. As quatro criações levaram 0,58 s, 0,63 s, 0,58 s e 0,57 s (**cerca de 0,6 s**). A suíte usa `BCRYPT_ROUNDS=4`; em produção soma-se o custo normal do hash de uma senha.
@@ -112,11 +124,67 @@ Medida na tarefa T13 (RNF-05), em 2026-12-21, na mesma máquina da linha de base
 | T14 | `tests/Tenancy/CreateCompanyDeliveryTest.php`, "creating a company on the screen creates only it, ready, with the first person as Super Admin, and touches neither a nor b" | o mesmo link, agora `/plataforma/empresas` | o mesmo da linha acima |
 | T15 | `tests/Tenancy/PlatformIsolationTest.php`, "the platform session is worth nothing on a and the session of a is worth nothing on the central domain" | acréscimo no fim: a mesma prova entre a plataforma e `b` | nenhum |
 | T15 | `tests/Tenancy/CreateCompanyDeliveryTest.php`, "the password and the secret of the delivery stay out of the log and of the session" | acréscimo no fim: a senha e o segredo também não aparecem na página nem na sessão gravada em `a` e em `b` | nenhum |
+| T17 | `tests/Feature/Docs/AgentDocsTest.php` | só acréscimos: quatro testes novos (11 casos); nenhuma afirmação existente mudou | nenhum |
 
-Nenhum teste foi removido.
+Nenhum teste foi removido. Dois mudaram de nome, sem deixar de existir: o das migrations centrais ("four", depois "five" e "six") e o das pastas de `app/Filament`.
+
+Acréscimos sem mudança de afirmação em outros arquivos que já existiam: `tests/Feature/Models/UserTest.php` ganhou "enters only the panel of the company" (T07); `tests/Pest.php` ganhou helpers; `tests/Support/TestTenants.php` passou a esvaziar também `sessions` e `platform_users` do banco central de teste.
+
+### Conferência contra a lista esperada do RF-42
+
+| Esperado | Situação |
+|---|---|
+| `CentralSchemaTest.php:36,68` | mudou, como esperado (T02, T04) |
+| `RepositoryAuditTest.php:234` | mudou, como esperado (T08) |
+| `HostRoutingTest.php:351` | mudou, como esperado (T03) |
+| `AgentDocsTest.php`, se houver | nenhuma afirmação existente precisou mudar |
+
+**Fora da lista esperada, para o dono saber:** `DataIsolationTest.php` (uma afirmação retirada) e `MigrateTenantsTest.php` (a lista de tabelas centrais). Os dois fixavam que o banco central não tem `sessions`, o que contradiz o RF-04 e o CT-02. `PlatformPanelTest.php`, `CreateCompanyPageTest.php`, `CreateCompanyDeliveryTest.php` e `PlatformIsolationTest.php` também aparecem na tabela, mas nasceram nesta entrega.
+
+## Conferência do que não muda
+
+`git diff --name-only dev` (inclui o que ainda não tem commit) não traz nenhum destes caminhos:
+
+- `app/Actions/Tenants/CreateTenant.php` e `TenantCreationFailed.php` (nem outro arquivo de `app/Actions/Tenants/`);
+- `app/Support/CreatedTenant.php` e `app/Support/Subdomain.php`;
+- `config/tenancy.php`, com a lista de subdomínios reservados;
+- `app/Enums/Permission.php` e `app/Enums/UserRole.php`;
+- `database/migrations/tenant/`;
+- `composer.json`, `package.json` e `phpstan.neon`.
+
+Em `app/Console` só há os dois comandos novos: `tenants:*` e a recusa dos comandos do pacote estão como antes. A seção "Regras absolutas" do `CLAUDE.md` é idêntica à da `dev`.
+
+## Confirmações
+
+- **Comandos no ambiente local.** Os registros das sessões do Claude Code desde o começo da fase não têm nenhuma execução de `migrate`, `platform:*`, `tenants:*`, seeder, `git merge` ou `git push`.
+- **Uma migration já está aplicada no banco local.** Numa leitura do banco central local em 2026-12-21, `2026_12_22_000100_create_sessions_table` consta como aplicada, num lote próprio (3), com a tabela vazia. Isso contradiz o que este arquivo dizia no passo 1 dos passos do dono. Ela entrou depois da fase 1 e antes da `platform_users`, que não está aplicada. Não foi encontrada nas sessões; **o dono confirma se foi ele**. Nada foi desfeito.
+- **n8n:** nada foi lido, publicado ou alterado.
+- **Git:** todos os commits estão na `feature/fase-3-acesso-do-dono`; nenhum merge na branch e nenhum push.
+- **Dados de exemplo:** todos inventados, com e-mails em `example.com`.
+
+## O que falta conferir
+
+As telas não foram abertas num navegador, porque o banco local não tem a tabela `platform_users` nem uma pessoa da plataforma. Ficam para o dono, no passo 6 abaixo: o QR code num aplicativo de verdade, os botões de copiar da entrega e a aparência no celular e no computador.
 
 ## Passos do dono
 
-1. Aplicar a migration central nova (`2026_12_22_000100_create_sessions_table`), no ambiente local e em produção: `vendor/bin/sail artisan migrate` (em produção, `php artisan migrate`), junto com a publicação do código. Ela só cria a tabela `sessions` no banco central; nenhum banco de empresa muda. Não foi rodada no ambiente local. Sem ela, uma atualização do Livewire enviada ao domínio central responde erro 500 em vez de 404 quando a sessão fica em banco; os endereços das empresas não são afetados.
-2. Aplicar também a migration central `2026_12_22_000200_create_platform_users_table`, com o mesmo `migrate` do passo 1. Ela só cria a tabela `platform_users` no banco central. Não foi rodada no ambiente local.
-3. Os comandos `platform:user {name} {email}` e `platform:user-reset {email} {--new-password} {--reset-2fa}` já existem, e o endereço que eles mostram (`/plataforma`) responde desde a fase 3 do `PHASES.md`. Sem as duas migrations acima, o login da plataforma responde erro 500.
+Copiados do `PLAN.md`. Nenhum foi rodado por quem executou o plano. O passo a passo completo está em `docs/plataforma.md`. No ambiente local, o passo 3 vai aplicar só a `platform_users`, porque a `sessions` já consta (ver "Confirmações"). Sem as duas tabelas, o login da plataforma responde erro 500.
+
+Antes do `ralph.sh`:
+
+1. Criar a branch a partir da `dev`: `git switch dev && git switch -c feature/fase-3-acesso-do-dono`. Versionar a pasta `.spec/features/fase-3-acesso-do-dono/` nela, se quiser o plano no histórico.
+2. Conferir que os containers do Sail estão de pé (`pgsql` e `redis`): a suíte depende dos dois.
+
+Depois da fase, no ambiente local:
+
+3. Aplicar as duas migrations centrais novas, para frente: `vendor/bin/sail artisan migrate`.
+4. `npm run build`.
+5. Criar a sua pessoa da plataforma: `vendor/bin/sail artisan platform:user "Seu Nome" voce@example.com` (troque pelo seu e-mail). Guarde a senha mostrada.
+6. Abrir `http://localhost/plataforma` (com a porta de `APP_URL`), entrar com o e-mail e a senha, ler o QR code no aplicativo autenticador e confirmar o código. Criar uma empresa de teste pela tela "Nova empresa" e conferir a entrega.
+7. Se perder o autenticador ou a senha: `vendor/bin/sail artisan platform:user-reset voce@example.com --reset-2fa` e/ou `--new-password`.
+
+Em produção (só o dono):
+
+8. `php artisan migrate --force` (as duas tabelas centrais novas); `php artisan platform:user "Seu Nome" seu-email`.
+9. Ajustar o tempo máximo da requisição no PHP (`max_execution_time`) e no servidor web para a criação pela tela, conforme `docs/plataforma.md` (valor medido registrado em `ENTREGA.md`).
+10. Entrar em `{dominio-do-produto}/plataforma` e configurar o autenticador.
