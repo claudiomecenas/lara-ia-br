@@ -86,14 +86,14 @@ Regras que valem em todas as transições:
 - Responder uma conversa pendente a aceita automaticamente para quem respondeu.
 - Fechar exige motivo e resumo. O sistema sugere o resumo (`SuggestConversationSummary`, quando há `ANTHROPIC_API_KEY`) e o atendente edita. Reabrir, pela equipe, abre uma conversa nova, pendente na primeira etapa humana ativa; mensagem nova do cliente abre uma conversa nova na etapa da IA. A conversa fechada nunca muda.
 - Enquanto a conversa está com a IA, a equipe só escreve nota. Para falar com o cliente, o atendente clica em "Iniciar atendimento" (`TakeOverFromAi`), e a conversa vai para a etapa de destino escolhida em Configurações → IA (sem ela, a marcada em `stages.receives_ai_handoff`; sem nenhuma das duas ativa, a primeira etapa humana ativa).
-- A conversa que a IA fecha por conta própria acende um sino no painel até alguém da equipe abri-la (`AiClosuresBell`). O fechamento por silêncio do lead (`ai:close-silent`) não acende.
+- A conversa que a IA fecha por conta própria acende um sino no painel até alguém da equipe abri-la (`AiClosuresBell`). O fechamento por silêncio do lead (`ai:close-silent`) não acende. Com a IA parada, nenhuma conversa nova é aberta à mão na etapa da IA (`OpenConversation`), como já não se move para ela.
 - Toda transição grava um evento no histórico, com o nome de quem agiu.
 
 As regras vivem em `app/Actions/Atendimento/`, uma classe por operação com o método `handle()`. São as mesmas Actions que o painel e a API do n8n chamam.
 
 ## A IA sem responder
 
-Quem vigia é o sistema, não o n8n. O comando `ai:watch-replies` (a cada minuto) marca as conversas abertas na etapa da IA em que o lead espera há mais que os minutos do aviso, de Configurações → IA (padrão 5), e menos de 24 horas (`Conversation::awaitingAiReplyTooLong()`, Action `MarkAiReplyFailed`). A conversa continua com a IA; a marca (`conversations.ai_reply_failed_at`) acende o sino vermelho (`AiReplyFailuresBell`) e, se a empresa gravou e-mails para o aviso, manda um e-mail por execução (`AiReplyFailedMail`). No Chat, o botão "Fazer a IA responder" (`RequestAiReply`) limpa a marca e chama o n8n por `N8nClient::triggerReply`; se a última resposta da IA falhou no envio, reenvia essa resposta em vez de chamar o n8n.
+Quem vigia é o sistema, não o n8n. O comando `ai:watch-replies` (a cada minuto) marca as conversas abertas na etapa da IA em que o lead espera há mais que os minutos do aviso, de Configurações → IA (padrão 5), e menos de 24 horas (`Conversation::awaitingAiReplyTooLong()`, Action `MarkAiReplyFailed`). A conversa continua com a IA; a marca (`conversations.ai_reply_failed_at`) acende o sino vermelho (`AiReplyFailuresBell`) e, se a empresa gravou e-mails para o aviso, manda um e-mail por execução (`AiReplyFailedMail`). No Chat, o botão "Fazer a IA responder" (`RequestAiReply`) limpa a marca e chama o n8n por `N8nClient::triggerReply`; se a última resposta da IA falhou no envio, reenvia essa resposta em vez de chamar o n8n. Com a IA parada (desligada ou no teto do mês), o botão só reenvia: não chama o n8n e avisa que a equipe responde. O fechamento por silêncio (`ai:close-silent`) não fecha a conversa cuja última resposta da IA falhou ou ainda não saiu, porque o silêncio não é do lead.
 
 ## Simulação
 

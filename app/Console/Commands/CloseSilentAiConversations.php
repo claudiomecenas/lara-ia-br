@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Actions\Atendimento\CloseConversationByAi;
+use App\Enums\DeliveryStatus;
 use App\Enums\MessageType;
 use App\Exceptions\Atendimento\ConversationActionNotAllowed;
 use App\Models\Conversation;
@@ -46,6 +47,12 @@ class CloseSilentAiConversations extends Command
                     ->first();
 
                 if ($last === null || $last->type !== MessageType::Ai || $last->created_at->greaterThanOrEqualTo($limit)) {
+                    return;
+                }
+
+                // A reply that failed or never left did not reach the lead: the silence is not theirs, so the
+                // conversation stays open for the team, who the watcher already warned.
+                if (in_array($last->delivery_status, [DeliveryStatus::Failed, DeliveryStatus::Pending], true)) {
                     return;
                 }
 

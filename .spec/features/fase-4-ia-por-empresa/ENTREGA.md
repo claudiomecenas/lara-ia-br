@@ -497,3 +497,11 @@ Em produção (só o dono):
 9. `php artisan migrate --force` e `php artisan tenants:migrate`; opcionalmente `AI_MONTHLY_CAP_DEFAULT` no `.env` (sem valor: 3000); retirar do `.env` de produção `N8N_AI_NAME` e as cinco `AI_*` que saíram.
 10. Publicar o fluxo novo antes de ligar a IA em qualquer empresa (o fluxo antigo não funciona contra a API nova).
 11. Antes de vender para saúde, farmácia, estética, pet e advocacia: revisão jurídica dos textos de `resources/ai/restrictions/`.
+
+## Correções depois do ralph (verificação)
+
+Feitas na verificação, cada uma com teste que falhou antes:
+
+- `5dc1c36`: a transferência em massa não transfere nada se a IA já voltou a responder; com a IA ligada, salvar não pode esvaziar segmento, texto da empresa ou funções. `HandOffOpenAiConversationsTest.php` e o caso "accepts the limits of each field" de `SaveAiSettingsTest.php` passaram a desligar a IA na preparação; um caso de `AiSettingsPageTest.php` também.
+- `b530ba4`: "Criar o Conhecimento sugerido" exige também `ensinar_ia`, grava quem criou e toma uma trava consultiva, para dois pedidos ao mesmo tempo não quebrarem no título único nem passarem do limite.
+- Decisões do dono (2026-12-22) sobre os pontos abertos: "Fazer a IA responder" com a IA parada só reenvia a resposta que falhou e não chama o n8n; `OpenConversation` recusa abrir conversa na etapa da IA com ela parada; `ai:close-silent` não fecha a conversa cuja última resposta da IA está com envio falho ou pendente.
