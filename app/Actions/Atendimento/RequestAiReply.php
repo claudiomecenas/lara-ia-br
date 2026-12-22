@@ -3,6 +3,7 @@
 namespace App\Actions\Atendimento;
 
 use App\Actions\Atendimento\Concerns\LocksConversation;
+use App\Enums\AiStopReason;
 use App\Enums\MessageType;
 use App\Exceptions\Atendimento\ConversationActionNotAllowed;
 use App\Models\Conversation;
@@ -10,6 +11,7 @@ use App\Models\Message;
 use App\Models\User;
 use App\Services\N8n\N8nClient;
 use App\Services\N8n\N8nUnavailable;
+use App\Support\Ai\AiAvailability;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -62,12 +64,19 @@ class RequestAiReply
                 throw new ConversationActionNotAllowed('O lead não espera resposta');
             }
 
+            $failedReply = $this->failedLastReply($locked);
+
+            // Sending again a reply already recorded is not a call to the AI; a new call waits while it is stopped.
+            if ($failedReply === null && AiAvailability::isStopped()) {
+                throw new ConversationActionNotAllowed(AiAvailability::stopReason() === AiStopReason::MonthlyCapReached
+                    ? 'A IA chegou ao teto do mês; responda pela equipe'
+                    : 'A IA está desligada; responda pela equipe');
+            }
+
             $previous = [$messageId, $locked->ai_reply_failed_at];
 
             $locked->forceFill(['ai_reply_requested_at' => now(), 'ai_reply_failed_at' => null])->save();
             $this->recordEvent->handle($locked, "{$actor->name} pediu que a IA respondesse");
-
-            $failedReply = $this->failedLastReply($locked);
 
             if ($failedReply !== null) {
                 $this->retryDelivery->handle($failedReply, $actor);

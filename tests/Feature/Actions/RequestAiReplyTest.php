@@ -63,6 +63,24 @@ it('refuses what does not apply', function (string $case, string $message) {
     ['asked a minute ago', 'A IA já foi chamada; aguarde um pouco'],
 ]);
 
+it('does not call the n8n while the AI is stopped', function (string $case, string $message) {
+    match ($case) {
+        'off' => turnAiOff(),
+        'at the cap' => [setAiCap(tenant(), 10), setAiUsage(tenant(), 10)],
+    };
+
+    expect(fn () => app(RequestAiReply::class)->handle($this->conversation, $this->user))
+        ->toThrow(ConversationActionNotAllowed::class, $message);
+
+    $conversation = $this->conversation->fresh();
+    expect($this->n8n->calls())->toBe([])
+        ->and($conversation->ai_reply_requested_at)->toBeNull()
+        ->and($conversation->hasAiReplyFailure())->toBeTrue();
+})->with([
+    ['off', 'A IA está desligada; responda pela equipe'],
+    ['at the cap', 'A IA chegou ao teto do mês; responda pela equipe'],
+]);
+
 it('keeps the mark and says so when the n8n is unavailable', function () {
     $this->n8n->failing();
 
@@ -95,6 +113,15 @@ describe('when the last reply of the AI did not go out', function () {
             ->toBe('Ana Atendente pediu que a IA respondesse');
         Queue::assertPushed(DeliverWhatsappMessage::class, 1);
         Queue::assertPushed(DeliverWhatsappMessage::class, fn (DeliverWhatsappMessage $job): bool => $job->messageId === $this->reply->id);
+    });
+
+    it('sends that reply again while the AI is stopped, since it is not a new call', function () {
+        turnAiOff();
+
+        app(RequestAiReply::class)->handle($this->conversation, $this->user);
+
+        expect($this->n8n->calls())->toBe([])
+            ->and($this->reply->fresh()->delivery_status)->toBe(DeliveryStatus::Pending);
     });
 
     it('changes nothing when the reply cannot be sent', function () {
