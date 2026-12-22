@@ -9,6 +9,7 @@ use App\Models\Contact;
 use App\Models\Conversation;
 use App\Models\Simulation;
 use App\Models\Stage;
+use App\Models\Tenant;
 use App\Services\N8n\N8nClient;
 use Illuminate\Support\Facades\Event;
 use Tests\Support\FakeN8nClient;
@@ -83,3 +84,14 @@ it('refuses an empty or too long message', function (string $body) {
     expect($this->n8n->calls())->toBe([])
         ->and($this->simulation->conversation->messages()->where('type', MessageType::Inbound)->count())->toBe(0);
 })->with(['empty' => '   ', 'too long' => str_repeat('a', 4001)]);
+
+it('refuses at the monthly cap, saying which cap, and records nothing', function () {
+    $company = Tenant::query()->findOrFail('principal');
+    setAiCap($company, 10);
+    setAiUsage($company, 10);
+
+    expect(fn () => $this->action->handle($this->simulation, 'Oi'))
+        ->toThrow(ConversationActionNotAllowed::class, 'A IA atingiu o teto mensal de 10 mensagens');
+    expect($this->n8n->calls())->toBe([])
+        ->and($this->simulation->conversation->messages()->where('type', MessageType::Inbound)->count())->toBe(0);
+});

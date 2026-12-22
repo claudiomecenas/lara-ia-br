@@ -83,6 +83,12 @@ return [
         'alert_every_minutes' => (int) env('AI_FALLBACK_ALERT_EVERY_MINUTES', 60),
     ],
 
+    'ai_usage' => [
+        // Teto mensal de mensagens da IA de cada empresa sem teto próprio. Sem valor (ou com um texto), 3000;
+        // 0 deixa parada a IA de quem não tem teto próprio.
+        'default_monthly_cap' => is_numeric(env('AI_MONTHLY_CAP_DEFAULT')) ? max(0, (int) env('AI_MONTHLY_CAP_DEFAULT')) : 3000,
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

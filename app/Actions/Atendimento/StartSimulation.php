@@ -2,6 +2,7 @@
 
 namespace App\Actions\Atendimento;
 
+use App\Actions\Atendimento\Concerns\ChecksMonthlyCap;
 use App\Enums\ContactSource;
 use App\Enums\SimulationMode;
 use App\Exceptions\Atendimento\ConversationActionNotAllowed;
@@ -15,6 +16,8 @@ use Illuminate\Support\Facades\DB;
 
 class StartSimulation
 {
+    use ChecksMonthlyCap;
+
     public function __construct(private OpenConversation $openConversation) {}
 
     /**
@@ -24,6 +27,8 @@ class StartSimulation
      */
     public function handle(User $user, SimulationMode $mode, ?string $phone = null, ?string $clientName = null): Simulation
     {
+        $this->ensureBelowMonthlyCap();
+
         $realPhone = null;
 
         if ($mode === SimulationMode::Client) {

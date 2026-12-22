@@ -13,7 +13,9 @@ use App\Models\AiAccessKey;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Support\Ai\AiReplyContext;
+use App\Support\Ai\AiUsageMeter;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 class RecordAiMessage
 {
@@ -22,7 +24,8 @@ class RecordAiMessage
     /**
      * Records a reply of the AI and, in a real conversation, sends it to the lead after the commit. Each access key
      * records one reply: a repetition gets the first one back. A reply to a message the lead has already followed
-     * with a newer one is refused with `StaleAiReply`.
+     * with a newer one is refused with `StaleAiReply`. Only a reply recorded now, real or simulated,
+     * counts in the usage of the month; the monthly cap never refuses one.
      */
     public function handle(Conversation $conversation, string $body, string $aiName, ?string $wamid = null, ?AiReplyContext $context = null): Message
     {
@@ -92,9 +95,27 @@ class RecordAiMessage
             DeliverWhatsappMessage::dispatch($message->id)->afterCommit();
         }
 
+        if ($message->wasRecentlyCreated) {
+            $this->countUsageAfterCommit($context);
+        }
+
         $conversation->refresh();
 
         return $message;
+    }
+
+    /**
+     * The reply is already recorded and on its way: a failure to count it is reported and never reaches the caller.
+     */
+    private function countUsageAfterCommit(?AiReplyContext $context): void
+    {
+        DB::afterCommit(function () use ($context): void {
+            try {
+                AiUsageMeter::record($context->inputTokens ?? 0, $context->outputTokens ?? 0);
+            } catch (Throwable $exception) {
+                report($exception);
+            }
+        });
     }
 
     private function leadWroteAfter(Conversation $conversation, int $messageId): bool

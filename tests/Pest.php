@@ -2,6 +2,7 @@
 
 use App\Enums\UserRole;
 use App\Filament\Platform\Auth\Login;
+use App\Models\AiUsage;
 use App\Models\Conversation;
 use App\Models\PlatformUser;
 use App\Models\Tenant;
@@ -12,6 +13,7 @@ use App\Services\Whatsapp\WhatsappCloudApi;
 use App\Support\Ai\AiAccessKeys;
 use App\Support\Ai\AiConfiguration;
 use App\Support\InitialContent;
+use App\Support\LocalTime;
 use App\Support\TenantSettings;
 use App\Support\TenantUrl;
 use App\Support\WhatsappNumberRegistry;
@@ -260,6 +262,26 @@ function useAiConfiguration(array $overrides): AiConfiguration
     }
 
     return TenantSettings::aiConfiguration();
+}
+
+/**
+ * Stores the monthly cap of AI messages of the company in the central database; null goes back to the default of
+ * the platform. Straight in the column: no mark is reset and no threshold is looked at.
+ */
+function setAiCap(Tenant $tenant, ?int $cap): void
+{
+    Tenant::query()->findOrFail($tenant->id)->forceFill(['ai_monthly_cap' => $cap])->save();
+}
+
+/**
+ * Stores how many AI messages the company used in its current month, straight in the central table: no threshold is
+ * looked at.
+ */
+function setAiUsage(Tenant $tenant, int $messages): void
+{
+    $month = $tenant->run(fn (): string => LocalTime::now()->format('Y-m'));
+
+    AiUsage::query()->updateOrCreate(['tenant_id' => $tenant->id, 'month' => $month], ['messages' => $messages]);
 }
 
 /**

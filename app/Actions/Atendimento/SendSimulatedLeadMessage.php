@@ -2,6 +2,7 @@
 
 namespace App\Actions\Atendimento;
 
+use App\Actions\Atendimento\Concerns\ChecksMonthlyCap;
 use App\Exceptions\Atendimento\ConversationActionNotAllowed;
 use App\Models\Message;
 use App\Models\Simulation;
@@ -10,6 +11,8 @@ use App\Services\N8n\N8nUnavailable;
 
 class SendSimulatedLeadMessage
 {
+    use ChecksMonthlyCap;
+
     private const int MAX_LENGTH = 4000;
 
     public function __construct(
@@ -37,6 +40,8 @@ class SendSimulatedLeadMessage
         if (! $simulation->isOpen()) {
             throw new ConversationActionNotAllowed('A simulação já terminou');
         }
+
+        $this->ensureBelowMonthlyCap();
 
         $conversation = $simulation->conversation;
         $message = $this->recordInbound->handle($conversation, $body);

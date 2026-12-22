@@ -28,6 +28,7 @@ A última rodada registrada na fase 3 levou 542,25 s com 3.287 testes. A diferen
 | Fase 3 (T08 a T10) | a preencher | a preencher com o portão 2 do ralph | a preencher |
 | Fase 4 (T11 a T13) | a preencher | a preencher com o portão 2 do ralph | a preencher |
 | Fase 5 (T14 a T16) | a preencher | a preencher com o portão 2 do ralph | a preencher |
+| Fase 6 (T17 a T19) | 3.664 | 685,0 s (portão 2, primeira tentativa: 1 falha, ver nota) | -161,7 s |
 
 Nota da fase 1: a suíte inteira rodou uma vez na sessão, para a linha de base. Depois das mudanças ela **não** rodou de novo: a instrução do orquestrador (ralph) proíbe, porque o portão 2 dele a roda logo depois da sessão, antes do commit da fase; a duração sai de lá. Rodaram juntos os arquivos da fase e os que cobrem o código alterado (`tests/Feature/Config`, `Docs`, `Console` e `Api` inteiros, os de configuração, conversa, quadro, Simulador, resumo e sinos, e onze arquivos de `tests/Tenancy`, com `IsolationMatrixTest`, `WhatsappIsolationMatrixTest` e `ScheduleIsolationTest`): 692 testes, 4.904 afirmações, todos verdes em 152,8 s. PHPStan com 0 erros, Pint sem ajuste e `npm run build` com código 0.
 
@@ -103,6 +104,28 @@ Decisões de construção da fase 5, além do plano:
 - `Atendimento::move` não convertia a recusa em aviso e passou a converter; o Chat já convertia.
 
 Ponto para o dono decidir (não alterado, porque a SPEC manda não mudar esse botão): "Fazer a IA responder" não confere se a IA está parada. Numa conversa que ainda esteja na etapa da IA nos segundos entre desligar e a transferência em massa, o botão chama o n8n.
+
+Nota da fase 6: a suíte inteira **não** rodou na sessão, pela mesma instrução do orquestrador; a duração sai do portão 2 dele. Rodaram, em cinco partes, os arquivos da fase e os que cobrem o código alterado: em `tests/Tenancy`, os da IA, das empresas, da plataforma, do WhatsApp, do esquema central, da fila, da API e as matrizes; em `tests/Feature`, `Support`, `Policies`, `Config`, `Docs`, `Database`, `Jobs`, `Console`, `Actions`, `Api` e `Http` inteiros, os do Simulador, o sino novo e as telas do quadro. Foram 2.192 testes e 11.187 afirmações, todos verdes em 387,7 s. Não rodaram: o restante de `tests/Feature/Filament` e `tests/Feature/Livewire`, `tests/Feature/View` e os demais de `tests/Tenancy`. PHPStan com 0 erros, Pint sem ajuste e `npm run build` com código 0 em T18 e T19.
+
+Correção depois do portão 2: a suíte inteira teve 3.663 testes verdes e 1 falha, em `tests/Feature/Tenancy/CentralTablesTest.php`, que fixa as colunas de `tenants` e não conhecia `ai_monthly_cap`. Só o teste mudou; o código da fase ficou como estava. A suíte inteira não rodou de novo na sessão da correção: quem a roda é o portão 2.
+
+Decisões de construção da fase 6, além do plano:
+
+- O `search-docs` do Boost continua sem conexão. A ação de linha com formulário foi conferida na documentação do Filament 5 pelo Context7. A soma do uso é SQL direto do PostgreSQL (`insert ... on conflict do update ... returning`), porque o `upsert` do Laravel não devolve o total e exigiria uma leitura a mais.
+- **Uma resposta que passa de 80% e chega a 100% de uma vez** (teto pequeno, ou teto trocado para um valor menor ou igual ao uso) grava as duas marcas e manda só o e-mail de 100%. O texto do plano, lido ao pé da letra, mandaria os dois juntos.
+- As marcas, os e-mails e o despacho da transferência vão numa transação só do banco central, onde a fila também está. Se a fila falhar, as marcas voltam atrás e a resposta seguinte tenta de novo.
+- **Falha ao contar o uso não chega ao n8n:** a resposta já está gravada e a caminho do cliente, então o erro vai só para o log e o `ai-messages` responde 201. Nesse caso raro, a mensagem fica sem contar.
+- **Teto 0 é aceito** (a SPEC pede inteiro ≥ 0) e deixa a IA parada. `AI_MONTHLY_CAP_DEFAULT` sem valor, ou com um texto, vale 3000; `0` vale 0.
+- Gravar de novo o mesmo teto não é troca: não zera as marcas nem avisa outra vez.
+- Cada administrador recebe um e-mail separado, sem ver o endereço dos outros.
+- "Administrador ou acima" ficou em `RoleHierarchy::isAdministratorOrAbove()` e `administratorsAndAbove()`, porque `SettingPolicy` não pode citar `UserRole` (`SettingPolicyTest.php`).
+- A recusa do Simulador no teto fica no trait `ChecksMonthlyCap`, usado pelas duas Actions.
+- `Trocar teto` só aparece em empresa pronta. O teto é limitado ao que a coluna guarda (2147483647).
+- `tests/Pest.php` ganhou `setAiCap()` (previsto no plano) e `setAiUsage()`, que grava o uso do mês sem avaliar os limiares.
+
+Passo do dono: as duas migrations centrais novas precisam ser aplicadas (`vendor/bin/sail artisan migrate`) antes de usar esta versão. Sem elas, conferir se a IA está parada dá erro: mensagem nova do lead, painel dos administradores e Simulador.
+
+O ponto da fase 5 sobre "Fazer a IA responder" vale também para o teto: o botão não confere se a IA está parada.
 
 ## Testes alterados ou removidos
 
@@ -195,6 +218,19 @@ Com a contagem ajustada, porque todo teste de `tests/Feature` começa com `ai_en
 Só com a preparação trocada: `tests/Tenancy/WhatsappWebhookIsolationTest.php` liga a IA nas empresas (`turnAiOn()`), porque empresa nova nasce com ela desligada e um dos casos prova o acionamento. O item T16 pedia o arquivo sem mudança; vale a decisão 3 do plano, e nenhuma afirmação mudou.
 
 Só com casos novos: `SettingPolicyTest.php`, `HandoffTest.php` e `TriggerAiReplyTest.php`. `ConsolidatedSchemaTest.php`, `ReceiveWhatsappMessageTest.php`, `MoveConversationTest.php` e `IntegrationsApiIsolationTest.php` passaram sem mudança.
+
+### Fase 6
+
+Nenhum teste foi removido.
+
+Com afirmação ou nome alterado:
+
+- `tests/Tenancy/CentralSchemaTest.php`: a lista das migrations centrais ganhou as duas novas (de seis para oito) e a das tabelas centrais ganhou `ai_usages`; nas empresas, `ai_usages` não pode existir. Ganhou também o par "escrito / some no seguinte" do uso e do teto.
+- `tests/Tenancy/MigrateTenantsTest.php`: a lista das tabelas centrais ganhou `ai_usages`. Não estava na lista do plano.
+- `tests/Feature/Tenancy/CentralTablesTest.php`: a lista das colunas de `tenants` ganhou `ai_monthly_cap`, que aceita nulo. Não estava na lista do plano; quem acusou foi o portão 2.
+- `tests/Tenancy/CompanyListTest.php`: afirmava que a lista de empresas não tinha ação nenhuma; agora a única ação de linha é `Trocar teto`. Continua sem ações em massa, de cabeçalho e de lista vazia.
+
+Só com casos novos: `StartSimulationTest.php`, `SendSimulatedLeadMessageTest.php` e `TenantPolicyTest.php`. `PlatformIsolationMatrixTest.php` não mudou.
 
 ## Entrega do motor (fase 9)
 

@@ -1,8 +1,10 @@
 <?php
 
+use App\Models\AiUsage;
 use App\Models\PlatformUser;
 use App\Models\Tenant;
 use App\Models\WhatsappNumberOwner;
+use App\Support\Ai\AiUsageMeter;
 use App\Support\WhatsappNumberRegistry;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -51,7 +53,7 @@ function migrationNamesIn(string $directory): array
     return $names;
 }
 
-test('the central folder holds only the six central migrations', function () {
+test('the central folder holds only the eight central migrations', function () {
     expect(migrationNamesIn(database_path('migrations')))->toBe([
         '0001_01_01_000002_create_jobs_table.php',
         '2026_12_19_000100_create_tenants_table.php',
@@ -59,6 +61,8 @@ test('the central folder holds only the six central migrations', function () {
         '2026_12_21_000100_create_whatsapp_number_owners_table.php',
         '2026_12_22_000100_create_sessions_table.php',
         '2026_12_22_000200_create_platform_users_table.php',
+        '2026_12_22_000300_create_ai_usages_table.php',
+        '2026_12_22_000400_add_ai_monthly_cap_to_tenants_table.php',
     ]);
 });
 
@@ -96,7 +100,7 @@ test('no migration creates a cache table', function () {
 test('the central database holds only what belongs to the platform', function () {
     expect(tenant())->toBeNull()
         ->and(DB::scalar('select current_database()'))->toBe('testing')
-        ->and(publicTables())->toBe(['domains', 'failed_jobs', 'job_batches', 'jobs', 'migrations', 'platform_users', 'sessions', 'tenants', 'whatsapp_number_owners']);
+        ->and(publicTables())->toBe(['ai_usages', 'domains', 'failed_jobs', 'job_batches', 'jobs', 'migrations', 'platform_users', 'sessions', 'tenants', 'whatsapp_number_owners']);
 });
 
 test('the central database registers only the central migrations', function () {
@@ -118,6 +122,7 @@ test('the two companies have the same company tables, none of them central', fun
         ->not->toContain('failed_jobs')
         ->not->toContain('whatsapp_number_owners')
         ->not->toContain('platform_users')
+        ->not->toContain('ai_usages')
         ->not->toContain('cache')
         ->not->toContain('cache_locks');
 });
@@ -162,4 +167,17 @@ test('a person of the platform written by one test of this folder', function () 
 
 test('is gone in the next one: the cleaning empties the central table of people of the platform', function () {
     expect(PlatformUser::query()->count())->toBe(0);
+});
+
+test('the AI usage and the cap of a company written by one test of this folder', function () {
+    setAiCap($this->a, 50);
+    inTenant($this->a, fn () => AiUsageMeter::record(10, 5));
+
+    expect(AiUsage::query()->count())->toBe(1)
+        ->and(Tenant::query()->findOrFail('a')->ai_monthly_cap)->toBe(50);
+});
+
+test('are gone in the next one: the cleaning empties the usage and puts the cap back to the default', function () {
+    expect(AiUsage::query()->count())->toBe(0)
+        ->and(Tenant::query()->whereNotNull('ai_monthly_cap')->count())->toBe(0);
 });

@@ -94,7 +94,7 @@ class AdminPanelProvider extends PanelProvider
             )
             ->renderHook(
                 PanelsRenderHook::USER_MENU_BEFORE,
-                fn (): string => auth()->check() ? Blade::render('@livewire(\'email-alerts-bell\')@livewire(\'ai-reply-failures-bell\')@livewire(\'ai-closures-bell\')') : '',
+                fn (): string => auth()->check() ? Blade::render('@livewire(\'ai-usage-bell\')@livewire(\'email-alerts-bell\')@livewire(\'ai-reply-failures-bell\')@livewire(\'ai-closures-bell\')') : '',
             )
             // The panel only exists inside a company. Persistent, so the Livewire updates of the panel are
             // guarded too; first, so nothing reaches the session without a company.

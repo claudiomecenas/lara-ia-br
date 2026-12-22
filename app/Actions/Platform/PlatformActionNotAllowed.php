@@ -14,6 +14,10 @@ class PlatformActionNotAllowed extends RuntimeException
 
     public const string FIELD_EMAIL = 'e-mail';
 
+    public const string FIELD_SUBDOMAIN = 'subdomínio';
+
+    public const string FIELD_AI_CAP = 'teto mensal';
+
     /**
      * @param  string|null  $field  the refused field, in Portuguese; null when no field was refused
      */
