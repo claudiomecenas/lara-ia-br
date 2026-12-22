@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use Anthropic\Client as AnthropicClient;
 use App\Http\Middleware\EnsureTenant;
+use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Ai\ClaudeConversationSummarizer;
 use App\Services\Ai\ConversationSummarizer;
@@ -111,8 +112,17 @@ class AppServiceProvider extends ServiceProvider
             ->by('integrations:'.tenant()?->getTenantKey().':'.$request->ip()));
 
         // The super admin of a company passes every check; everyone else goes through permissions and policies.
-        // Whoever is signed in gets here, a person of the platform too: that one is nobody's super admin.
-        Gate::before(fn (Authenticatable $user): ?bool => $user instanceof User && $user->isSuperAdmin() ? true : null);
+        // Whoever is signed in gets here, a person of the platform too: that one is nobody's super admin. The
+        // companies themselves are of the platform, so the super admin of one goes through `TenantPolicy` too.
+        Gate::before(function (Authenticatable $user, string $ability, array $arguments): ?bool {
+            $target = $arguments[0] ?? null;
+
+            if ($target === Tenant::class || $target instanceof Tenant) {
+                return null;
+            }
+
+            return $user instanceof User && $user->isSuperAdmin() ? true : null;
+        });
 
         $this->guardPackageRoutesByCompany();
         $this->configureDefaults();

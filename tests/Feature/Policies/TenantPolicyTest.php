@@ -27,6 +27,15 @@ test('nobody deletes companies in bulk', function () {
         ->and($policy->deleteAny(new User))->toBeFalse();
 });
 
+test('the super admin of a company does not pass the gate of the companies', function () {
+    $superAdmin = loginAsSuperAdmin();
+
+    expect(Gate::forUser($superAdmin)->allows('viewAny', Tenant::class))->toBeFalse()
+        ->and(Gate::forUser($superAdmin)->allows('create', Tenant::class))->toBeFalse()
+        ->and(Gate::forUser($superAdmin)->allows('delete', new Tenant))->toBeFalse()
+        ->and(Gate::forUser($superAdmin)->allows('viewAny', User::class))->toBeTrue();
+});
+
 test('the gate reaches this policy for a company', function () {
     expect(Gate::getPolicyFor(Tenant::class))->toBeInstanceOf(TenantPolicy::class)
         ->and(Gate::forUser(new PlatformUser)->allows('create', Tenant::class))->toBeTrue()

@@ -181,7 +181,9 @@ test('the password and the secret of the delivery stay out of the log and of the
     $home = (string) $browser->get(platformUrl())->assertOk()->getContent();
 
     expect($logged)->toContain('controle do ouvinte')
-        ->and($rightAfter)->toContain('_token');
+        ->and($rightAfter)->toContain('_token')
+        // The answer that carries the two values is not kept by the browser either.
+        ->and((string) $response->headers->get('Cache-Control'))->toContain('no-store');
 
     foreach ([$delivery['password'], $delivery['secret']] as $value) {
         // Once in the answer, and only on the screen.
