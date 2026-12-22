@@ -1,5 +1,11 @@
 <x-filament-panels::page>
-    <x-filament::section heading="Situação" data-ai-situation>
+    <p class="text-sm text-gray-700 dark:text-gray-200">
+        Primeira vez aqui? O
+        <x-filament::link :href="$tutorialUrl">Tutorial da IA</x-filament::link>
+        mostra o passo a passo, do segmento até ligar.
+    </p>
+
+    <x-filament::section heading="Situação" :id="$situationAnchor" class="scroll-mt-20" data-ai-situation>
         <div class="flex flex-col gap-4">
             <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                 <div class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-200">

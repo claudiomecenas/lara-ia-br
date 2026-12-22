@@ -31,11 +31,12 @@ A última rodada registrada na fase 3 levou 542,25 s com 3.287 testes. A diferen
 | Fase 6 (T17 a T19) | 3.664 | 660,1 s (segunda rodada; a primeira, com 1 falha, levou 685,0 s, ver nota) | -186,6 s |
 | Fase 7 (T20) | 3.695 | 718,6 s | -128,1 s |
 | Fase 8 (T21 e T22) | 3.715 | 671,8 s | -174,9 s |
-| Fase 9 (T23 e T24) | a preencher | a preencher com o portão 2 do ralph | a preencher |
+| Fase 9 (T23 e T24) | sem registro | sem registro: o log do portão 2 foi substituído na rodada seguinte do ralph | — |
 | Fase 10 (T25 e T26) | 3.799 | 738,0 s | -108,7 s |
-| Fase 11 (T27 e T28) | a preencher | a preencher com o portão 2 do ralph | a preencher |
+| Fase 11 (T27 e T28) | 3.827 | 669,9 s | -176,8 s |
+| Fase 12 (T29 a T31) | 3.853 | 695,7 s | -151,0 s |
 
-Os números das fases 1 a 8 são os do portão 2 do ralph (`.phases/logs/phase-NN.test-N.log`), todos verdes na rodada indicada. A duração varia de uma rodada para outra na mesma máquina: a queda a partir da fase 6 não foi investigada.
+Os números das fases 1 a 8 e 10 a 12 são os do portão 2 do ralph (`.phases/logs/phase-NN.test-N.log`), todos verdes na rodada indicada. A duração varia de uma rodada para outra na mesma máquina: a queda a partir da fase 6 não foi investigada.
 
 Nota da fase 1: a suíte inteira rodou uma vez na sessão, para a linha de base. Depois das mudanças ela **não** rodou de novo: a instrução do orquestrador (ralph) proíbe, porque o portão 2 dele a roda logo depois da sessão, antes do commit da fase; a duração sai de lá. Rodaram juntos os arquivos da fase e os que cobrem o código alterado (`tests/Feature/Config`, `Docs`, `Console` e `Api` inteiros, os de configuração, conversa, quadro, Simulador, resumo e sinos, e onze arquivos de `tests/Tenancy`, com `IsolationMatrixTest`, `WhatsappIsolationMatrixTest` e `ScheduleIsolationTest`): 692 testes, 4.904 afirmações, todos verdes em 152,8 s. PHPStan com 0 erros, Pint sem ajuste e `npm run build` com código 0.
 
@@ -207,6 +208,18 @@ Decisões de construção da fase 11, além do plano:
 - **`ai-settings.blade.php` não mudou:** o aviso de rascunho e o botão ficam no próprio formulário.
 - O `search-docs` do Boost não estava conectado. As APIs do Filament foram conferidas na documentação 5.x pelo Context7 e no código instalado (5.12.7).
 
+Nota da fase 12: a suíte inteira **não** rodou na sessão, pela mesma instrução do orquestrador; quem a roda é o portão 2 dele, que a rodou logo depois, verde: 3.853 testes, 21.069 afirmações, 695,65 s (`.phases/logs/phase-12.test-1.log`). Depois dessa rodada só este arquivo mudou, para anotar os números. Na sessão rodaram juntos os arquivos da fase e os que cobrem o que mudou: `tests/Feature/Docs`, `Config`, `Support/Ai` e `Actions/Ai` inteiros, as telas da IA e dos dois tutoriais, o layout do painel, `SettingPolicyTest`, as quatro matrizes, `AiPromptIsolationTest` e `AiSettingsIsolationTest` (590 testes, 7.300 afirmações, todos verdes em 71,5 s). PHPStan com 0 erros, Pint sem ajuste e `npm run build` com código 0 ao fim de T29 e em T31. A página não foi aberta num navegador.
+
+Decisões de construção da fase 12, além do plano:
+
+- **O tutorial não tem lugar para imagem**, ao contrário do da Meta: cada passo é feito no próprio sistema, então no lugar da imagem fica o botão que leva até lá.
+- Os links dos passos 1, 2, 3 e 6 caem na seção certa de Configurações → IA. As seções ganharam âncora (`situacao`, `segmento`, `estilo`, `texto-da-empresa`).
+- O link do Conhecimento e o do Simulador só aparecem para quem pode abrir a tela de destino. Um papel com `configurar_ia` e sem `ensinar_ia` vê o passo 4 sem link.
+- O tutorial entrou no menu, no grupo Configurações, depois de "IA".
+- `docs/agents/project_overview.md` e `architecture.md` também mudaram: não estavam na lista do plano, mas citavam o catálogo de um segmento só e a lista de páginas.
+- `AGENTS.md` foi atualizado, mas continua fora do git (`.gitignore`): a mudança existe só nesta máquina.
+- O `git diff` da seção "Regras absolutas" do `CLAUDE.md` é vazio contra a `dev`.
+
 ## Testes alterados ou removidos
 
 ### Fase 1
@@ -376,7 +389,60 @@ Nenhum teste foi removido e nenhum comportamento deixou de existir.
 
 Novo: `tests/Feature/Actions/Ai/CreateSuggestedKnowledgeTest.php`.
 
+### Fase 12
+
+Nenhum teste foi removido e nenhum comportamento deixou de existir. Dois tiveram a lista esperada mudada, porque o painel ganhou uma tela; não estavam na lista do plano:
+
+- `tests/Feature/Config/RepositoryAuditTest.php`: a lista das páginas do painel ganhou `AiTutorial`.
+- `tests/Feature/Filament/WhatsappTutorialPageTest.php`: o grupo Configurações ganhou "Tutorial da IA".
+
+`tests/Feature/Config/AiAuditTest.php`, criado na fase 9, passou a auditar também a página e a view do tutorial. `AgentDocsTest.php` só ganhou casos; os do aviso do `/ai-context` e das quatro regras passaram sem mudança.
+
+Novos: `tests/Feature/Filament/AiTutorialPageTest.php` e `tests/Feature/Support/Ai/PromptSizeTest.php`.
+
+### Conferência contra a lista do RF-56
+
+Feita em T31, com o `git diff dev` de `tests/`: 1 arquivo removido, `AiNameTest.php`, que está na lista da SPEC. Todo arquivo de teste modificado está citado nas fases acima.
+
+- **Previstos na SPEC (RF-56), todos aconteceram:** `AiWorkflowJsonTest.php`, `AiNameTest.php`, `CentralSchemaTest.php`, a contagem de permissões (`PlatformAuditTest.php`, `InitialContentTest.php`, `UserRoleTest.php`), `CompanyListTest.php` e `AgentDocsTest.php`.
+- **Previstos em "Open Questions" do plano, todos aconteceram:** `ConsolidatedSchemaTest.php`, o retrato das migrations em `PlatformAuditTest.php`, `ConversationAiClosureTest.php` e `AiMessagesTest.php` (`RecordMessagesTest.php` não precisou mudar).
+- **Fora das duas listas, com afirmação, lista esperada ou nome mudado:**
+  - tabela ou coluna central nova: `MigrateTenantsTest.php` e `CentralTablesTest.php`;
+  - tela nova no painel: `RepositoryAuditTest.php` e `WhatsappTutorialPageTest.php`;
+  - chave de acesso no acionamento: `N8nCallTest.php`, `N8nClientTest.php` e `WhatsappWebhookIsolationTest.php`;
+  - campos novos do `GET` e rota de mídia: `ConversationShowTest.php` e `WhatsappDocsTest.php`;
+  - configuração fora do `.env`: `TimezoneIsolationTest.php`, `ConversationResourceTest.php` e `ExportContactsPermissionTest.php`;
+  - contagem de `settings` com a IA ligada: `TenantSettingsTest.php`, `TenantSettingsWhatsappTest.php` e `SaveWhatsappCredentialsTest.php`;
+  - credenciais do fluxo: `PublishAiWorkflowTest.php`;
+  - só o nome do teste: `RecordWhatsappStatusesTest.php`.
+
+Os demais só trocaram a preparação ou ganharam casos. Apoio da suíte alterado: `tests/Pest.php` (helpers), `tests/Support/InTestTenant.php` (liga a IA em cada teste de `tests/Feature`, decisão 3 do plano) e `tests/Support/TestTenants.php` (limpa também `ai_usages` e o teto próprio entre os testes).
+
+## Entrega final (fase 12)
+
+As 12 fases (T01 a T31) estão implementadas na branch `feature/fase-4-ia-por-empresa`. A suíte inteira rodou verde no portão 2 da fase 12. Nenhum merge nem push foi feito.
+
+| Portão | Resultado |
+|---|---|
+| Suíte inteira | verde na fase 12: 3.853 testes, 695,7 s; linha de base: 3.288 testes, 846,7 s. São 565 testes a mais e 151,0 s a menos |
+| Testes que tangem a fase 12 | verdes: 590 |
+| PHPStan nível 7 | 0 erros, sem `ignoreErrors` nem baseline |
+| Pint | sem ajuste |
+| `npm run build` | código 0 |
+
+**Tamanho do prompt:** 29.124 caracteres no pior caso, contra o limite de 44.576 (seção "Tamanho do prompt").
+
+**Não alterados (fora do `git diff dev`):** `HandOffFromAi.php`, `CloseConversationByAi.php`, `HandleMetaWebhook.php`, `IsolationMatrixTest.php`, `WhatsappIsolationMatrixTest.php` e `PlatformIsolationMatrixTest.php`. As três matrizes estão verdes. Nenhuma dependência mudou (`composer.*` e `package*.json` iguais aos da `dev`).
+
+**Nada rodado no ambiente local nem no n8n:** a fase 12 não rodou `migrate`, `tenants:*`, `platform:*`, seeder nem `ai:publish-workflow`, e as notas das outras fases não registram nenhum deles. O `migrate:status`, só leitura, mostra as duas migrations centrais desta feature ainda pendentes no banco local. O fluxo mudou só em `docs/ia/workflow.json`.
+
+**Conferir antes de usar:** o fluxo novo nunca rodou num n8n de verdade; as telas Configurações → IA e Tutorial da IA não foram abertas num navegador; o texto do Delivery de comida, "testado" no catálogo por decisão da SPEC, ainda não passou por um modelo de verdade.
+
+**Para o dono decidir:** os dois pontos listados em "Entrega do motor", abaixo, continuam abertos.
+
 ## Entrega do motor (fase 9)
+
+Retrato do fim da fase 9; o estado final está na seção acima.
 
 O motor (fases 1 a 9, T01 a T24) está implementado na branch `feature/fase-4-ia-por-empresa`, e a execução pode parar aqui. Falta só o portão 2 da fase 9, que roda depois desta sessão.
 
@@ -404,7 +470,9 @@ Os passos do dono estão na seção "Passos do dono", no fim deste arquivo.
 
 ## Tamanho do prompt (RNF-04)
 
-Base: `docs/ia/prompt.md` tinha 38.576 caracteres em 2026-12-22, antes de ser reescrito em T22. O teto do RNF-04 é esse número mais o limite do texto da empresa (6.000), ou seja, 44.576 caracteres. A medida do prompt montado entra em T30.
+Base: `docs/ia/prompt.md` tinha 38.576 caracteres em 2026-12-22, antes de ser reescrito em T22. O teto do RNF-04 é esse número mais o limite do texto da empresa (6.000), ou seja, 44.576 caracteres.
+
+Medido em T30: o maior prompt do catálogo é o de **Delivery de comida**, com **29.124 caracteres**, 15.452 abaixo do teto. O segundo é o de Psicologia, com 27.262; o menor, o de "Outro segmento", com 25.271. A medida é o pior caso: texto da empresa com 6.000 caracteres, nome com 40, horário com 200, as duas funções ligadas e a combinação mais longa de estilo, sem link de avaliações. O Conhecimento e os dados da conversa, que o fluxo acrescenta, não entram. Quem confere o teto é `tests/Feature/Support/Ai/PromptSizeTest.php`.
 
 ## Passos do dono
 

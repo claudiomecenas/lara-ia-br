@@ -10,6 +10,7 @@ use App\Actions\Atendimento\SwitchConversationNumber;
 use App\Enums\Permission;
 use App\Filament\Pages\AiSettings;
 use App\Filament\Pages\AiSimulator;
+use App\Filament\Pages\AiTutorial;
 use App\Filament\Pages\Atendimento;
 use App\Filament\Pages\Chat;
 use App\Filament\Pages\Dashboard;
@@ -212,6 +213,7 @@ test('the panel has the pages and the Resources it had before the phase', functi
     expect($pages)->toBe([
         AiSettings::class,
         AiSimulator::class,
+        AiTutorial::class,
         Atendimento::class,
         Chat::class,
         Dashboard::class,

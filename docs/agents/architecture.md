@@ -25,7 +25,7 @@ Monolito Laravel 13 em camadas (painéis Filament/Livewire e API → Actions →
 │   ├── Enums/              # 28 enums (Permission, UserRole, MessageType, MessageKind, DeliveryStatus...)
 │   ├── Events/             # 5 eventos de broadcast (ShouldBroadcastNow)
 │   ├── Exceptions/         # Atendimento/ConversationActionNotAllowed e StaleAiReply (as recusas de WhatsApp, IA e plataforma ficam na pasta das Actions)
-│   ├── Filament/           # Auth/, Pages/ (Atendimento, Chat, AiSimulator, Dashboard, MarketingAudience, AiSettings, WhatsappSettings, WhatsappTutorial), Resources/ (11), Platform/ (painel da plataforma: Auth/Login, Pages/Home e CreateCompany, Resources/Companies)
+│   ├── Filament/           # Auth/, Pages/ (Atendimento, Chat, AiSimulator, Dashboard, MarketingAudience, AiSettings, AiTutorial, WhatsappSettings, WhatsappTutorial), Resources/ (11), Platform/ (painel da plataforma: Auth/Login, Pages/Home e CreateCompany, Resources/Companies)
 │   ├── Http/               # Controllers (+ Api/Integrations, Webhooks/MetaWhatsappWebhookController), Middleware (9), Requests, Resources
 │   ├── Jobs/               # DeliverWhatsappMessage, HandOffOpenAiConversations, ProcessInboundMedia, TriggerAiReply
 │   ├── Livewire/           # Chat/, Simulator/, sinos, MobileNav, RealtimeAlerts, Concerns/
@@ -45,7 +45,7 @@ Monolito Laravel 13 em camadas (painéis Filament/Livewire e API → Actions →
 │   │   └── tenant/         # banco da empresa: 21 arquivos (1 por tabela + conteúdo inicial)
 │   └── seeders/            # DatabaseSeeder, DemoSeeder
 ├── docs/                   # agents/ (gerado), ia/ (prompt e workflow do n8n), docs escritos à mão
-├── resources/              # ai/ (parte fixa do prompt, funções, segmentos), css/ (tema Filament), js/ (chat-*.js), views/ (central, chat, filament, livewire, mail)
+├── resources/              # ai/ (parte fixa do prompt, funções, segmentos, restrições), css/ (tema Filament), js/ (chat-*.js), views/ (central, chat, filament, livewire, mail)
 ├── routes/                 # api.php, web.php, console.php (agenda), channels.php
 └── tests/
     ├── Feature/            # dentro da empresa de teste `principal` (trait InTestTenant)

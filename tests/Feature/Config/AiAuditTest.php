@@ -72,6 +72,7 @@ function aiTextFiles(): array
         'app/Enums/AiStopReason.php',
         'app/Exceptions/Atendimento/StaleAiReply.php',
         'app/Filament/Pages/AiSettings.php',
+        'app/Filament/Pages/AiTutorial.php',
         'app/Filament/Platform/Resources/Companies/Tables/CompaniesTable.php',
         'app/Http/Middleware/EnsureIntegrationAccess.php',
         'app/Livewire/AiUsageBell.php',
@@ -79,6 +80,7 @@ function aiTextFiles(): array
         'app/Support/Ai/MediaForAi.php',
         'app/Support/Ai/PromptBuilder.php',
         'resources/views/filament/pages/ai-settings.blade.php',
+        'resources/views/filament/pages/ai-tutorial.blade.php',
         'resources/views/livewire/ai-usage-bell.blade.php',
         'resources/views/mail/ai-usage-threshold.blade.php',
     ];
@@ -169,13 +171,14 @@ test('no screen, component, controller or command counts the usage of the AI', f
 test('the screens of the AI write to no database', function () {
     $code = array_intersect_key(aiAuditCode('Filament', 'Livewire', 'Http/Controllers'), array_flip([
         'app/Filament/Pages/AiSettings.php',
+        'app/Filament/Pages/AiTutorial.php',
         'app/Filament/Platform/Resources/Companies/Tables/CompaniesTable.php',
         'app/Http/Controllers/Api/Integrations/ConversationController.php',
         'app/Http/Controllers/Api/Integrations/MessageMediaController.php',
         'app/Livewire/AiUsageBell.php',
     ]));
 
-    expect($code)->toHaveCount(5)
+    expect($code)->toHaveCount(6)
         ->and(aiAuditOffenders($code, '/\bDB::|->(?:save|saveQuietly|update|delete|forceDelete|insert|upsert)\(|::(?:create|insert|upsert|destroy)\(/'))->toBe([]);
 });
 

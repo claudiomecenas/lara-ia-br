@@ -51,6 +51,15 @@ use UnitEnum;
  */
 class AiSettings extends Page
 {
+    /** Where the steps of the tutorial land on this screen. */
+    public const string SITUATION_ANCHOR = 'situacao';
+
+    public const string SEGMENT_ANCHOR = 'segmento';
+
+    public const string STYLE_ANCHOR = 'estilo';
+
+    public const string COMPANY_TEXT_ANCHOR = 'texto-da-empresa';
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedSparkles;
 
     protected static string|UnitEnum|null $navigationGroup = 'Configurações';
@@ -102,8 +111,9 @@ class AiSettings extends Page
                     ]),
                 Section::make('Segmento')
                     ->key('segment-section')
+                    ->id(self::SEGMENT_ANCHOR)
                     ->description('O ramo da empresa. Ele define o que a IA pergunta e os cuidados que ela toma.')
-                    ->extraAttributes(['class' => 'lara-touch-actions'])
+                    ->extraAttributes(['class' => 'lara-touch-actions scroll-mt-20'])
                     ->footerActions([$this->createSuggestedKnowledgeAction()])
                     ->schema([
                         Select::make('segment')
@@ -119,6 +129,8 @@ class AiSettings extends Page
                             ->visible(fn (Get $get): bool => self::segmentNamed($get('segment'))?->status === SegmentStatus::Draft),
                     ]),
                 Section::make('Estilo')
+                    ->id(self::STYLE_ANCHOR)
+                    ->extraAttributes(['class' => 'scroll-mt-20'])
                     ->description('Como a IA escreve para os clientes.')
                     ->columns(['lg' => 2])
                     ->schema([
@@ -149,6 +161,8 @@ class AiSettings extends Page
                             ->helperText('Para onde vai a conversa que a IA passa à equipe.'),
                     ]),
                 Section::make('Texto da empresa')
+                    ->id(self::COMPANY_TEXT_ANCHOR)
+                    ->extraAttributes(['class' => 'scroll-mt-20'])
                     ->description('O que a empresa é, o que vende e como atende. A IA responde com base neste texto e no Conhecimento.')
                     ->schema([
                         Textarea::make('companyText')
@@ -328,6 +342,8 @@ class AiSettings extends Page
             'enabled' => TenantSettings::aiConfiguration()->enabled,
             'usage' => AiUsageMeter::current(),
             'promptPreview' => $this->promptPreview,
+            'situationAnchor' => self::SITUATION_ANCHOR,
+            'tutorialUrl' => AiTutorial::getUrl(),
             'simulatorUrl' => AiSimulator::canAccess() ? AiSimulator::getUrl() : null,
         ];
     }

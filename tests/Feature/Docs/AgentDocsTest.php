@@ -1,5 +1,7 @@
 <?php
 
+use App\Enums\AiFunction;
+use App\Support\Ai\SegmentCatalog;
 use Illuminate\Support\Facades\Artisan;
 
 /**
@@ -459,4 +461,66 @@ test('the owner guide reads the name of the AI from the company and takes the AI
         ->and($outOfScope[1] ?? '')->toContain('chave de IA da própria empresa')
         ->not->toContain('IA por '.'empresa')
         ->not->toContain('escolher o nome da '.'IA');
+});
+
+test('each set of documents describes the catalog of segments, the tutorial and the functions still to come', function (string $set) {
+    skipWithoutLocalIndex(...agentDocSets()[$set]);
+
+    $text = agentDocSet($set);
+
+    $expected = [
+        'the catalog' => 'SegmentCatalog',
+        'the size of the catalog' => '41 segmentos',
+        'the file of the catalog' => 'resources/ai/segments.php',
+        'the status of a segment not proved yet' => 'rascunho',
+        'the only segment proved' => 'Delivery de comida',
+        'the fixed restrictions' => 'resources/ai/restrictions/',
+        'the suggested knowledge' => 'CreateSuggestedKnowledge',
+        'the tutorial' => 'Tutorial da IA',
+        'the page of the tutorial' => 'AiTutorial',
+        'the functions still to come' => '"em breve"',
+    ];
+
+    foreach ($expected as $what => $piece) {
+        expect(str_contains($text, $piece))->toBeTrue("[{$set}] does not describe {$what} ({$piece}).");
+    }
+})->with(array_keys(agentDocSets()));
+
+test('no document still says that the catalog has only the generic segment', function (string $path) {
+    skipWithoutLocalIndex($path);
+
+    $document = agentDoc($path);
+
+    $old = [
+        'a catalog of one segment' => 'só tem "Outro '.'segmento"',
+        'a catalog of one segment today' => 'hoje só "Outro '.'segmento"',
+        'a catalog of one segment in the guide of the prompt' => 'o catálogo tem um '.'segmento',
+        'the catalog still to come' => 'além de "Outro '.'segmento"',
+        'the style still to come' => 'campos de estilo '.'na tela',
+    ];
+
+    foreach ($old as $what => $statement) {
+        expect(str_contains($document, $statement))->toBeFalse("[{$path}] still states {$what}: \"{$statement}\".");
+    }
+})->with([...everyAgentDoc(), 'docs/ia/prompt.md']);
+
+test('the guide of the prompt describes the catalog, the restrictions with their legal review, the style, the functions and the tutorial', function () {
+    $guide = agentDoc('docs/ia/prompt.md');
+
+    foreach (SegmentCatalog::all() as $segment) {
+        expect(str_contains($guide, $segment->name))->toBeTrue("[docs/ia/prompt.md] does not list the segment \"{$segment->name}\".");
+    }
+
+    foreach (AiFunction::cases() as $function) {
+        expect(str_contains($guide, $function->label()))->toBeTrue("[docs/ia/prompt.md] does not name the function \"{$function->label()}\".");
+    }
+
+    expect($guide)->toContain('41 segmentos')
+        ->toContain('`rascunho`')
+        ->toContain('`testado`')
+        ->toContain('resources/ai/restrictions/')
+        ->toContain('revisão jurídica')
+        ->toContain('## O estilo')
+        ->toContain('"em breve"')
+        ->toContain('Configurações → Tutorial da IA');
 });

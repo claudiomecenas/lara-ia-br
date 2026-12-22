@@ -128,9 +128,9 @@ Implementação: `TenantSettings::aiConfiguration()`, `AiConfiguration`, `app/Ac
 | Campo | Regra | Padrão |
 |---|---|---|
 | nome | 1 a 40 caracteres, sem asterisco nem quebra de linha | `IA` |
-| segmento | um do catálogo (`SegmentCatalog`, `resources/ai/segments.php`; hoje só "Outro segmento") | nenhum |
-| estilo | tom, tratamento, emoji e tamanho (enums `Ai*`); ainda sem campo na tela | profissional e cordial, "você", pouco emoji, respostas curtas |
-| funções | só `sdr` e `venda` podem ser ligadas (`AiFunction::isAvailable()`) | nenhuma |
+| segmento | um do catálogo (`SegmentCatalog`, `resources/ai/segments.php`) | nenhum |
+| estilo | tom, tratamento, emoji e tamanho (enums `Ai*`), cada escolha com a sua frase no prompt | profissional e cordial, "você", pouco emoji, respostas curtas |
+| funções | só `sdr` e `venda` podem ser ligadas (`AiFunction::isAvailable()`); as outras quatro aparecem como "em breve", desabilitadas e sem efeito no prompt | nenhuma |
 | etapa de destino | ativa e humana | a marcada `receives_ai_handoff` |
 | texto da empresa | até 6.000 caracteres | vazio |
 | horário do atendimento humano | até 200 caracteres, uma linha | `em horário comercial` |
@@ -143,6 +143,18 @@ Implementação: `TenantSettings::aiConfiguration()`, `AiConfiguration`, `app/Ac
 - Valor ausente ou ilegível em `settings` vale o padrão. Empresa nova nasce com a IA desligada.
 - `TurnAiOn` exige segmento, texto da empresa, ao menos uma função, token do WhatsApp e etapa ativa da IA. `TurnAiOff` despacha a transferência em massa.
 - O prompt (`PromptBuilder`) junta, nesta ordem: parte fixa (`resources/ai/fixed.md`), segmento, texto da empresa, estilo, funções ligadas e os dados da conversa (`resources/ai/cut.md`), com seis marcadores que o n8n preenche. A prévia da tela usa o mesmo montador e não salva nada.
+- Tutorial Configurações → Tutorial da IA (`App\Filament\Pages\AiTutorial`), mesma permissão: seis passos (segmento, estilo, texto da empresa, Conhecimento, Simulador, ligar), cada um com link; sem link quando a pessoa não abre a tela de destino.
+
+### Catálogo de segmentos
+
+Implementação: `SegmentCatalog`, `Segment`, `resources/ai/segments.php`.
+
+- 41 segmentos fixos no código; a empresa grava o `id`, e segmento gravado que saiu do catálogo não acrescenta nada ao prompt.
+- Situação (`SegmentStatus`): só "Delivery de comida" é `testado`, com texto próprio em `resources/ai/segments/`; os outros são `rascunho`, montados do molde `_rascunho.md`, e a tela avisa para testar no Simulador.
+- Escolher o segmento preenche no formulário estilo, funções e rascunho do texto da empresa (`resources/ai/company.md`), sem salvar; texto já escrito só é trocado com confirmação.
+- `CreateSuggestedKnowledge` cria os itens sugeridos em teste, pula os de título já existente e para em `AiKnowledge::IN_USE_LIMIT` itens em uso.
+- "[completar]" marca o que só a empresa sabe; o prompt manda a IA tratá-lo como informação que não tem.
+- Restrições fixas (`resources/ai/restrictions/`), logo depois do texto do segmento e fora do alcance da empresa: saúde (sete segmentos), farmácia (além das de saúde) e advocacia.
 - Para estender: segmento novo entra em `resources/ai/segments.php` com `id` que nunca muda.
 
 ### Chave de acesso da IA
@@ -258,7 +270,7 @@ Implementação: `ConversationStateResource`.
 | números e modelos do WhatsApp (`WhatsappRegistryPolicy`) | `gerenciar_whatsapp` | `gerenciar_whatsapp` |
 | conhecimento da IA (`AiKnowledgePolicy`) | `ensinar_ia` | `ensinar_ia` |
 | Configurações → WhatsApp e tutorial (`SettingPolicy`) | `configurar_whatsapp` | — |
-| Configurações → IA (`SettingPolicy::configureAi`) | `configurar_ia` | — |
+| Configurações → IA e Tutorial da IA (`SettingPolicy::configureAi`) | `configurar_ia` | — |
 | sino do uso da IA (`SettingPolicy::viewAiUsage`) | nível Administrador ou acima | — |
 | exportar e-mails / unir contatos (`ContactPolicy`) | `exportar_contatos` / `unir_contatos` | — |
 | empresas (`TenantPolicy`) | ver a lista, criar e trocar o teto da IA: só pessoa da plataforma; abrir e editar: ninguém | ninguém |

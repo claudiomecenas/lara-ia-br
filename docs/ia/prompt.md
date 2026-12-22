@@ -18,7 +18,7 @@ Quem monta é `App\Support\Ai\PromptBuilder`, nesta ordem:
 | Parte | De onde vem | Quem muda |
 |---|---|---|
 | Parte fixa | `resources/ai/fixed.md` | só o código; vale para toda empresa |
-| Segmento da empresa | o texto do segmento escolhido, em `resources/ai/segments.php` | a empresa escolhe; o texto é do código |
+| Segmento da empresa | o texto do segmento escolhido, em `resources/ai/segments.php`, e as restrições fixas dele, quando tem | a empresa escolhe; o texto é do código |
 | A empresa | o que a empresa escreveu sobre si (até 6.000 caracteres) | a empresa |
 | Estilo da conversa | uma frase por escolha: tom, tratamento, emoji e tamanho das respostas | a empresa escolhe; as frases são do código |
 | Funções ligadas | `resources/ai/functions/` (`sdr.md`, qualificar; `venda.md`, vender na conversa) | a empresa liga; os textos são do código |
@@ -58,9 +58,71 @@ O fluxo e o painel dependem de quatro pontos dela, que não mudam sem mudar os d
 
 ## O catálogo de segmentos
 
-`resources/ai/segments.php` é a lista de segmentos que a empresa pode escolher. Cada um tem um identificador, que nunca muda porque é o que a empresa grava, o nome, o texto do prompt, o estilo e as funções sugeridas, as perguntas de qualificação, o Conhecimento sugerido e a situação: `rascunho` ou `testado`, isto é, já provado em conversas de verdade.
+`resources/ai/segments.php` é a lista de 41 segmentos que a empresa pode escolher. Cada um traz um identificador, que nunca muda porque é o que a empresa grava, o nome, o texto do prompt, o estilo e as funções sugeridas, as perguntas de qualificação, o Conhecimento sugerido e a situação:
 
-Hoje o catálogo tem um segmento, "Outro segmento", genérico e em rascunho. Mudar um texto aqui muda o prompt de todas as empresas daquele segmento na mensagem seguinte.
+- `testado`: tem texto próprio, em `resources/ai/segments/`. Hoje é só o Delivery de comida, que conduz o pedido (itens, quantidade, observações, endereço ou retirada, forma de pagamento) e o passa resumido à equipe;
+- `rascunho`: os outros 40, montados do molde `resources/ai/segments/_rascunho.md` ou, em "Outro segmento", de um texto genérico. A tela mostra "rascunho" ao lado do nome e avisa para testar no Simulador antes de ligar.
+
+| Grupo | Segmentos |
+|---|---|
+| Alimentação | Delivery de comida; Restaurante com mesa; Restaurante com mesa e delivery |
+| Hospedagem, viagem e eventos | Hospedagem por temporada; Pousadas, hotéis e resorts; Agência de turismo; Buffet e eventos; Fotografia |
+| Ensino | Escolas; Escolas de artes marciais, de música e de artes; Curso de idiomas; Autoescola |
+| Veículos | Oficina mecânica; Revenda de carros e motos; Estética automotiva; Funilaria; Autopeças e equipadora de veículos |
+| Saúde, com restrições | Consultório médico; Consultório odontológico; Psicologia; Nutrição; Farmácia e drogaria; Clínica de estética; Pet shop e clínica veterinária |
+| Beleza e bem-estar | Barbearia; Cabeleireiro; Salão de beleza e manicure; Estúdio de massagens e cuidados; Estúdio de tatuagem; Academia e personal trainer |
+| Comércio | Loja de roupas (atacado e varejo); Floricultura; Ótica; Materiais de construção |
+| Serviços | Contabilidade; Imobiliária; Corretora de seguros; Energia solar; Assistência técnica de celular |
+| Advocacia, com restrições | Advocacia |
+| Genérico | Outro segmento |
+
+Os grupos são só deste documento: a tela mostra uma lista única. Mudar um texto do catálogo muda o prompt de todas as empresas daquele segmento na mensagem seguinte.
+
+### O que a escolha preenche
+
+Escolher um segmento em Configurações → IA preenche o estilo, as funções e o rascunho do texto da empresa (`resources/ai/company.md`). Nada é salvo até a pessoa clicar em Salvar, e um texto já escrito só é trocado com confirmação. O botão "Criar o Conhecimento sugerido" cria os itens do segmento em Conhecimento da IA, em teste: só o Simulador os usa até alguém os ativar.
+
+"[completar]" marca, no rascunho e nos itens, o que só a empresa sabe. O prompt manda a IA tratar esse ponto como informação que ela não tem.
+
+### Restrições fixas
+
+Alguns ramos têm regras que a empresa não edita. Ficam em `resources/ai/restrictions/` e entram logo depois do texto do segmento, com a frase de que valem sempre:
+
+- **Saúde** (`saude.md`, os sete segmentos do grupo): sem diagnóstico nem orientação de tratamento, sem promessa de resultado, sem antes e depois, e dado de saúde tratado como dado sensível (LGPD).
+- **Farmácia e drogaria** (`farmacia.md`, além das de saúde): sem indicar remédio, dose nem substituição; a IA encaminha ao farmacêutico ou ao médico.
+- **Advocacia** (`advocacia.md`): sem opinião sobre o caso, sem promessa de resultado, sem preço nem gratuidade como isca.
+
+Os textos são curtos e gerais e **não passaram por revisão jurídica**. Antes de vender para esses segmentos, o dono do produto deve pedi-la.
+
+## O estilo
+
+A empresa escolhe um valor de cada lista, e cada valor vira uma frase da parte "Estilo da conversa":
+
+| Escolha | Valores |
+|---|---|
+| Tom | formal; profissional e cordial; descontraído |
+| Tratamento | você; senhor/senhora |
+| Emoji | nunca; pouco; à vontade |
+| Tamanho das respostas | curtas; médias |
+
+O segmento sugere uma combinação. Advocacia, consultório médico, consultório odontológico, psicologia e nutrição sugerem tom formal e nenhum emoji.
+
+## As funções
+
+| Função | Situação |
+|---|---|
+| SDR (qualificar o lead) | pode ser ligada; texto em `resources/ai/functions/sdr.md` |
+| Venda na conversa | pode ser ligada; texto em `resources/ai/functions/venda.md`. Usa só o que está cadastrado e, ao fechar, transfere com o pedido resumido |
+| Agendamento | "em breve" |
+| Follow-up | "em breve" |
+| Fechamento de vendas com gatilhos | "em breve" |
+| Pós-venda | "em breve" |
+
+As duas primeiras podem estar ligadas juntas. As "em breve" aparecem na tela desabilitadas, não podem ser ligadas e não mudam o prompt.
+
+## O tutorial da empresa
+
+**Configurações → Tutorial da IA** leva a empresa pelos seis passos, cada um com link para o lugar certo: escolher o segmento, ajustar o estilo, escrever o texto da empresa, cadastrar o Conhecimento, testar no Simulador e ligar. Abre com a mesma permissão da tela da IA (`configurar_ia`).
 
 ## Mudar um texto
 

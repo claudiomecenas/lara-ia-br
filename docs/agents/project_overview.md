@@ -18,7 +18,7 @@ O sistema (nome em `config('app.name')`, padrão `Lara.IA` em `config/app.php`) 
 - Resposta da equipe fora das regras da Meta: texto livre só dentro de 24 h do último recebimento (`Conversation::WHATSAPP_WINDOW_HOURS`); fora disso, só modelo aprovado (`SendTemplateMessage`).
 - Dados de uma empresa vistos por outra: banco, cache, arquivos, fila, sessão, canal de tempo real e segredo da API seguem a empresa do host (`config/tenancy.php`, `TenancyServiceProvider`); `tests/Tenancy/IsolationMatrixTest.php` fixa 11 pontos de separação, `tests/Tenancy/WhatsappIsolationMatrixTest.php` mais 9 do WhatsApp e `tests/Tenancy/AiIsolationMatrixTest.php` mais 9 da IA.
 - WhatsApp de cada empresa: credenciais próprias na tela Configurações → WhatsApp (`App\Filament\Pages\WhatsappSettings`, permissão `configurar_whatsapp`), com tutorial (`WhatsappTutorial`), "Testar conexão" e "Buscar da Meta" em Números e Modelos; um id de número da Meta pertence a uma só empresa (tabela central `whatsapp_number_owners`).
-- IA igual para todos os ramos: cada empresa configura a sua em Configurações → IA (`App\Filament\Pages\AiSettings`, permissão `configurar_ia`): nome, segmento, funções, etapa de destino, texto da empresa, horário, link, silêncio e avisos; o sistema monta o prompt (`PromptBuilder`) e a pessoa testa no Simulador antes de ligar.
+- IA igual para todos os ramos: cada empresa configura a sua em Configurações → IA (`App\Filament\Pages\AiSettings`, permissão `configurar_ia`): nome, segmento (catálogo de 41), estilo, funções, etapa de destino, texto da empresa, horário, link, silêncio e avisos, com tutorial (`AiTutorial`); o sistema monta o prompt (`PromptBuilder`) e a pessoa testa no Simulador antes de ligar.
 - Custo da IA sem limite: uso do mês por empresa na tabela central `ai_usages` contra um teto (`tenants.ai_monthly_cap` ou o padrão `AI_MONTHLY_CAP_DEFAULT`); no teto a IA para e a equipe assume (`HandOffOpenAiConversations`).
 - Cadastro de contato espalhado: e-mails colhidos das conversas (`contacts:harvest-emails`), outros números (`contact_phones`), união de duplicados (`MergeContacts`), exportação de e-mails (`MarketingEmailExportController`).
 
@@ -55,7 +55,7 @@ O sistema (nome em `config('app.name')`, padrão `Lara.IA` em `config/app.php`) 
 - Cadastro público de empresa: empresa nasce só pela tela "Nova empresa" ou por `tenants:create`, os dois sobre `App\Actions\Tenants\CreateTenant`.
 - Chamada ao modelo que responde ao lead: fica no n8n (`docs/ia/workflow.json`). O sistema monta o prompt, grava e envia a resposta, e ignora status de mensagens que não enviou (`RecordWhatsappStatuses`).
 - Chave de IA da própria empresa e escolha de modelo: as chaves são da plataforma, iguais para todas; as que respondem ao lead ficam nas credenciais do n8n, e as do resumo e da transcrição em `config/services.php` (ambiente).
-- Funções da IA além de SDR e venda (`AiFunction::isAvailable()`) e segmentos além de "Outro segmento" (`resources/ai/segments.php`).
+- Funções da IA além de SDR e venda (`AiFunction::isAvailable()`): aparecem na tela como "em breve". Edição do catálogo de segmentos pela tela: os textos ficam em `resources/ai/`.
 - Apagar credencial do WhatsApp pela tela, criar modelo na Meta e cadastro embutido da Meta: "Testar conexão" e "Buscar da Meta" só leem.
 - A rota `POST /api/integrations/whatsapp/inbound` continua, sem mudança de formato, mas o fluxo do n8n deixou de usá-la.
 - Reações do WhatsApp: ignoradas (`InboundResult::ignored`).
