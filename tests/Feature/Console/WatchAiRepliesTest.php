@@ -1,10 +1,14 @@
 <?php
 
+use App\Jobs\DeliverWhatsappMessage;
 use App\Mail\AiReplyFailedMail;
 use App\Models\Contact;
 use App\Models\Conversation;
+use App\Models\Message;
 use App\Models\Stage;
+use App\Models\WhatsappNumber;
 use App\Services\N8n\N8nClient;
+use App\Services\Whatsapp\WhatsappCloudApi;
 use App\Support\AiReplyAlertRecipients;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Scheduling\Schedule;
@@ -15,10 +19,10 @@ use Tests\Support\FakeN8nClient;
 beforeEach(function () {
     Mail::fake();
     CarbonImmutable::setTestNow('2026-11-23 12:00:00');
-    config([
-        'services.ai.reply_alert_minutes' => 5,
-        'services.n8n.ai_name' => 'Zeta',
-        'services.ai.reply_alert_emails' => 'dono@exemplo.invalido, agenda@exemplo.invalido',
+    useAiConfiguration([
+        'replyAlertMinutes' => 5,
+        'name' => 'Zeta',
+        'replyAlertEmails' => 'dono@exemplo.invalido, agenda@exemplo.invalido',
     ]);
     $this->sdr = Stage::factory()->handledByAi()->create();
     $this->waiting = fn (string $name, int $minutes, array $attributes = []) => Conversation::factory()
@@ -58,6 +62,31 @@ it('marks the late conversations and sends one email listing them all', function
     });
 });
 
+it('marks a conversation whose last reply of the AI did not go out, and not one whose reply went', function () {
+    $api = fakeWhatsapp();
+    $number = WhatsappNumber::factory()->default()->create();
+    $answered = function (string $name) use ($number): Conversation {
+        $conversation = Conversation::factory()->for($this->sdr)->for(Contact::factory()->create(['name' => $name]))->withWindowOpen($number)->create();
+        $reply = Message::factory()->for($conversation)->ai('Zeta')->create(['delivery_status' => 'pending']);
+        (new DeliverWhatsappMessage($reply->id))->handle(app(WhatsappCloudApi::class));
+
+        return $conversation;
+    };
+
+    $sent = $answered('Bia Exemplo');
+    $api->failingSend(transient: false, code: 131026);
+    $failed = $answered('Ana Exemplo');
+
+    CarbonImmutable::setTestNow('2026-11-23 12:04:00');
+    $this->artisan('ai:watch-replies')->expectsOutput('Marcadas: 0')->assertSuccessful();
+
+    CarbonImmutable::setTestNow('2026-11-23 12:06:00');
+    $this->artisan('ai:watch-replies')->expectsOutput('Marcadas: 1')->assertSuccessful();
+
+    expect($failed->fresh()->hasAiReplyFailure())->toBeTrue()
+        ->and($sent->fresh()->hasAiReplyFailure())->toBeFalse();
+});
+
 it('uses the singular in the subject for one lead', function () {
     ($this->waiting)('Ana Exemplo', 12);
 
@@ -76,7 +105,7 @@ it('does not send again on the next run', function () {
 });
 
 it('marks without email when nobody is configured to receive it', function () {
-    config(['services.ai.reply_alert_emails' => '']);
+    useAiConfiguration(['replyAlertEmails' => '']);
     $ana = ($this->waiting)('Ana Exemplo', 12);
 
     $this->artisan('ai:watch-replies')->assertSuccessful();
@@ -113,11 +142,11 @@ it('is scheduled every minute', function () {
 });
 
 it('reads the recipients ignoring spaces, empty entries and invalid addresses', function () {
-    config(['services.ai.reply_alert_emails' => ' a@exemplo.invalido , ,nao-e-email, b@exemplo.invalido ']);
+    useAiConfiguration(['replyAlertEmails' => ' a@exemplo.invalido , ,nao-e-email, b@exemplo.invalido ']);
 
     expect(AiReplyAlertRecipients::all())->toBe(['a@exemplo.invalido', 'b@exemplo.invalido']);
 
-    config(['services.ai.reply_alert_emails' => null]);
+    useAiConfiguration(['replyAlertEmails' => '']);
     expect(AiReplyAlertRecipients::all())->toBe([]);
 });
 

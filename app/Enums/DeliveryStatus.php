@@ -3,7 +3,7 @@
 namespace App\Enums;
 
 /**
- * Where a message the team sent over WhatsApp is. It only moves forward; Meta may still report
+ * Where a message of the team or of the AI sent over WhatsApp is. It only moves forward; Meta may still report
  * a failure after accepting the message (outside the 24h window, number without WhatsApp).
  */
 enum DeliveryStatus: string

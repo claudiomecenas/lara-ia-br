@@ -105,7 +105,7 @@ function publicFaceOf(string $class): array
     ];
 }
 
-test('the nine permissions of the companies keep their values, and no other was added', function () {
+test('the ten permissions of the companies keep their values, and no other was added', function () {
     $permissions = array_column(Permission::cases(), 'value', 'name');
 
     expect($permissions)->toBe([
@@ -118,6 +118,7 @@ test('the nine permissions of the companies keep their values, and no other was 
         'ExportContacts' => 'exportar_contatos',
         'MergeContacts' => 'unir_contatos',
         'ConfigureWhatsapp' => 'configurar_whatsapp',
+        'ConfigureAi' => 'configurar_ia',
     ]);
 });
 
@@ -140,11 +141,11 @@ test('the four system roles keep their values, levels and initial permissions, a
         ]],
         'Administrator' => ['administrador', 'Administrador', 30, [
             'excluir_registros', 'gerenciar_usuarios', 'ver_papeis', 'gerenciar_papeis', 'gerenciar_whatsapp',
-            'ensinar_ia', 'exportar_contatos', 'unir_contatos', 'configurar_whatsapp',
+            'ensinar_ia', 'exportar_contatos', 'unir_contatos', 'configurar_whatsapp', 'configurar_ia',
         ]],
         'SuperAdmin' => ['super_admin', 'Super Admin', 40, [
             'excluir_registros', 'gerenciar_usuarios', 'ver_papeis', 'gerenciar_papeis', 'gerenciar_whatsapp',
-            'ensinar_ia', 'exportar_contatos', 'unir_contatos', 'configurar_whatsapp',
+            'ensinar_ia', 'exportar_contatos', 'unir_contatos', 'configurar_whatsapp', 'configurar_ia',
         ]],
     ]);
 });
@@ -176,6 +177,7 @@ test('the phase adds no migration to the companies', function () {
         '2026_12_19_101500_create_contact_phones_table.php',
         '2026_12_19_101600_create_contact_merges_table.php',
         '2026_12_19_101700_create_settings_table.php',
+        '2026_12_19_101800_create_ai_access_keys_table.php',
         '2026_12_19_109900_insert_initial_content.php',
     ]);
 });

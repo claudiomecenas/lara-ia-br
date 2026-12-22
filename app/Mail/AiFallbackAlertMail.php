@@ -3,6 +3,7 @@
 namespace App\Mail;
 
 use App\Services\Ai\AiFallbackIncident;
+use App\Support\Ai\AiSettings;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
@@ -26,7 +27,7 @@ class AiFallbackAlertMail extends Mailable implements ShouldQueue
     {
         return new Content(view: 'mail.ai-fallback-alert', with: [
             'appName' => (string) config('app.name'),
-            'aiName' => (string) config('services.n8n.ai_name'),
+            'aiName' => AiSettings::name(),
         ]);
     }
 }

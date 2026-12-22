@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Enums\UserRole;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -32,6 +33,24 @@ final class RoleHierarchy
         return Role::query()
             ->where('level', '<=', self::maxAssignableLevel($actor))
             ->ordered();
+    }
+
+    /**
+     * By the level of the role, never by its name: a role the company created counts too.
+     */
+    public static function isAdministratorOrAbove(User $user): bool
+    {
+        return $user->maxLevel() >= UserRole::Administrator->level();
+    }
+
+    /**
+     * Everyone `isAdministratorOrAbove()` is true for.
+     *
+     * @return Builder<User>
+     */
+    public static function administratorsAndAbove(): Builder
+    {
+        return User::query()->whereHas('roles', fn (Builder $roles) => $roles->where('level', '>=', UserRole::Administrator->level()));
     }
 
     public static function maxAssignableLevel(User $actor): int

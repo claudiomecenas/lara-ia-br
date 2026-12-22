@@ -20,7 +20,7 @@ it('stores the integration secret encrypted at rest and reads it back through th
 
 it('has no integration secret until one is stored', function () {
     expect(TenantSettings::integrationSecret())->toBeNull()
-        ->and(Setting::query()->count())->toBe(0);
+        ->and(Setting::query()->whereNot('key', TenantSettings::AI_ENABLED)->count())->toBe(0);
 });
 
 it('replaces the secret in the same row, so the old one stops being read', function () {

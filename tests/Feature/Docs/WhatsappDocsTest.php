@@ -80,7 +80,7 @@ it('describes the company webhook in docs/api-n8n.md', function () {
         ->toContain('`TriggerAiReply`');
 });
 
-it('keeps the six integration routes with the same methods and paths in docs/api-n8n.md', function () {
+it('lists the seven integration routes with their methods and paths in docs/api-n8n.md', function () {
     $document = whatsappDoc('docs/api-n8n.md');
 
     preg_match_all('/^\| `(GET|POST)` \| `([^`]+)` \|/m', $document, $rows, PREG_SET_ORDER);
@@ -89,6 +89,7 @@ it('keeps the six integration routes with the same methods and paths in docs/api
         'POST /whatsapp/inbound',
         'POST /ai-fallback',
         'GET /conversations/{conversation}',
+        'GET /conversations/{conversation}/messages/{message}/media',
         'POST /conversations/{conversation}/ai-messages',
         'POST /conversations/{conversation}/handoff',
         'POST /conversations/{conversation}/close',

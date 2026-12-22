@@ -27,7 +27,7 @@ class CreateConversation extends CreateRecord
         $stage = Stage::query()->findOrFail((int) $data['stage_id']);
 
         try {
-            $conversation = app(OpenConversation::class)->handle($contact, $stage);
+            $conversation = app(OpenConversation::class)->handle($contact, $stage, stageChosenByTeam: true);
         } catch (ConversationActionNotAllowed $exception) {
             Notification::make()->danger()->title($exception->getMessage())->send();
 

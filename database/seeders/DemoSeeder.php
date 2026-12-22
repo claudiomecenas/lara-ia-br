@@ -24,7 +24,10 @@ use App\Models\QuickMessage;
 use App\Models\Stage;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Support\Ai\AiConfiguration;
+use App\Support\Ai\AiSettings;
 use App\Support\InboundWhatsappMessage;
+use App\Support\TenantSettings;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Database\Seeder;
@@ -65,6 +68,16 @@ class DemoSeeder extends Seeder
     ];
 
     /**
+     * The segment of the AI of each company, by subdomain. The AI stays off: the owner tries it in the Simulator.
+     *
+     * @var array<string, string>
+     */
+    private const array SEGMENTS = [
+        self::FIRST_COMPANY => 'outro-segmento',
+        self::SECOND_COMPANY => 'delivery-de-comida',
+    ];
+
+    /**
      * The attendants of the first company, by the key the scripts use. Only they own conversations.
      *
      * @var array<string, array{name: string, email: string}>
@@ -92,7 +105,7 @@ class DemoSeeder extends Seeder
     private array $users = [];
 
     /**
-     * The name the AI signs with; it comes from the configuration, never written in the scripts.
+     * The name the AI signs with; it comes from the configuration of the company being seeded, never written in the scripts.
      */
     private string $aiName;
 
@@ -112,7 +125,6 @@ class DemoSeeder extends Seeder
 
         $this->refuseWhatAlreadyExists();
 
-        $this->aiName = (string) config('services.n8n.ai_name');
         $this->baseDay = CarbonImmutable::today();
 
         $this->seedCompany(self::FIRST_COMPANY, self::FIRST_ATTENDANTS, function (): array {
@@ -180,6 +192,8 @@ class DemoSeeder extends Seeder
         try {
             tenancy()->initialize($tenant);
 
+            $this->chooseSegment(self::SEGMENTS[$subdomain]);
+            $this->aiName = AiSettings::name();
             $this->createUsers($attendants);
 
             foreach ($content() as $script) {
@@ -191,6 +205,16 @@ class DemoSeeder extends Seeder
 
             tenancy()->end();
         }
+    }
+
+    /**
+     * Changes only the segment of the AI: everything else, the AI being off included, is as the company was born.
+     */
+    private function chooseSegment(string $segment): void
+    {
+        TenantSettings::setAiConfiguration(new AiConfiguration(
+            ...[...get_object_vars(TenantSettings::aiConfiguration()), 'segment' => $segment],
+        ));
     }
 
     /**

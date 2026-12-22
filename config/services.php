@@ -60,9 +60,6 @@ return [
         // O segredo que o n8n manda à API (X-Integration-Secret) não fica aqui: é uma configuração de cada
         // empresa, cifrada no banco dela (App\Support\TenantSettings).
         'platform_secret' => env('N8N_PLATFORM_SECRET'),
-        // Nome da IA gravado nas mensagens e notas que o n8n manda. Linha vazia no .env vale o padrão:
-        // sem nome, o grupo da IA perde o rótulo e as páginas dela sobem para o topo do menu.
-        'ai_name' => trim((string) env('N8N_AI_NAME', '')) ?: 'IA',
         // Teto de segurança do histórico devolvido à IA; a conversa inteira cabe em condições normais.
         'history_max_messages' => (int) env('N8N_HISTORY_MAX_MESSAGES', 500),
         // Máximo de mensagens da IA por conversa; ao passar disso a conversa é entregue à equipe.
@@ -81,22 +78,15 @@ return [
         ],
     ],
 
-    'ai' => [
-        // Link das avaliações no Google que a IA envia ao lead.
-        'google_reviews_url' => env('AI_GOOGLE_REVIEWS_URL'),
-        // Texto do horário de atendimento que a IA informa ao lead.
-        'business_hours' => env('AI_BUSINESS_HOURS') ?: 'em horário comercial',
-        // Horas de silêncio do lead até a conversa ser encerrada por "Sem resposta".
-        'silence_hours' => (int) env('AI_SILENCE_HOURS', 24),
-        // Minutos de espera do lead sem resposta da IA até o aviso (ai:watch-replies, a cada minuto).
-        'reply_alert_minutes' => (int) env('AI_REPLY_ALERT_MINUTES', 5),
-        // Quem recebe o e-mail "A IA não respondeu", separados por vírgula. Vazio: só o sino.
-        'reply_alert_emails' => env('AI_REPLY_ALERT_EMAILS'),
-    ],
-
     'ai_fallback' => [
         // Intervalo mínimo, em minutos, entre alertas de falha da IA.
         'alert_every_minutes' => (int) env('AI_FALLBACK_ALERT_EVERY_MINUTES', 60),
+    ],
+
+    'ai_usage' => [
+        // Teto mensal de mensagens da IA de cada empresa sem teto próprio. Sem valor (ou com um texto), 3000;
+        // 0 deixa parada a IA de quem não tem teto próprio.
+        'default_monthly_cap' => is_numeric(env('AI_MONTHLY_CAP_DEFAULT')) ? max(0, (int) env('AI_MONTHLY_CAP_DEFAULT')) : 3000,
     ],
 
     'slack' => [

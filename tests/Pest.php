@@ -2,13 +2,18 @@
 
 use App\Enums\UserRole;
 use App\Filament\Platform\Auth\Login;
+use App\Models\AiUsage;
+use App\Models\Conversation;
 use App\Models\PlatformUser;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Models\WhatsappNumberOwner;
 use App\Services\Whatsapp\WhatsappAccountApi;
 use App\Services\Whatsapp\WhatsappCloudApi;
+use App\Support\Ai\AiAccessKeys;
+use App\Support\Ai\AiConfiguration;
 use App\Support\InitialContent;
+use App\Support\LocalTime;
 use App\Support\TenantSettings;
 use App\Support\TenantUrl;
 use App\Support\WhatsappNumberRegistry;
@@ -224,6 +229,62 @@ function useDisplayTimezone(string $timezone): void
 }
 
 /**
+ * Turns on the AI of the started company (`principal` in `tests/Feature`), straight in its settings: no
+ * precondition is checked. In `tests/Tenancy`, call it inside `inTenant()`.
+ */
+function turnAiOn(): void
+{
+    TenantSettings::setAiEnabled(true);
+}
+
+/**
+ * Turns off the AI of the started company, straight in its settings: no conversation is handed off.
+ */
+function turnAiOff(): void
+{
+    TenantSettings::setAiEnabled(false);
+}
+
+/**
+ * Changes only the given fields of the configuration of the AI of the started company and returns the result.
+ * The keys are the names of the properties of `AiConfiguration`. In `tests/Tenancy`, call it inside `inTenant()`.
+ *
+ * @param  array<string, mixed>  $overrides
+ */
+function useAiConfiguration(array $overrides): AiConfiguration
+{
+    $configuration = new AiConfiguration(...[...get_object_vars(TenantSettings::aiConfiguration()), ...$overrides]);
+
+    TenantSettings::setAiConfiguration($configuration);
+
+    if (array_key_exists('enabled', $overrides)) {
+        TenantSettings::setAiEnabled($configuration->enabled);
+    }
+
+    return TenantSettings::aiConfiguration();
+}
+
+/**
+ * Stores the monthly cap of AI messages of the company in the central database; null goes back to the default of
+ * the platform. Straight in the column: no mark is reset and no threshold is looked at.
+ */
+function setAiCap(Tenant $tenant, ?int $cap): void
+{
+    Tenant::query()->findOrFail($tenant->id)->forceFill(['ai_monthly_cap' => $cap])->save();
+}
+
+/**
+ * Stores how many AI messages the company used in its current month, straight in the central table: no threshold is
+ * looked at.
+ */
+function setAiUsage(Tenant $tenant, int $messages): void
+{
+    $month = $tenant->run(fn (): string => LocalTime::now()->format('Y-m'));
+
+    AiUsage::query()->updateOrCreate(['tenant_id' => $tenant->id, 'month' => $month], ['messages' => $messages]);
+}
+
+/**
  * The raw body of a Meta webhook (CT-02): each given `value` (the object `POST /api/integrations/whatsapp/inbound`
  * receives) becomes its own entry, with one change of the field `messages`, in the given order.
  *
@@ -262,6 +323,15 @@ function signedMetaPost(string $url, string $body, string $secret): TestResponse
 function integrationHeaders(string $secret = 'segredo-n8n'): array
 {
     return ['Accept' => 'application/json', 'X-Integration-Secret' => $secret];
+}
+
+/**
+ * Issues an access key for the conversation in the started company, the one a call to the n8n would carry, and
+ * returns it in plain text. In `tests/Tenancy`, call it inside `inTenant()`.
+ */
+function aiAccessKeyFor(Conversation $conversation): string
+{
+    return AiAccessKeys::issue($conversation->id);
 }
 
 /**

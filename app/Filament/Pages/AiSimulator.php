@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Models\Simulation;
+use App\Support\Ai\AiSettings;
 use BackedEnum;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
@@ -30,7 +31,7 @@ class AiSimulator extends Page
     /** The menu group carries the name the AI answers by, the same value the panel registers. */
     public static function getNavigationGroup(): string
     {
-        return (string) config('services.n8n.ai_name');
+        return AiSettings::name();
     }
 
     public static function canAccess(): bool

@@ -7,6 +7,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Policies\TenantPolicy;
 use App\Support\TenantUrl;
+use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Events\QueryExecuted;
@@ -100,17 +101,17 @@ test('what was typed in the name of a company is shown as text', function () {
 
 /*
 |--------------------------------------------------------------------------
-| Read only, on the central database (RF-32)
+| Nothing to change but the cap, on the central database (RF-32, RF-49)
 |--------------------------------------------------------------------------
 */
 
-test('the list has no action of any kind', function () {
+test('the only action of the list is the one that changes the cap of a row', function () {
     signInToPlatform(platformPerson());
 
     $page = Livewire::test(ListCompanies::class)->assertOk()->assertCanSeeTableRecords([$this->a, $this->b]);
     $table = $page->instance()->getTable();
 
-    expect($table->getRecordActions())->toBe([])
+    expect(array_map(fn (Action $action): string => (string) $action->getLabel(), array_values($table->getRecordActions())))->toBe(['Trocar teto'])
         ->and($table->getToolbarActions())->toBe([])
         ->and($table->getHeaderActions())->toBe([])
         ->and($table->getEmptyStateActions())->toBe([])

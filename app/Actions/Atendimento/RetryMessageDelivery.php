@@ -21,6 +21,7 @@ class RetryMessageDelivery
      * Send again a message whose delivery failed, or that has been stuck as sending for minutes
      * (lost job, no worker on the queue). It is a new delivery: the id Meta gave the
      * failed one goes to the history of the message, and a late status of it is ignored.
+     * A reply of the AI goes out again whoever attends the open conversation, the AI included.
      */
     public function handle(Message $message, User $user): Message
     {
@@ -28,11 +29,13 @@ class RetryMessageDelivery
             $conversation = $this->lockConversation($message->conversation);
             $locked = Message::query()->lockForUpdate()->findOrFail($message->id);
 
-            if ($locked->type !== MessageType::Outbound || ! ($locked->isDeliveryFailed() || $locked->isDeliveryStuck())) {
+            $isAiReply = $locked->type === MessageType::Ai;
+
+            if ((! $isAiReply && $locked->type !== MessageType::Outbound) || ! ($locked->isDeliveryFailed() || $locked->isDeliveryStuck())) {
                 throw new ConversationActionNotAllowed('Esta mensagem não está com falha de envio');
             }
 
-            if (! $conversation->isWritable()) {
+            if (! ($isAiReply ? $conversation->isOpen() : $conversation->isWritable())) {
                 throw new ConversationActionNotAllowed('Esta conversa não aceita mensagens');
             }
 
@@ -60,6 +63,10 @@ class RetryMessageDelivery
                 'delivery_error' => null,
                 'meta' => $meta === [] ? null : $meta,
             ])->save();
+
+            if ($isAiReply) {
+                $conversation->recordAiReplyRetry($locked);
+            }
 
             return $locked;
         });

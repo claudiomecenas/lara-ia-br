@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Event;
 
 beforeEach(function () {
     useIntegrationSecret();
-    config(['services.n8n.ai_name' => 'Zeta']);
+    useAiConfiguration(['name' => 'Zeta']);
     $this->sdr = Stage::factory()->handledByAi()->create(['name' => 'SDR', 'position' => 0]);
     $this->atendimento = Stage::factory()->create(['name' => 'ATENDIMENTO', 'position' => 1]);
     $this->post = fn (int $id, array $data) => $this->postJson("/api/integrations/conversations/{$id}/handoff", $data, integrationHeaders());
@@ -34,6 +34,33 @@ it('moves the conversation to the human stage with the summary as a note', funct
         ->and($conversation->messages()->where('type', MessageType::Note)->value('body'))->toContain('Cliente quer orçamento')
         ->and($conversation->messages()->where('type', MessageType::Event)->value('body'))->toBe('Zeta transferiu a conversa para ATENDIMENTO');
 });
+
+it('moves the conversation to the stage chosen in the configuration of the AI', function () {
+    $followUp = Stage::factory()->create(['name' => 'FOLLOW UP', 'position' => 2]);
+    $this->atendimento->update(['receives_ai_handoff' => true]);
+    useAiConfiguration(['handoffStageId' => $followUp->id]);
+    $conversation = Conversation::factory()->for($this->sdr)->create();
+
+    ($this->post)($conversation->id, ['summary' => 'Resumo'])->assertOk()->assertJsonPath('conversation.stage', 'FOLLOW UP');
+
+    expect($conversation->refresh()->stage_id)->toBe($followUp->id);
+});
+
+it('follows the marked stage when the chosen one no longer serves', function (Closure $change) {
+    $chosen = Stage::factory()->create(['name' => 'FOLLOW UP', 'position' => 2]);
+    $marked = Stage::factory()->create(['name' => 'LOGISTICA', 'position' => 3, 'receives_ai_handoff' => true]);
+    useAiConfiguration(['handoffStageId' => $chosen->id]);
+    $change($chosen);
+    $conversation = Conversation::factory()->for($this->sdr)->create();
+
+    ($this->post)($conversation->id, ['summary' => 'Resumo'])->assertOk()->assertJsonPath('conversation.stage', 'LOGISTICA');
+
+    expect($conversation->refresh()->stage_id)->toBe($marked->id);
+})->with([
+    'inactive' => [fn (Stage $stage) => $stage->update(['is_active' => false])],
+    'given to the AI' => [fn (Stage $stage) => $stage->update(['handled_by_ai' => true])],
+    'deleted' => [fn (Stage $stage) => $stage->delete()],
+]);
 
 it('answers 404 for an unknown conversation', function () {
     ($this->post)(999999, ['summary' => 'Resumo'])->assertNotFound();

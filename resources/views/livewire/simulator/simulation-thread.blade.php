@@ -49,7 +49,7 @@
                 @endforeach
 
                 @if ($typing)
-                    <p class="text-sm italic text-gray-500">{{ config('services.n8n.ai_name') }} está digitando…</p>
+                    <p class="text-sm italic text-gray-500">{{ \App\Support\Ai\AiSettings::name() }} está digitando…</p>
                 @elseif ($this->timedOut())
                     <p class="text-sm text-warning-700 dark:text-warning-400">A IA não respondeu desta vez (veja a execução no n8n)</p>
                 @endif

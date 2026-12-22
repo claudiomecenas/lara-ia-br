@@ -10,11 +10,16 @@ use App\Models\Message;
 use App\Models\QuickMessage;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Support\Ai\SegmentCatalog;
+use App\Support\TenantSettings;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
+use Stancl\Tenancy\Events\TenancyInitialized;
 use Tests\Support\TestTenants;
 
 /*
@@ -44,6 +49,19 @@ function seedAsLocal(string $seeder): void
 }
 
 /**
+ * Names the AI of each example company as soon as its database is ready, before the scripts of the seeder run:
+ * the companies do not exist before the seeder, so there is nowhere to store the name earlier.
+ */
+function nameTheAiOfTheDemoCompanies(): void
+{
+    Event::listen(TenancyInitialized::class, function (): void {
+        if (Schema::hasTable('settings')) {
+            useAiConfiguration(['name' => DEMO_AI_NAME]);
+        }
+    });
+}
+
+/**
  * The two example companies, seeded on the first call of the file through the database seeder.
  *
  * @return array{0: Tenant, 1: Tenant}
@@ -51,7 +69,7 @@ function seedAsLocal(string $seeder): void
 function demoCompanies(): array
 {
     if (TestTenants::kept() === []) {
-        config(['services.n8n.ai_name' => DEMO_AI_NAME]);
+        nameTheAiOfTheDemoCompanies();
 
         seedAsLocal(DatabaseSeeder::class);
 
@@ -347,6 +365,23 @@ test('run again with the companies in place, the seeder stops with the name of t
     expect([inTenant($first, $counts), inTenant($second, $counts)])->toBe($before)
         ->and($before[0][0])->toBe(44)
         ->and(Tenant::query()->whereKey([DemoSeeder::FIRST_COMPANY, DemoSeeder::SECOND_COMPANY])->count())->toBe(2);
+});
+
+test('the two companies are born with the AI off and with different segments of the catalog', function () {
+    [$first, $second] = demoCompanies();
+
+    $configurations = [
+        inTenant($first, fn () => TenantSettings::aiConfiguration()),
+        inTenant($second, fn () => TenantSettings::aiConfiguration()),
+    ];
+
+    foreach ($configurations as $configuration) {
+        expect($configuration->enabled)->toBeFalse()
+            ->and(SegmentCatalog::find((string) $configuration->segment))->not->toBeNull();
+    }
+
+    expect($configurations[0]->segment)->not->toBe($configurations[1]->segment)
+        ->and(array_column($configurations, 'segment'))->toContain('delivery-de-comida');
 });
 
 test('the seeders never drop a database', function () {

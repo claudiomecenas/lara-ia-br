@@ -16,11 +16,11 @@ beforeEach(function () {
 afterEach(fn () => CarbonImmutable::setTestNow());
 
 it('reports the ai message budget, the ai block and the local time with the history', function () {
-    config([
-        'services.n8n.ai_message_limit' => 5,
-        'services.n8n.ai_name' => 'Zeta',
-        'services.ai.google_reviews_url' => 'https://exemplo.invalido/avaliacoes',
-        'services.ai.business_hours' => 'de segunda a sábado, das 8h às 20h',
+    config(['services.n8n.ai_message_limit' => 5]);
+    useAiConfiguration([
+        'name' => 'Zeta',
+        'googleReviewsUrl' => 'https://exemplo.invalido/avaliacoes',
+        'businessHours' => 'de segunda a sábado, das 8h às 20h',
     ]);
     CarbonImmutable::setTestNow('2026-10-19 17:32:00');
     $conversation = Conversation::factory()->for($this->sdr)->create();
@@ -36,9 +36,10 @@ it('reports the ai message budget, the ai block and the local time with the hist
 it('records ai messages past the limit and flags it instead of refusing', function () {
     config(['services.n8n.ai_message_limit' => 1]);
     $conversation = Conversation::factory()->for($this->sdr)->create();
+    $inbound = Message::factory()->for($conversation)->create();
     Message::factory()->for($conversation)->ai()->create();
 
-    $this->postJson("/api/integrations/conversations/{$conversation->id}/ai-messages", ['body' => 'Despedida'], integrationHeaders())
+    $this->postJson("/api/integrations/conversations/{$conversation->id}/ai-messages", ['body' => 'Despedida', 'message_id' => $inbound->id], integrationHeaders())
         ->assertCreated()
         ->assertJsonPath('ai_messages.sent', 2)
         ->assertJsonPath('ai_messages.limit', 1)

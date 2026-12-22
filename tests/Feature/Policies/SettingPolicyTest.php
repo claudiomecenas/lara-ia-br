@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Policies\SettingPolicy;
 use App\Support\InitialContent;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Gate;
 use Spatie\Permission\Models\Permission as PermissionModel;
 
@@ -52,10 +53,47 @@ it('refuses who only manages numbers and templates', function () {
         ->and($user->can('configureWhatsapp', Setting::class))->toBeFalse();
 });
 
+it('lets only the system roles from Administrador up configure the AI', function (UserRole $role, bool $allowed) {
+    expect(loginAs($role)->can('configureAi', Setting::class))->toBe($allowed);
+})->with([
+    [UserRole::Attendant, false],
+    [UserRole::Manager, false],
+    [UserRole::Administrator, true],
+    [UserRole::SuperAdmin, true],
+]);
+
+it('decides the configuration of the AI by its own permission, whatever the role', function (Permission $permission, bool $allowed) {
+    expect(personWithCustomRole(15, [$permission])->can('configureAi', Setting::class))->toBe($allowed);
+})->with([
+    [Permission::ConfigureAi, true],
+    [Permission::ConfigureWhatsapp, false],
+    [Permission::TeachAi, false],
+]);
+
+it('lets the Super Admin of a company that never got the permission configure the AI, and nobody else', function () {
+    $superAdmin = loginAsSuperAdmin();
+    $administrator = loginAsAdministrator();
+    PermissionModel::query()->where('name', Permission::ConfigureAi->value)->firstOrFail()->delete();
+
+    expect($superAdmin->fresh()?->can('configureAi', Setting::class))->toBeTrue()
+        ->and($administrator->fresh()?->can('configureAi', Setting::class))->toBeFalse();
+});
+
+it('takes the permission of the AI to the existing companies by no migration', function () {
+    foreach (File::allFiles(database_path('migrations')) as $file) {
+        expect($file->getContents())->not->toContain(Permission::ConfigureAi->value)
+            ->not->toContain('ConfigureAi');
+    }
+
+    expect(Permission::ConfigureAi->value)->toBe('configurar_ia')
+        ->and(Permission::ConfigureAi->label())->toBe('Configurar a IA da empresa');
+});
+
 it('names no role in the policy', function () {
     $source = (string) file_get_contents(app_path('Policies/SettingPolicy.php'));
 
     expect($source)->toContain('Permission::ConfigureWhatsapp->value')
+        ->toContain('Permission::ConfigureAi->value')
         ->not->toContain('UserRole')
         ->not->toContain('hasRole')
         ->not->toContain('isSuperAdmin');

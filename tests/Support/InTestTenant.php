@@ -2,6 +2,7 @@
 
 namespace Tests\Support;
 
+use App\Support\TenantSettings;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Foundation\Testing\DatabaseTransactionsManager;
@@ -16,6 +17,9 @@ use Illuminate\Foundation\Testing\DatabaseTransactionsManager;
  * Starting the company outside of a request forces the root of the generated URLs to the base of the company, so
  * a relative call (`$this->get('/admin')`) leaves on the host of `principal` and goes through the identification
  * by host like any real request.
+ *
+ * The AI of the company is on in every test, although a new company is born with it off: what most tests prove is
+ * the behaviour with the AI on. A test about the AI off, or about the default, calls `turnAiOff()`.
  *
  * A test about the central database alone calls `tenancy()->end()` in its preparation: the company connection
  * is closed (its transaction is discarded) and the central transaction keeps protecting the test.
@@ -37,6 +41,8 @@ trait InTestTenant
         tenancy()->initialize($tenant);
 
         $this->beginTestTransaction($database->connection('tenant'), $transactions);
+
+        TenantSettings::setAiEnabled(true);
 
         $this->beforeApplicationDestroyed(function () use ($database, $central): void {
             if (tenancy()->initialized && array_key_exists('tenant', $database->getConnections())) {

@@ -26,7 +26,7 @@ use Illuminate\Support\Facades\Storage;
  * @property string|null $media_path
  * @property string|null $media_mime
  * @property array<string, mixed>|null $meta
- * @property DeliveryStatus|null $delivery_status where a message sent over WhatsApp by the panel is; null otherwise
+ * @property DeliveryStatus|null $delivery_status where a message the product sends over WhatsApp (of the team or of the AI) is; null otherwise
  * @property string|null $delivery_error why the delivery failed, in Portuguese
  * @property int|null $whatsapp_number_id number a message of the client arrived by; null for everything else
  * @property int|null $reply_to_message_id message this one quotes; null when it quotes none

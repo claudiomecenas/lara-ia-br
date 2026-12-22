@@ -11,8 +11,8 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 
 /**
- * Empresas: every company of the platform, to look at only. A company is created on the page Nova empresa, and
- * nothing here opens, changes or deletes one. It reads the central table and never the database of a company.
+ * Empresas: every company of the platform. A company is created on the page Nova empresa, and nothing here opens,
+ * edits or deletes one: the only thing changed is the monthly cap of its AI. The list reads the central table and never the database of a company.
  */
 class CompanyResource extends Resource
 {

@@ -9,6 +9,7 @@ use App\Models\Contact;
 use App\Models\Conversation;
 use App\Models\Stage;
 use App\Models\User;
+use App\Support\Ai\AiSettings;
 use Filament\Actions\Testing\TestAction;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
@@ -151,6 +152,22 @@ it('refuses to create a second open conversation for the same contact', function
     expect(Conversation::query()->where('contact_id', $contact->id)->count())->toBe(1);
 });
 
+it('refuses to create a conversation in the stage of the AI while the AI is stopped', function () {
+    turnAiOff();
+    $contact = Contact::factory()->create();
+
+    Livewire::test(CreateConversation::class)
+        ->fillForm([
+            'contact_id' => $contact->id,
+            'stage_id' => Stage::factory()->handledByAi()->create()->id,
+            'unread_count' => 0,
+        ])
+        ->call('create')
+        ->assertNotified('A IA está parada: não é possível abrir a conversa na etapa da IA');
+
+    expect(Conversation::query()->where('contact_id', $contact->id)->exists())->toBeFalse();
+});
+
 it('creates through OpenConversation, recording the opening event', function () {
     $contact = Contact::factory()->create();
 
@@ -187,7 +204,7 @@ it('shows the AI name as who closed the conversation', function () {
     $byUser = Conversation::factory()->closed()->create();
 
     Livewire::test(ListConversations::class)
-        ->assertTableColumnFormattedStateSet('closedBy.name', (string) config('services.n8n.ai_name'), $byAi)
+        ->assertTableColumnFormattedStateSet('closedBy.name', AiSettings::name(), $byAi)
         ->assertTableColumnFormattedStateSet('closedBy.name', (string) $byUser->closedBy?->name, $byUser);
 });
 

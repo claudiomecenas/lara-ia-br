@@ -2,7 +2,9 @@
 
 namespace App\Actions\Atendimento;
 
+use App\Actions\Atendimento\Concerns\LocksConversation;
 use App\Enums\DeliveryStatus;
+use App\Enums\MessageType;
 use App\Models\Message;
 use App\Support\Realtime;
 use App\Support\WhatsappErrors;
@@ -11,10 +13,12 @@ use Illuminate\Support\Facades\DB;
 
 class RecordWhatsappStatuses
 {
+    use LocksConversation;
+
     /**
      * Apply the delivery statuses of a Meta webhook (`value.statuses`) to the messages the panel
      * sent, found by the id Meta gave them. A status only moves a message forward; unknown
-     * messages (the AI's, sent by the n8n) and unknown statuses are ignored.
+     * messages, the ones without a delivery status (replies of the AI from when the n8n sent them) and unknown statuses are ignored.
      *
      * @param  array<int, mixed>  $statuses
      * @return int how many times a message changed
@@ -46,6 +50,13 @@ class RecordWhatsappStatuses
      */
     private function apply(string $wamid, DeliveryStatus $status, array $item): bool
     {
+        // A failure may leave the lead waiting again: the conversation is locked before the message, the order the
+        // other Actions follow.
+        $failedReply = $status === DeliveryStatus::Failed
+            ? Message::query()->where('wamid', $wamid)->where('type', MessageType::Ai)->first()
+            : null;
+        $conversation = $failedReply === null ? null : $this->lockConversation($failedReply->conversation);
+
         $message = Message::query()->where('wamid', $wamid)->lockForUpdate()->first();
 
         if ($message === null || $message->delivery_status === null || ! $message->delivery_status->canBecome($status)) {
@@ -62,6 +73,8 @@ class RecordWhatsappStatuses
             'delivery_error' => $status === DeliveryStatus::Failed ? $this->reason($item['errors'] ?? null) : null,
             'meta' => $meta,
         ])->save();
+
+        $conversation?->recordAiReplyFailure($message);
 
         Realtime::conversationChanged($message->conversation_id);
 

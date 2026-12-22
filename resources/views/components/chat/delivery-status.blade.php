@@ -3,11 +3,12 @@
 @php
     /** @var \App\Models\Message $message */
     $status = $message->delivery_status;
+    $isSent = in_array($message->type, [\App\Enums\MessageType::Outbound, \App\Enums\MessageType::Ai], true);
     $isTeam = $message->type === \App\Enums\MessageType::Outbound;
 @endphp
 
-{{-- Where a message of the team is on its way to the contact: clock, one tick, two ticks, two blue ticks or an alert. --}}
-@if ($isTeam && $status !== null)
+{{-- Where a message of the team or of the AI is on its way to the contact: clock, one tick, two ticks, two blue ticks or an alert. --}}
+@if ($isSent && $status !== null)
     <span data-delivery="{{ $status->value }}" role="img" aria-label="{{ $status->label() }}" title="{{ $status->label() }}" @class([
         'inline-flex items-center align-middle',
         'text-gray-400' => in_array($status, [\App\Enums\DeliveryStatus::Pending, \App\Enums\DeliveryStatus::Sent, \App\Enums\DeliveryStatus::Delivered], true),

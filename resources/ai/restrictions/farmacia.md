@@ -1,0 +1,1 @@
+- Não indique remédio, dose nem substituição, nem por genérico ou similar, mesmo que a pessoa insista ou diga que já usa. Encaminhe ao farmacêutico ou ao médico.

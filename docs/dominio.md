@@ -1,6 +1,6 @@
 # Domínio do sistema
 
-Glossário dos conceitos do sistema de atendimento e o ciclo de vida de uma conversa. O nome do produto vem de `config('app.name')`; aqui ele é "o sistema". O nome que a IA mostra vem de `config('services.n8n.ai_name')`; aqui ela é "a IA".
+Glossário dos conceitos do sistema de atendimento e o ciclo de vida de uma conversa. O nome do produto vem de `config('app.name')`; aqui ele é "o sistema". O nome que a IA mostra é o que a empresa grava em Configurações → IA; aqui ela é "a IA".
 
 Documentos vizinhos: a API que o n8n chama em `docs/api-n8n.md`, o envio pela equipe em `docs/envio-whatsapp.md`, notas e quadro por time em `docs/notas-e-times.md`, o prompt e o workflow da IA em `docs/ia/`.
 
@@ -85,15 +85,15 @@ Regras que valem em todas as transições:
 - Cada operação trava a linha da conversa no banco (`LocksConversation`, dentro de `DB::transaction`). Se dois atendentes aceitam a mesma conversa ao mesmo tempo, o segundo recebe um aviso (`ConversationActionNotAllowed`, que a tela converte em notificação).
 - Responder uma conversa pendente a aceita automaticamente para quem respondeu.
 - Fechar exige motivo e resumo. O sistema sugere o resumo (`SuggestConversationSummary`, quando há `ANTHROPIC_API_KEY`) e o atendente edita. Reabrir, pela equipe, abre uma conversa nova, pendente na primeira etapa humana ativa; mensagem nova do cliente abre uma conversa nova na etapa da IA. A conversa fechada nunca muda.
-- Enquanto a conversa está com a IA, a equipe só escreve nota. Para falar com o cliente, o atendente clica em "Iniciar atendimento" (`TakeOverFromAi`), e a conversa vai para a etapa que recebe as entregas da IA (`stages.receives_ai_handoff`; sem etapa marcada e ativa, a primeira etapa humana ativa).
-- A conversa que a IA fecha por conta própria acende um sino no painel até alguém da equipe abri-la (`AiClosuresBell`). O fechamento por silêncio do lead (`ai:close-silent`) não acende.
+- Enquanto a conversa está com a IA, a equipe só escreve nota. Para falar com o cliente, o atendente clica em "Iniciar atendimento" (`TakeOverFromAi`), e a conversa vai para a etapa de destino escolhida em Configurações → IA (sem ela, a marcada em `stages.receives_ai_handoff`; sem nenhuma das duas ativa, a primeira etapa humana ativa).
+- A conversa que a IA fecha por conta própria acende um sino no painel até alguém da equipe abri-la (`AiClosuresBell`). O fechamento por silêncio do lead (`ai:close-silent`) não acende. Com a IA parada, nenhuma conversa nova é aberta à mão na etapa da IA (`OpenConversation`), como já não se move para ela.
 - Toda transição grava um evento no histórico, com o nome de quem agiu.
 
 As regras vivem em `app/Actions/Atendimento/`, uma classe por operação com o método `handle()`. São as mesmas Actions que o painel e a API do n8n chamam.
 
 ## A IA sem responder
 
-Quem vigia é o sistema, não o n8n. O comando `ai:watch-replies` (a cada minuto) marca as conversas abertas na etapa da IA em que o lead espera há mais de `AI_REPLY_ALERT_MINUTES` (padrão 5) e menos de 24 horas (`Conversation::awaitingAiReplyTooLong()`, Action `MarkAiReplyFailed`). A conversa continua com a IA; a marca (`conversations.ai_reply_failed_at`) acende o sino vermelho (`AiReplyFailuresBell`) e, se `AI_REPLY_ALERT_EMAILS` tiver endereços, manda um e-mail por execução (`AiReplyFailedMail`). No Chat, o botão "Fazer a IA responder" (`RequestAiReply`) limpa a marca e chama o n8n por `N8nClient::triggerReply`.
+Quem vigia é o sistema, não o n8n. O comando `ai:watch-replies` (a cada minuto) marca as conversas abertas na etapa da IA em que o lead espera há mais que os minutos do aviso, de Configurações → IA (padrão 5), e menos de 24 horas (`Conversation::awaitingAiReplyTooLong()`, Action `MarkAiReplyFailed`). A conversa continua com a IA; a marca (`conversations.ai_reply_failed_at`) acende o sino vermelho (`AiReplyFailuresBell`) e, se a empresa gravou e-mails para o aviso, manda um e-mail por execução (`AiReplyFailedMail`). No Chat, o botão "Fazer a IA responder" (`RequestAiReply`) limpa a marca e chama o n8n por `N8nClient::triggerReply`; se a última resposta da IA falhou no envio, reenvia essa resposta em vez de chamar o n8n. Com a IA parada (desligada ou no teto do mês), o botão só reenvia: não chama o n8n e avisa que a equipe responde. O fechamento por silêncio (`ai:close-silent`) não fecha a conversa cuja última resposta da IA falhou ou ainda não saiu, porque o silêncio não é do lead.
 
 ## Simulação
 
@@ -110,7 +110,7 @@ Uma simulação é um teste da IA feito por alguém da equipe, pelo "Simulador d
 1. O cliente escreve do WhatsApp dele para um número da empresa, que usa a API oficial da Meta.
 2. A Meta entrega a mensagem no webhook da própria empresa (`/webhooks/whatsapp`, no subdomínio dela), assinado com o segredo do aplicativo da empresa; o sistema grava a mensagem.
 3. Se a conversa está com a IA, o sistema aciona o n8n (job `TriggerAiReply`); com a equipe, não aciona nada.
-4. A resposta da IA sai pelo n8n e depois é gravada no sistema. A resposta da equipe sai do sistema direto para a Cloud API da Meta, por um job em fila (`DeliverWhatsappMessage`, fila `whatsapp`), sem passar pelo n8n.
+4. O n8n entrega a resposta da IA ao sistema, que a grava e depois envia. A resposta da equipe e a da IA saem do sistema direto para a Cloud API da Meta, por um job em fila (`DeliverWhatsappMessage`, fila `whatsapp`).
 
 - **Número da conversa.** A empresa pode ter mais de um número (`whatsapp_numbers`), todos atendidos pela IA e pela equipe. A conversa é do número pelo qual o cliente escreveu por último; sem número, sai pelo padrão (`Conversation::sendingNumber()`).
 - **Janela de 24 horas.** A Meta só aceita texto livre até 24 horas depois da última mensagem do cliente, contadas por número (`Conversation::lastInboundAtOn()`, `whatsappWindowOpen()`). Fora dela, só uma **mensagem de retomada**: um modelo aprovado na Meta e cadastrado no painel (`whatsapp_templates`).

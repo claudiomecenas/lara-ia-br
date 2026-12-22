@@ -1,5 +1,7 @@
 <?php
 
+use App\Enums\AiFunction;
+use App\Support\Ai\SegmentCatalog;
 use Illuminate\Support\Facades\Artisan;
 
 /**
@@ -289,7 +291,6 @@ test('the owner guide takes the WhatsApp of the company out of the scope still t
     $outOfScope = substr($guide, (int) $start, ($end === false ? strlen($guide) : $end) - (int) $start);
 
     expect($outOfScope)->not->toContain('WhatsApp e IA por '.'empresa')
-        ->toContain('IA por empresa')
         ->and(substr_count(substr($guide, 0, (int) $start), 'WhatsApp da empresa'))->toBeGreaterThanOrEqual(1);
 });
 
@@ -372,4 +373,154 @@ test('the owner guide keeps the commands of the platform for the owner and only 
         ->toContain('**Nenhum deles é rodado pelo Claude Code no ambiente local nem em produção:**')
         ->and($outOfScope[1] ?? '')->toContain('o restante do painel do dono da plataforma')
         ->not->toContain('cadastro embutido da Meta, painel do dono da plataforma');
+});
+
+test('no document keeps a statement of the single AI of the installation', function (string $path) {
+    skipWithoutLocalIndex($path);
+
+    $document = agentDoc($path);
+
+    $old = [
+        'the configuration key of the name' => 'services.n8n.'.'ai_name',
+        'the name in the environment' => 'N8N_'.'AI_NAME',
+        'the configuration keys of the behavior' => 'services.'.'ai.',
+        'the keys of the environment as a group' => '`AI'.'_*`',
+        'the business hours in the environment' => 'AI_'.'BUSINESS_HOURS',
+        'the reviews link in the environment' => 'AI_'.'GOOGLE_REVIEWS_URL',
+        'the hours of silence in the environment' => 'AI_'.'SILENCE_HOURS',
+        'the warning in the environment' => 'AI_'.'REPLY_ALERT_',
+        'the AI of one company only' => 'só pela empresa '.'cujas credenciais',
+        'the way around for the other companies' => 'desligue "atendida '.'pela IA"',
+        'the test of the name in the environment' => 'AiName'.'Test',
+        'the reply sent by the n8n' => 'enviada pelo '.'workflow do n8n',
+        'the credential of Meta in the n8n' => 'Meta WhatsApp '.'(Bearer)',
+        'nine permissions installed' => 'instala 9 '.'permissões',
+    ];
+
+    foreach ($old as $what => $statement) {
+        expect(str_contains($document, $statement))->toBeFalse("[{$path}] still states {$what}: \"{$statement}\".");
+    }
+})->with([...everyAgentDoc(), 'docs/envio-whatsapp.md', 'docs/plataforma.md']);
+
+test('each set of documents describes the AI of the company', function (string $set) {
+    skipWithoutLocalIndex(...agentDocSets()[$set]);
+
+    $text = agentDocSet($set);
+
+    $expected = [
+        'the settings screen' => 'Configurações → IA',
+        'the permission of the screen' => 'configurar_ia',
+        'the folder of the Actions' => 'app/Actions/Ai',
+        'the builder of the prompt' => 'PromptBuilder',
+        'the header of the access key' => 'X-Ai-Access-Key',
+        'the company table of the keys' => 'ai_access_keys',
+        'the media route' => 'conversations/{conversation}/messages/{message}/media',
+        'the refusal of a stale reply' => 'stale_reply',
+        'the central table of the usage' => 'ai_usages',
+        'the cap of the company' => 'ai_monthly_cap',
+        'the default cap' => 'AI_MONTHLY_CAP_DEFAULT',
+        'the handoff of every conversation' => 'HandOffOpenAiConversations',
+    ];
+
+    foreach ($expected as $what => $piece) {
+        expect(str_contains($text, $piece))->toBeTrue("[{$set}] does not describe {$what} ({$piece}).");
+    }
+})->with(array_keys(agentDocSets()));
+
+test('the lists of central tables name the usage of the AI', function (string $path, string $start) {
+    skipWithoutLocalIndex($path);
+
+    $lines = array_values(array_filter(
+        explode("\n", agentDoc($path)),
+        fn (string $line): bool => str_contains($line, $start),
+    ));
+
+    expect($lines)->toHaveCount(1);
+
+    $central = (string) preg_replace('/(Cada empresa tem um banco|Banco da empresa:|1 banco por empresa).*$/u', '', $lines[0]);
+
+    expect($central)->toContain('`ai_usages`')->not->toContain('`ai_access_keys`');
+})->with([
+    'CLAUDE.md' => ['CLAUDE.md', '- **Dois bancos.**'],
+    'AGENTS.md' => ['AGENTS.md', '- Banco central: só'],
+    'architecture.md' => ['docs/agents/architecture.md', '- 2 bancos: o banco central'],
+    'dependencies.md' => ['docs/agents/dependencies.md', '| PostgreSQL 18 | banco central'],
+]);
+
+test('the owner guide reads the name of the AI from the company and takes the AI of each company out of the scope still to come', function () {
+    $guide = agentDoc('CLAUDE.md');
+
+    preg_match('/^Sistema de atendimento ao cliente.*$/mu', $guide, $introduction);
+    preg_match('/^- \*\*IA da empresa\.\*\*.*$/mu', $guide, $ai);
+    preg_match('/^- \*\*Limites até as próximas fases:\*\*.*$/mu', $guide, $limits);
+    preg_match('/^## Fora de escopo até nova fase\n(.*?)(?=^## |^===|\z)/msu', $guide, $outOfScope);
+
+    expect($introduction[0] ?? '')->toContain('Configurações → IA')->toContain('`AiSettings::name()`')
+        ->and($ai[0] ?? '')->toContain('grava e depois envia')
+        ->and($limits[0] ?? '')->toContain('`N8N_SIMULATION_WEBHOOK_URL`')
+        ->and($outOfScope[1] ?? '')->toContain('chave de IA da própria empresa')
+        ->not->toContain('IA por '.'empresa')
+        ->not->toContain('escolher o nome da '.'IA');
+});
+
+test('each set of documents describes the catalog of segments, the tutorial and the functions still to come', function (string $set) {
+    skipWithoutLocalIndex(...agentDocSets()[$set]);
+
+    $text = agentDocSet($set);
+
+    $expected = [
+        'the catalog' => 'SegmentCatalog',
+        'the size of the catalog' => '41 segmentos',
+        'the file of the catalog' => 'resources/ai/segments.php',
+        'the status of a segment not proved yet' => 'rascunho',
+        'the only segment proved' => 'Delivery de comida',
+        'the fixed restrictions' => 'resources/ai/restrictions/',
+        'the suggested knowledge' => 'CreateSuggestedKnowledge',
+        'the tutorial' => 'Tutorial da IA',
+        'the page of the tutorial' => 'AiTutorial',
+        'the functions still to come' => '"em breve"',
+    ];
+
+    foreach ($expected as $what => $piece) {
+        expect(str_contains($text, $piece))->toBeTrue("[{$set}] does not describe {$what} ({$piece}).");
+    }
+})->with(array_keys(agentDocSets()));
+
+test('no document still says that the catalog has only the generic segment', function (string $path) {
+    skipWithoutLocalIndex($path);
+
+    $document = agentDoc($path);
+
+    $old = [
+        'a catalog of one segment' => 'só tem "Outro '.'segmento"',
+        'a catalog of one segment today' => 'hoje só "Outro '.'segmento"',
+        'a catalog of one segment in the guide of the prompt' => 'o catálogo tem um '.'segmento',
+        'the catalog still to come' => 'além de "Outro '.'segmento"',
+        'the style still to come' => 'campos de estilo '.'na tela',
+    ];
+
+    foreach ($old as $what => $statement) {
+        expect(str_contains($document, $statement))->toBeFalse("[{$path}] still states {$what}: \"{$statement}\".");
+    }
+})->with([...everyAgentDoc(), 'docs/ia/prompt.md']);
+
+test('the guide of the prompt describes the catalog, the restrictions with their legal review, the style, the functions and the tutorial', function () {
+    $guide = agentDoc('docs/ia/prompt.md');
+
+    foreach (SegmentCatalog::all() as $segment) {
+        expect(str_contains($guide, $segment->name))->toBeTrue("[docs/ia/prompt.md] does not list the segment \"{$segment->name}\".");
+    }
+
+    foreach (AiFunction::cases() as $function) {
+        expect(str_contains($guide, $function->label()))->toBeTrue("[docs/ia/prompt.md] does not name the function \"{$function->label()}\".");
+    }
+
+    expect($guide)->toContain('41 segmentos')
+        ->toContain('`rascunho`')
+        ->toContain('`testado`')
+        ->toContain('resources/ai/restrictions/')
+        ->toContain('revisão jurídica')
+        ->toContain('## O estilo')
+        ->toContain('"em breve"')
+        ->toContain('Configurações → Tutorial da IA');
 });

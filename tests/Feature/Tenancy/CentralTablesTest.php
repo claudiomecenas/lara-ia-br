@@ -20,7 +20,7 @@ test('the two central migrations exist in the central folder', function () {
 
 test('the companies table has the expected columns, keyed by a text id', function () {
     expect(Schema::getColumnListing('tenants'))
-        ->toEqualCanonicalizing(['id', 'name', 'ready_at', 'data', 'created_at', 'updated_at'])
+        ->toEqualCanonicalizing(['id', 'name', 'ready_at', 'ai_monthly_cap', 'data', 'created_at', 'updated_at'])
         ->and(Schema::getColumnType('tenants', 'id'))->toBe('varchar')
         ->and(Schema::getColumnType('tenants', 'data'))->toBe('json');
 
@@ -28,6 +28,7 @@ test('the companies table has the expected columns, keyed by a text id', functio
 
     expect($columns['name']['nullable'])->toBeFalse()
         ->and($columns['ready_at']['nullable'])->toBeTrue()
+        ->and($columns['ai_monthly_cap']['nullable'])->toBeTrue()
         ->and($columns['data']['nullable'])->toBeTrue();
 
     $primary = collect(Schema::getIndexes('tenants'))->firstWhere('primary', true);

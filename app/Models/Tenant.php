@@ -18,6 +18,7 @@ use Stancl\Tenancy\Database\Models\Tenant as BaseTenant;
  * @property string $id the subdomain
  * @property string $name
  * @property Carbon|null $ready_at
+ * @property int|null $ai_monthly_cap how many AI messages it may use in a month; null follows the default of the platform
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -38,7 +39,7 @@ class Tenant extends BaseTenant implements TenantWithDatabase
      */
     public static function getCustomColumns(): array
     {
-        return ['id', 'name', 'ready_at', 'created_at', 'updated_at'];
+        return ['id', 'name', 'ready_at', 'ai_monthly_cap', 'created_at', 'updated_at'];
     }
 
     /**
@@ -90,6 +91,7 @@ class Tenant extends BaseTenant implements TenantWithDatabase
     {
         return [
             'ready_at' => 'datetime',
+            'ai_monthly_cap' => 'integer',
         ];
     }
 }

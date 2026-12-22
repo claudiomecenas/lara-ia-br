@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Scopes\NotSimulated;
 use App\Observers\StageObserver;
+use App\Support\Ai\AiSettings;
 use Database\Factories\StageFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
@@ -137,12 +138,17 @@ class Stage extends Model
     }
 
     /**
-     * Where a conversation goes when it leaves the AI (handoff or take-over): the active human stage
-     * marked with `receives_ai_handoff`, or the first human stage when none is marked.
+     * Where a conversation goes when it leaves the AI (handoff or take-over): the stage chosen in the
+     * configuration of the AI while it is active and human; without one, the active human stage marked
+     * with `receives_ai_handoff`, or the first human stage when none is marked.
      */
     public static function aiHandoffStage(): ?Stage
     {
-        return static::query()->active()->humanHandled()->where('receives_ai_handoff', true)->ordered()->first()
+        $chosenId = AiSettings::current()->handoffStageId;
+        $chosen = $chosenId === null ? null : static::query()->active()->humanHandled()->whereKey($chosenId)->first();
+
+        return $chosen
+            ?? static::query()->active()->humanHandled()->where('receives_ai_handoff', true)->ordered()->first()
             ?? static::firstHumanStage();
     }
 

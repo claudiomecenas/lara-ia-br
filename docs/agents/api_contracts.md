@@ -12,14 +12,22 @@ Duas entradas servidor-a-servidor, sempre no host de uma empresa pronta: o webho
 |---|---|---|---|---|
 | POST | `/whatsapp/inbound` | `WhatsappInboundRequest` | `WhatsappInboundController` → `ReceiveWhatsappMessage`, `RecordWhatsappStatuses` | 200 |
 | GET | `/conversations/{conversation}` | — | `ConversationController::show` | 200 |
+| GET | `/conversations/{conversation}/messages/{message}/media` | — | `MessageMediaController` → `MediaForAi` | 200 (bytes do arquivo) |
 | POST | `/conversations/{conversation}/ai-messages` | `AiMessageRequest` | `storeAiMessage` → `RecordAiMessage` | 201 (200 na repetição) |
 | POST | `/conversations/{conversation}/handoff` | `HandoffRequest` | `handoff` → `HandOffFromAi` | 200 |
 | POST | `/conversations/{conversation}/close` | `CloseByAiRequest` | `close` → `CloseConversationByAi` | 200 |
 | POST | `/ai-fallback` | `AiFallbackRequest` | `AiFallbackController` → `AiFallbackAlerter` | 202 |
 
-Autenticação e guarda (todas as rotas):
+Autenticação e guarda:
 
-- Cabeçalho `X-Integration-Secret` com o segredo da empresa do host (`EnsureIntegrationSecret`); o segredo fica cifrado na tabela `settings` do banco da empresa (`TenantSettings::integrationSecret()`), é lido a cada requisição e nunca vem do ambiente.
+| Rota | `X-Ai-Access-Key` | `X-Integration-Secret` |
+|---|---|---|
+| `GET /conversations/{conversation}`, `/ai-messages`, `/handoff`, `/close`, `/ai-fallback` | sim | sim |
+| `/conversations/{conversation}/messages/{message}/media` | sim | não |
+| `/whatsapp/inbound` | não | sim |
+
+- Chave de acesso em `X-Ai-Access-Key` (`EnsureIntegrationAccess`): a que o acionamento levou em `access_key`; vale 10 minutos, só para a conversa dela e no host da empresa dela. Requisição com esse cabeçalho é julgada só pela chave. É o que o fluxo do n8n usa.
+- Cabeçalho `X-Integration-Secret` com o segredo da empresa do host (`EnsureIntegrationSecret`), para outras integrações; o segredo fica cifrado na tabela `settings` do banco da empresa (`TenantSettings::integrationSecret()`), é lido a cada requisição e nunca vem do ambiente.
 - Sem usuário logado; `{conversation}` é numérico (`whereNumber`) e inclui conversas simuladas (`Conversation::withSimulations()`).
 - Limite: 300 requisições por minuto por empresa e IP (limiter `integrations`, `AppServiceProvider`).
 
@@ -27,9 +35,11 @@ Erros comuns:
 
 | Status | Quando | Corpo |
 |---|---|---|
-| 404 | host desconhecido, empresa não pronta ou domínio central (`IdentifyTenantByHost`, `EnsureTenant`); empresa sem segredo gravado; conversa inexistente; id não numérico | `{"message": "Recurso não encontrado"}` (renderização de `api/*` em `bootstrap/app.php`) |
-| 401 | segredo ausente ou errado | `{"message": "Segredo de integração inválido."}` |
+| 404 | host desconhecido, empresa não pronta ou domínio central (`IdentifyTenantByHost`, `EnsureTenant`); empresa sem segredo gravado (chamada sem a chave); conversa inexistente (com a chave, é 401); id não numérico | `{"message": "Recurso não encontrado"}` (renderização de `api/*` em `bootstrap/app.php`) |
+| 401 | chave vencida, inventada, de outra conversa ou de outra empresa, ou ausente na rota de mídia | `{"message": "Chave de acesso inválida."}` |
+| 401 | sem a chave, segredo ausente ou errado | `{"message": "Segredo de integração inválido."}` |
 | 409 | pré-condição da Action violada (`ConversationActionNotAllowed`) | `{"message": "A conversa não está com a IA"}` |
+| 409 | resposta velha, só em `/ai-messages` (`StaleAiReply`) | `{"message": "O lead já mandou uma mensagem mais nova", "reason": "stale_reply"}` |
 | 422 | validação do FormRequest, mensagens em português | `{"message": "...", "errors": {...}}` |
 | 429 | limite `integrations` excedido | resposta padrão do throttle |
 
@@ -74,15 +84,17 @@ Resposta 200, conversa com a IA (`tests/Feature/Api/Integrations/InboundTest.php
         "contact": { "id": 7, "name": "Mariana", "phone": "+5511999990000" }
       },
       "history": [
-        { "id": 31, "type": "inbound", "kind": "text", "body": "Oi, Zeta!", "author": null, "media_id": null, "reply_to": null, "created_at": "2026-11-10T15:00:00+00:00" }
+        { "id": 31, "type": "inbound", "kind": "text", "body": "Oi, Zeta!", "author": null, "media_id": null, "reply_to": null, "delivery_status": null, "created_at": "2026-11-10T15:00:00+00:00" }
       ],
       "previous": [],
       "has_more_previous": false,
       "ai_messages": { "sent": 0, "limit": 30, "remaining": 30 },
       "ai": { "name": "IA", "google_reviews_url": null, "business_hours": "em horário comercial" },
       "knowledge": [ { "title": "Primavera Sound", "keywords": "primavera", "content": "Festival em Interlagos." } ],
+      "prompt": "(o prompt montado da empresa)",
       "now": "2026-11-10T12:00:00-03:00",
-      "message": { "id": 31, "type": "inbound", "kind": "text", "body": "Oi, Zeta!", "author": null, "media_id": null, "reply_to": null, "created_at": "2026-11-10T15:00:00+00:00" }
+      "timezone": "America/Sao_Paulo",
+      "message": { "id": 31, "type": "inbound", "kind": "text", "body": "Oi, Zeta!", "author": null, "media_id": null, "reply_to": null, "delivery_status": null, "created_at": "2026-11-10T15:00:00+00:00" }
     }
   ],
   "statuses_applied": 0
@@ -93,7 +105,7 @@ Campos por item de `results`:
 
 | `status` | Campos |
 |---|---|
-| `recorded`, `duplicate` | `wamid`, `status`, `conversation`, `message`; com a conversa aberta e com a IA, também `history`, `previous`, `has_more_previous`, `ai_messages`, `ai`, `knowledge`, `now` |
+| `recorded`, `duplicate` | `wamid`, `status`, `conversation`, `message`; com a conversa aberta e com a IA, também `history`, `previous`, `has_more_previous`, `ai_messages`, `ai`, `prompt`, `knowledge`, `now`, `timezone` |
 | `ignored` (reação) | `wamid`, `status` |
 | `invalid` | `wamid`, `status`, `error` |
 
@@ -101,7 +113,9 @@ Campos por item de `results`:
 - `previous[]`: `id`, `opened_at`, `closed_at`, `reason`, `summary`; só o primeiro item traz `messages`.
 - `message.author`: só em nota (`team` para orientação da equipe, `ai` para nota da IA).
 - `message.reply_to`: `{ id, type, author, excerpt }` quando a mensagem citada é `inbound`, `outbound` ou `ai`.
-- `message.media_id`: id da mídia na Meta, para o n8n baixar o arquivo.
+- `message.media_id`: id da mídia na Meta; diz só que há arquivo. O n8n baixa pela rota de mídia, com o `id` da mensagem.
+- `message.delivery_status`: só nas mensagens `ai` (`pending`, `sent`, `delivered`, `read`, `failed`); nulo nas demais e em simulação.
+- `ai`: nome, link e horário da configuração da empresa; `prompt`: texto de `PromptBuilder`, com seis marcadores do turno para o n8n preencher; `timezone`: fuso de exibição da empresa.
 
 Status de entrega no mesmo endpoint:
 
@@ -116,31 +130,40 @@ Resposta: `{"results": [], "statuses_applied": 1}`. Status de mensagem desconhec
 
 #### GET `/conversations/{conversation}`
 
-- Resposta 200: o mesmo bloco de estado com histórico (`conversation`, `history`, `previous`, `has_more_previous`, `ai_messages`, `ai`, `knowledge`, `now`), também para conversa com a equipe ou fechada.
+- Resposta 200: o mesmo bloco de estado com histórico (`conversation`, `history`, `previous`, `has_more_previous`, `ai_messages`, `ai`, `prompt`, `knowledge`, `now`, `timezone`), também para conversa com a equipe ou fechada.
+
+#### GET `/conversations/{conversation}/messages/{message}/media`
+
+- Só com a chave de acesso. Resposta 200 com os bytes e o `Content-Type` gravado: imagem JPEG, PNG, GIF ou WebP até 5 MB, PDF até 10 MB, lidos do disco `s3` da empresa.
+- 404: mensagem de outra conversa, sem arquivo ou com o arquivo ainda não baixado; 413: acima do limite; 415: tipo não aceito (áudio, por exemplo).
 
 #### POST `/conversations/{conversation}/ai-messages`
 
 | Campo | Regra |
 |---|---|
 | `body` | obrigatório, até 4.000 caracteres |
-| `wamid` | opcional, até 100; vazio conta como ausente |
+| `message_id` | obrigatório; mensagem `inbound` desta conversa que a resposta atende |
+| `input_tokens`, `output_tokens` | opcionais, inteiros ≥ 0; somados no uso do mês |
+| `wamid` | opcional, até 100; vazio conta como ausente; só para quem já enviou a mensagem por conta própria |
 
 ```json
-{ "body": "Fazemos sim!", "wamid": "wamid.bela1" }
+{ "body": "Fazemos sim!", "message_id": 31, "input_tokens": 5120, "output_tokens": 180 }
 ```
 
 Resposta 201:
 
 ```json
 {
-  "message": { "id": 32, "type": "ai", "kind": "text", "body": "Fazemos sim!", "author": null, "media_id": null, "reply_to": null, "created_at": "2026-11-10T15:01:00+00:00" },
+  "message": { "id": 32, "type": "ai", "kind": "text", "body": "Fazemos sim!", "author": null, "media_id": null, "reply_to": null, "delivery_status": "pending", "created_at": "2026-11-10T15:01:00+00:00" },
   "ai_messages": { "sent": 1, "limit": 30, "remaining": 29, "limit_reached": false }
 }
 ```
 
-- Repetição com o mesmo `wamid` na mesma conversa: 200 com a mensagem já gravada, mesmo que a conversa tenha saído da IA.
+- O sistema grava e depois envia: `DeliverWhatsappMessage` sai depois do commit. Com `wamid`, a mensagem é gravada como `sent` e não é enviada; em simulação, só gravada.
+- Repetição com a mesma chave de acesso, ou com o mesmo `wamid` na mesma conversa: 200 com a mensagem já gravada, mesmo que a conversa tenha saído da IA.
 - `wamid` já usado por outra mensagem: grava sem o id.
-- 409 quando a conversa está fechada ou com a equipe.
+- 409 com `reason: stale_reply` quando o lead já escreveu depois de `message_id`: nada gravado, enviado nem contado.
+- 409 sem `reason` quando a conversa está fechada ou com a equipe. Nenhum teto gera 409.
 
 #### POST `/conversations/{conversation}/handoff`
 
@@ -235,11 +258,14 @@ Exemplo (empresa `exemplo`, domínio do produto da suíte):
 {
   "conversation_id": 12,
   "message_id": 31,
-  "company_url": "http://exemplo.produto.test"
+  "company_url": "http://exemplo.produto.test",
+  "access_key": "CHAVE_DE_EXEMPLO"
 }
 ```
 
 - `company_url` é a base da empresa em que a chamada foi feita (`TenantUrl::base()`); o n8n volta à API por esse endereço.
+- `access_key` é emitida a cada chamada (`AiAccessKeys::issue`), inclusive a cada tentativa do job, e volta em `X-Ai-Access-Key`.
+- Com a IA parada, `TriggerAiReply` não chama o n8n; a simulação chama mesmo com a IA desligada, menos no teto do mês.
 
 #### Filas
 
@@ -250,12 +276,13 @@ Conexão `database`; tabelas `jobs`, `job_batches`, `failed_jobs` no banco centr
 | `DeliverWhatsappMessage` | `whatsapp` | `messageId`, `then` (ids a entregar em seguida, em ordem) | 3; espera 10 s e 60 s; timeout 90 s | mensagem `failed` com "A Meta não respondeu; tente de novo"; segue para a próxima da lista |
 | `ProcessInboundMedia` | `media` | `messageId` | 3; espera 10 s e 60 s | `meta.error` gravado; áudio fica com "Não foi possível transcrever o áudio" |
 | `TriggerAiReply` | `default` | `conversationId`, `messageId` | 3; espera 10 s e 30 s | log "Acionamento da IA falhou depois de todas as tentativas" só com os ids e a classe da exceção; a conversa não é tocada (`ai:watch-replies` avisa a equipe) |
+| `HandOffOpenAiConversations` | `default` | `reason` (`disabled` ou `monthly_cap_reached`) | 3 | cada conversa que não pôde ser transferida vai ao log com o id e a classe da exceção; as outras seguem |
 
 - `DeliverWhatsappMessage` e `ProcessInboundMedia` chamam a Meta com o token da empresa do job, lido na hora da execução.
 - `DeliverWhatsappMessage` só retenta falha que não chegou à Meta (`WhatsappSendFailed::$transient`); recusa ou falta de confirmação marca `failed` sem retentar.
 - Mensagem marcada `meta.delivery.sending` por rodada anterior interrompida não é reenviada: fica `failed` com "Sem confirmação da Meta: confira com o cliente antes de reenviar".
 - Não há fila de mensagens mortas própria além de `failed_jobs`.
-- E-mails de alerta entram na fila por `Mail::...->queue()` (`AiReplyFailedMail`).
+- E-mails de alerta entram na fila por `Mail::...->queue()` (`AiReplyFailedMail`, `AiUsageThresholdMail`).
 
 #### Eventos de tempo real
 

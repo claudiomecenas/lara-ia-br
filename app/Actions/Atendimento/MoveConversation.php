@@ -2,20 +2,27 @@
 
 namespace App\Actions\Atendimento;
 
+use App\Exceptions\Atendimento\ConversationActionNotAllowed;
 use App\Models\Conversation;
 use App\Models\Stage;
+use App\Support\Ai\AiAvailability;
 use Illuminate\Support\Facades\DB;
 
 class MoveConversation
 {
     /**
      * Move an open conversation to the given zero-based position inside the target stage,
-     * resequencing the positions of the source and target stages.
+     * resequencing the positions of the source and target stages. While the AI is stopped, no
+     * conversation of the team enters a stage it answers.
      */
     public function handle(Conversation $conversation, Stage $targetStage, int $position): void
     {
         if (! $conversation->isOpen()) {
             return;
+        }
+
+        if ($targetStage->handled_by_ai && ! $conversation->isHandledByAi() && AiAvailability::isStopped()) {
+            throw new ConversationActionNotAllowed('A IA está parada: não é possível mover a conversa para a etapa da IA');
         }
 
         DB::transaction(function () use ($conversation, $targetStage, $position): void {

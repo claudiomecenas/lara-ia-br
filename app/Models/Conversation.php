@@ -6,6 +6,7 @@ use App\Enums\DeliveryStatus;
 use App\Enums\MessageType;
 use App\Models\Scopes\NotSimulated;
 use App\Observers\ConversationObserver;
+use App\Support\Ai\AiSettings;
 use App\Support\LocalTime;
 use Carbon\CarbonImmutable;
 use Database\Factories\ConversationFactory;
@@ -483,6 +484,18 @@ class Conversation extends Model
     }
 
     /**
+     * Open conversations in a stage the AI answers.
+     *
+     * @param  Builder<Conversation>  $query
+     */
+    #[Scope]
+    protected function openWithAi(Builder $query): void
+    {
+        $query->whereNull('closed_at')
+            ->whereHas('stage', fn (Builder $stage) => $stage->where('handled_by_ai', true));
+    }
+
+    /**
      * Open conversations without an attendant that already left the AI stage.
      *
      * @param  Builder<Conversation>  $query
@@ -540,7 +553,7 @@ class Conversation extends Model
     }
 
     /**
-     * Open conversations with the AI whose lead has waited longer than `services.ai.reply_alert_minutes`
+     * Open conversations with the AI whose lead has waited longer than the company's `replyAlertMinutes`
      * (but less than a day, so old ones parked in the stage are not swept in), not warned about yet; after a
      * request of the team the AI gets the same time again.
      *
@@ -549,7 +562,7 @@ class Conversation extends Model
     #[Scope]
     protected function awaitingAiReplyTooLong(Builder $query): void
     {
-        $limit = now()->subMinutes(max(1, (int) config('services.ai.reply_alert_minutes')));
+        $limit = now()->subMinutes(AiSettings::current()->replyAlertMinutes);
 
         $query->whereNull('closed_at')
             ->whereHas('stage', fn (Builder $stage) => $stage->where('handled_by_ai', true))
@@ -673,5 +686,36 @@ class Conversation extends Model
             'last_message_at' => $message->created_at,
             'awaiting_reply_since' => $awaitingSince,
         ])->save();
+    }
+
+    /**
+     * A reply of the AI did not reach the lead: while she attends and it is her last one, the lead waits again,
+     * from now on (or since the message they wrote meanwhile). Call with the conversation locked.
+     */
+    public function recordAiReplyFailure(Message $reply): void
+    {
+        if (! $this->isOpen() || ! $this->isHandledByAi() || $this->awaiting_reply_since !== null || $this->hasMessageAfter($reply, MessageType::Ai)) {
+            return;
+        }
+
+        $this->forceFill(['awaiting_reply_since' => now()])->save();
+    }
+
+    /**
+     * A failed reply of the AI goes out again: the wait its failure opened ends. The wait for the team, and the one
+     * of a newer message or reply, stay. Call with the conversation locked.
+     */
+    public function recordAiReplyRetry(Message $reply): void
+    {
+        if (! $this->isHandledByAi() || $this->awaiting_reply_since === null || $this->hasMessageAfter($reply, MessageType::Inbound, MessageType::Ai)) {
+            return;
+        }
+
+        $this->forceFill(['awaiting_reply_since' => null])->save();
+    }
+
+    private function hasMessageAfter(Message $message, MessageType ...$types): bool
+    {
+        return $this->messages()->whereIn('type', $types)->where('id', '>', $message->id)->exists();
     }
 }

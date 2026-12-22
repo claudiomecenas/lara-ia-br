@@ -8,6 +8,7 @@ use App\Models\Contact;
 use App\Models\Conversation;
 use App\Models\Simulation;
 use App\Models\Stage;
+use App\Models\Tenant;
 
 beforeEach(function () {
     $this->action = app(StartSimulation::class);
@@ -78,4 +79,27 @@ it('refuses without an active ai stage', function () {
         ->toThrow(ConversationActionNotAllowed::class, 'Nenhuma etapa da IA ativa');
     expect(Simulation::query()->count())->toBe(0)
         ->and(Contact::query()->count())->toBe(0);
+});
+
+it('refuses at the monthly cap, saying which cap, with the AI on or off', function (bool $aiOn) {
+    $aiOn ? turnAiOn() : turnAiOff();
+    $company = Tenant::query()->findOrFail('principal');
+    setAiCap($company, 10);
+    setAiUsage($company, 10);
+    Stage::factory()->create(['handled_by_ai' => true]);
+
+    expect(fn () => $this->action->handle(loginAsAttendant(), SimulationMode::New))
+        ->toThrow(ConversationActionNotAllowed::class, 'A IA atingiu o teto mensal de 10 mensagens');
+    expect(Simulation::query()->count())->toBe(0)
+        ->and(Contact::query()->count())->toBe(0);
+})->with(['AI on' => true, 'AI off' => false]);
+
+it('starts with the AI off while the cap is not reached', function () {
+    turnAiOff();
+    $company = Tenant::query()->findOrFail('principal');
+    setAiCap($company, 10);
+    setAiUsage($company, 9);
+    Stage::factory()->create(['handled_by_ai' => true]);
+
+    expect($this->action->handle(loginAsAttendant(), SimulationMode::New)->isOpen())->toBeTrue();
 });

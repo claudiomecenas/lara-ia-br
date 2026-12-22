@@ -93,3 +93,23 @@ it('leaves simulated conversations alone', function () {
 
     expect(Conversation::withSimulations()->findOrFail($simulated->id)->isOpen())->toBeTrue();
 });
+
+it('keeps a conversation whose last reply of the AI did not reach the lead', function (string $status) {
+    $stage = Stage::factory()->handledByAi()->create();
+    $conversation = silentConversation($stage, 25);
+    Message::factory()->for($conversation)->ai()->create(['created_at' => now()->subHours(25), 'delivery_status' => $status]);
+
+    $this->artisan('ai:close-silent')->expectsOutput('Fechadas: 0')->assertSuccessful();
+
+    expect($conversation->refresh()->isOpen())->toBeTrue();
+})->with(['failed', 'pending']);
+
+it('closes a conversation whose last reply of the AI was delivered', function (string $status) {
+    $stage = Stage::factory()->handledByAi()->create();
+    $conversation = silentConversation($stage, 25);
+    Message::factory()->for($conversation)->ai()->create(['created_at' => now()->subHours(25), 'delivery_status' => $status]);
+
+    $this->artisan('ai:close-silent')->expectsOutput('Fechadas: 1')->assertSuccessful();
+
+    expect($conversation->refresh()->isOpen())->toBeFalse();
+})->with(['sent', 'delivered', 'read']);

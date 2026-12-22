@@ -2,13 +2,15 @@
 
 namespace App\Services\N8n;
 
+use App\Support\Ai\AiAccessKeys;
 use App\Support\TenantUrl;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 
 /**
  * Calls the n8n webhook with the platform secret (one for every company) and the address of the company the
- * call is made in. The API secret of a company is never sent to the n8n.
+ * call is made in. The API secret of a company is never sent to the n8n: each call carries its own access key,
+ * short-lived and tied to the conversation.
  */
 final class HttpN8nClient implements N8nClient
 {
@@ -36,8 +38,9 @@ final class HttpN8nClient implements N8nClient
     }
 
     /**
-     * The address of the company is read at the time of the call: the client may outlive the company it was
-     * resolved in (worker, schedule).
+     * The address of the company is read and the access key is issued at the time of the call: the client may
+     * outlive the company it was resolved in (worker, schedule), and a new try never reuses a key. The key goes
+     * only in the body, so no exception may carry what was sent.
      */
     private function post(int $conversationId, int $messageId): void
     {
@@ -45,6 +48,7 @@ final class HttpN8nClient implements N8nClient
             'conversation_id' => $conversationId,
             'message_id' => $messageId,
             'company_url' => TenantUrl::base(),
+            AiAccessKeys::BODY_FIELD => AiAccessKeys::issue($conversationId),
         ];
 
         try {

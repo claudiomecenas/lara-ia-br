@@ -86,7 +86,8 @@ class PublishAiWorkflow extends Command
 
         $unmatched = [];
         $nodes = array_map(function (array $node) use ($credentials, $configurations, $knownCredentials, &$unmatched): array {
-            if ($credentials->has($node['name'])) {
+            // Only a node that uses a credential here gets one: what n8n still has on the others is dropped.
+            if (is_array($node['credentials'] ?? null) && $credentials->has($node['name'])) {
                 $node['credentials'] = $credentials->get($node['name']);
             } elseif (is_array($node['credentials'] ?? null)) {
                 foreach ($node['credentials'] as $type => $credential) {

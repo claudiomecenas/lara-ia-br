@@ -20,6 +20,14 @@ test('nobody opens, changes nor deletes a company', function (string $ability) {
         ->and($policy->{$ability}(new User, new Tenant))->toBeFalse();
 })->with(['view', 'update', 'delete', 'forceDelete', 'restore']);
 
+test('only a person of the platform changes the cap of the AI of a company', function () {
+    $policy = new TenantPolicy;
+
+    expect($policy->updateAiCap(new PlatformUser, new Tenant))->toBeTrue()
+        ->and($policy->updateAiCap(new User, new Tenant))->toBeFalse()
+        ->and(Gate::forUser(loginAsSuperAdmin())->allows('updateAiCap', new Tenant))->toBeFalse();
+});
+
 test('nobody deletes companies in bulk', function () {
     $policy = new TenantPolicy;
 

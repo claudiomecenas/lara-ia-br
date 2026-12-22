@@ -8,7 +8,7 @@ it('maps labels, levels and initial permissions', function () {
         ->and(UserRole::Manager)->label()->toBe('Gerente')->level()->toBe(20)
         ->permissions()->toBe([Permission::DeleteRecords, Permission::ManageUsers, Permission::ViewRoles, Permission::TeachAi, Permission::ExportContacts, Permission::MergeContacts])
         ->and(UserRole::Administrator)->label()->toBe('Administrador')->level()->toBe(30)
-        ->permissions()->toBe([Permission::DeleteRecords, Permission::ManageUsers, Permission::ViewRoles, Permission::ManageRoles, Permission::ManageWhatsapp, Permission::TeachAi, Permission::ExportContacts, Permission::MergeContacts, Permission::ConfigureWhatsapp])
+        ->permissions()->toBe([Permission::DeleteRecords, Permission::ManageUsers, Permission::ViewRoles, Permission::ManageRoles, Permission::ManageWhatsapp, Permission::TeachAi, Permission::ExportContacts, Permission::MergeContacts, Permission::ConfigureWhatsapp, Permission::ConfigureAi])
         ->and(UserRole::SuperAdmin->value)->toBe('super_admin')
         ->and(UserRole::SuperAdmin)->label()->toBe('Super Admin')->level()->toBe(40)
         ->permissions()->toBe(Permission::cases());
@@ -25,7 +25,7 @@ it('labels permissions in portuguese', function () {
         ->and(Permission::ManageRoles->label())->toBe('Criar, editar e excluir papéis');
 });
 
-it('has nine permissions, the eight older ones with the values they always had', function () {
+it('has ten permissions, the eight older ones with the values they always had', function () {
     expect(array_map(fn (Permission $permission): string => $permission->value, Permission::cases()))->toBe([
         'excluir_registros',
         'gerenciar_usuarios',
@@ -36,6 +36,7 @@ it('has nine permissions, the eight older ones with the values they always had',
         'exportar_contatos',
         'unir_contatos',
         'configurar_whatsapp',
+        'configurar_ia',
     ])
         ->and(Permission::ConfigureWhatsapp->label())->toBe('Configurar a conta do WhatsApp da empresa')
         ->and(Permission::ManageWhatsapp->label())->toBe('Cadastrar números e modelos do WhatsApp');

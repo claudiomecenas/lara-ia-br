@@ -28,6 +28,8 @@ class MessageResource extends JsonResource
             'author' => $this->type === MessageType::Note ? ($this->isAiGuidance() ? 'team' : 'ai') : null,
             'media_id' => $this->mediaId(),
             'reply_to' => $this->replyToPayload(),
+            // Replies of the AI only, so she does not take one that failed for read; null in the other types.
+            'delivery_status' => $this->type === MessageType::Ai ? $this->delivery_status?->value : null,
             'created_at' => $this->created_at?->toIso8601String(),
         ];
     }

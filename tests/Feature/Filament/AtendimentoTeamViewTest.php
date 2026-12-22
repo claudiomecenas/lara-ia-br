@@ -61,7 +61,7 @@ it('the team view has a column for the unassigned, the AI and one per person', f
     ($this->card)($this->logistica, 'Lead Bia', $this->bia);
     ($this->card)($this->atendimento, 'Lead Davi Fechado', $davi, ['closed_at' => now()]);
     ($this->card)($this->sdr, 'Lead Novo');
-    config(['services.n8n.ai_name' => 'Zeta']);
+    useAiConfiguration(['name' => 'Zeta']);
 
     $columns = ($this->team)()->instance()->teamColumns;
 

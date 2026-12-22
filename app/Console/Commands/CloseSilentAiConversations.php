@@ -3,9 +3,11 @@
 namespace App\Console\Commands;
 
 use App\Actions\Atendimento\CloseConversationByAi;
+use App\Enums\DeliveryStatus;
 use App\Enums\MessageType;
 use App\Exceptions\Atendimento\ConversationActionNotAllowed;
 use App\Models\Conversation;
+use App\Support\Ai\AiSettings;
 use App\Support\AiClosingReasons;
 use App\Support\LocalTime;
 use Illuminate\Console\Attributes\Description;
@@ -18,9 +20,10 @@ class CloseSilentAiConversations extends Command
 {
     public function handle(CloseConversationByAi $close): int
     {
-        $limit = now()->utc()->subHours((int) config('services.ai.silence_hours'));
+        $ai = AiSettings::current();
+        $limit = now()->utc()->subHours($ai->silenceHours);
         $timezone = LocalTime::timezone();
-        $aiName = (string) config('services.n8n.ai_name');
+        $aiName = $ai->name;
         $closed = 0;
 
         try {
@@ -44,6 +47,12 @@ class CloseSilentAiConversations extends Command
                     ->first();
 
                 if ($last === null || $last->type !== MessageType::Ai || $last->created_at->greaterThanOrEqualTo($limit)) {
+                    return;
+                }
+
+                // A reply that failed or never left did not reach the lead: the silence is not theirs, so the
+                // conversation stays open for the team, who the watcher already warned.
+                if (in_array($last->delivery_status, [DeliveryStatus::Failed, DeliveryStatus::Pending], true)) {
                     return;
                 }
 

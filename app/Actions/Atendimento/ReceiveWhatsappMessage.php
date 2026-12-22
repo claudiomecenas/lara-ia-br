@@ -14,6 +14,7 @@ use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\Stage;
 use App\Models\WhatsappNumber;
+use App\Support\Ai\AiAvailability;
 use App\Support\InboundResult;
 use App\Support\InboundWhatsappMessage;
 use App\Support\PhoneNormalizer;
@@ -22,8 +23,9 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Register one WhatsApp message from the Meta webhook: find or create the contact by phone,
- * use the open conversation or open a new one in the AI stage, record the message and queue
- * the media download. Delivered twice (same wamid), it answers with what was already stored.
+ * use the open conversation or open a new one (in the AI stage or, while the AI is stopped, in the
+ * first human one), record the message and queue the media download. Delivered twice (same wamid),
+ * it answers with what was already stored.
  */
 class ReceiveWhatsappMessage
 {
@@ -166,10 +168,17 @@ class ReceiveWhatsappMessage
         ]);
     }
 
+    /**
+     * The AI stage; while the AI is stopped, the first human one. Without the preferred stage the other one
+     * serves: the message of the lead is never lost.
+     */
     private function stageForNewConversation(): Stage
     {
-        return Stage::aiStage()
-            ?? Stage::firstHumanStage()
+        $stage = AiAvailability::isStopped()
+            ? Stage::firstHumanStage() ?? Stage::aiStage()
+            : Stage::aiStage() ?? Stage::firstHumanStage();
+
+        return $stage
             ?? throw new ConversationActionNotAllowed('Nenhuma etapa ativa para receber a conversa');
     }
 }

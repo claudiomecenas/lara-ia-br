@@ -3,13 +3,14 @@
 use App\Enums\SimulationMode;
 use App\Models\Contact;
 use App\Models\Conversation;
+use App\Models\Message;
 use App\Models\Simulation;
 use App\Models\Stage;
 use App\Models\WhatsappNumber;
 
 beforeEach(function () {
     useIntegrationSecret();
-    config(['services.n8n.ai_name' => 'Zeta']);
+    useAiConfiguration(['name' => 'Zeta']);
     $this->sdr = Stage::factory()->handledByAi()->create(['name' => 'SDR', 'position' => 0]);
     Stage::factory()->create(['name' => 'ATENDIMENTO', 'position' => 1]);
 });
@@ -24,7 +25,9 @@ it('serves a simulated conversation to the integration api', function () {
         ->assertJsonPath('conversation.id', $simulation->conversation_id)
         ->assertJsonPath('conversation.is_simulation', true);
 
-    $this->withHeaders(integrationHeaders())->postJson("/api/integrations/conversations/{$simulation->conversation_id}/ai-messages", ['body' => 'Oi!'])
+    $inbound = Message::factory()->create(['conversation_id' => $simulation->conversation_id]);
+
+    $this->withHeaders(integrationHeaders())->postJson("/api/integrations/conversations/{$simulation->conversation_id}/ai-messages", ['body' => 'Oi!', 'message_id' => $inbound->id])
         ->assertCreated()
         ->assertJsonPath('message.body', 'Oi!');
 });

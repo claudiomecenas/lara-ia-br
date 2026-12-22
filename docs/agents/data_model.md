@@ -10,24 +10,25 @@
 
 #### Banco central
 
-Migrations em `database/migrations` (6 arquivos), aplicadas por `migrate`.
+Migrations em `database/migrations` (8 arquivos), aplicadas por `migrate`.
 
 | Tabela | Colunas | Notas |
 |---|---|---|
-| `tenants` | `id` string PK (o subdomínio), `name`, `ready_at` nullable, `data` json nullable, timestamps | `App\Models\Tenant`; só empresa com `ready_at` responde (escopo `ready`) |
+| `tenants` | `id` string PK (o subdomínio), `name`, `ready_at` nullable, `ai_monthly_cap` unsigned int nullable, `data` json nullable, timestamps | `App\Models\Tenant`; só empresa com `ready_at` responde (escopo `ready`). `ai_monthly_cap`: teto mensal de mensagens da IA; nulo vale o padrão da plataforma (`AI_MONTHLY_CAP_DEFAULT`); gravado só por `SetCompanyAiCap` |
 | `domains` | `id`, `domain` único (255), `tenant_id` FK → `tenants.id` (cascata em update e delete), timestamps | 1 domínio por empresa: `subdominio.dominio-do-produto` |
 | `whatsapp_number_owners` | `id`, `phone_number_id` (40) único, `tenant_id` FK → `tenants.id` (cascata em update e delete), timestamps | `App\Models\WhatsappNumberOwner`; de qual empresa é cada id de número da Meta. Gravada só por `App\Support\WhatsappNumberRegistry` (sempre para a empresa iniciada), dentro das Actions de número; o índice único decide a corrida entre duas empresas. Nenhuma tela a lê e ela não escolhe a empresa da mensagem (o host escolhe); `HandleMetaWebhook` lê por `isTakenByAnother` para recusar número de outra empresa |
 | `platform_users` | `id`, `name` (255), `email` (255) único, `password` (hash), `app_authentication_secret` text nullable (cifrado), timestamps | `App\Models\PlatformUser`; pessoas da plataforma, criadas por `platform:user` e reabertas por `platform:user-reset`. E-mail em minúsculas e sem espaços nas pontas (mutator). Sem `remember_token` e sem códigos de recuperação |
+| `ai_usages` | `id`, `tenant_id` FK → `tenants.id` (cascata em update e delete), `month` char(7) (`2026-12`), `messages` unsigned int, `input_tokens` e `output_tokens` unsigned bigint, `warned_80_at` e `warned_100_at` nullable, timestamps; único `(tenant_id, month)` | `App\Models\AiUsage`; uso da IA de cada empresa por mês, no fuso dela. Gravada só por `App\Support\Ai\AiUsageMeter`, com soma num comando só (`insert ... on conflict do update`) |
 | `sessions` | a mesma estrutura da tabela das empresas | só sessões do domínio central (painel `/plataforma`); `user_id` é o id em `platform_users` |
 | `jobs` | `id`, `queue` (índice), `payload`, `attempts`, `reserved_at`, `available_at`, `created_at` | fila de todas as empresas |
 | `job_batches` | `id` string PK, `name`, contadores, `failed_job_ids`, `options`, datas | |
 | `failed_jobs` | `id`, `uuid` único, `connection`, `queue`, `payload`, `exception`, `failed_at` | |
 
-- Não existe tabela `users`, de papéis nem de permissões no banco central; `platform_users` e a `sessions` central não existem nos bancos de empresa (cada empresa tem a sua `sessions`).
+- Não existe tabela `users`, de papéis nem de permissões no banco central; `platform_users`, `ai_usages` e a `sessions` central não existem nos bancos de empresa (cada empresa tem a sua `sessions`).
 
 #### Banco da empresa
 
-Migrations em `database/migrations/tenant` (20 arquivos, 1 por tabela), aplicadas por `tenants:migrate` e por `CreateTenant`; a última chama `InitialContent::install()`.
+Migrations em `database/migrations/tenant` (21 arquivos, 1 por tabela), aplicadas por `tenants:migrate` e por `CreateTenant`; a última chama `InitialContent::install()`.
 
 #### `contacts` — `App\Models\Contact`
 
@@ -119,13 +120,18 @@ Migrations em `database/migrations/tenant` (20 arquivos, 1 por tabela), aplicada
 | `wamid` | string(100) nullable único | id da Meta; chave de idempotência |
 | `media_path`, `media_mime` | string nullable | arquivo no disco `s3`, pasta `whatsapp/<conversa>/` |
 | `meta` | json nullable | `note`, `template`, `delivery`, `transcription`, `filename`, `caption`, `error` |
-| `delivery_status` | string(20) nullable | `pending`, `sent`, `delivered`, `read`, `failed`; nulo quando nada é enviado |
+| `delivery_status` | string(20) nullable | `pending`, `sent`, `delivered`, `read`, `failed`; mensagens da equipe e da IA; nulo em simulação e na mensagem da equipe em empresa sem token |
 | `delivery_error` | string(500) nullable | |
 | `whatsapp_number_id` | FK → `whatsapp_numbers` nullable | número por onde chegou |
 | `reply_to_message_id` | FK → `messages` nullable, índice | mensagem citada |
 
 - Índice `(conversation_id, id)`.
 - Marcas de nota em `meta.note`: `team`, `transfer`, `email_alert`, `phone_alert`.
+
+#### `ai_access_keys` — `App\Models\AiAccessKey`
+
+- `conversation_id` FK (cascata), `key_hash` char(64) único (SHA-256; a chave em claro não é gravada), `expires_at` (índice), `recorded_message_id` FK → `messages` nullable (`nullOnDelete`; a resposta gravada com a chave, no máximo uma), `created_at`.
+- Emitida e lida só por `App\Support\Ai\AiAccessKeys`; vale 10 minutos; as vencidas há mais de 10 minutos são apagadas a cada emissão.
 
 #### Demais entidades
 
@@ -142,7 +148,7 @@ Migrations em `database/migrations/tenant` (20 arquivos, 1 por tabela), aplicada
 | `quick_messages` | `QuickMessage` | `title` (80) único, `body`, `images` json (até 5, pasta `quick-messages/`), `is_active`, `created_by_user_id` |
 | `ai_knowledge` | `AiKnowledge` | `title` (100) único por `lower(title)`, `keywords` (300), `content`, `status` (`testing`, `active`, `inactive`; padrão `testing`), `expires_on` date, `created_by_user_id`, `updated_by_user_id` |
 | `team_board_columns` | — | `key` (20) PK, `position` |
-| `settings` | `Setting` | `key` único, `value` text; lida e gravada só por `TenantSettings` (`integration_secret` cifrado, `display_timezone`, `whatsapp_business_account_id`, `whatsapp_token` cifrado, `whatsapp_app_secret` cifrado, `whatsapp_verify_token`) |
+| `settings` | `Setting` | `key` único, `value` text; lida e gravada só por `TenantSettings` (`integration_secret` cifrado, `display_timezone`, `whatsapp_business_account_id`, `whatsapp_token` cifrado, `whatsapp_app_secret` cifrado, `whatsapp_verify_token`; da IA: `ai_enabled`, `ai_name`, `ai_segment`, `ai_style` json, `ai_functions` json, `ai_handoff_stage_id`, `ai_company_text`, `ai_business_hours`, `ai_google_reviews_url`, `ai_silence_hours`, `ai_reply_alert_minutes`, `ai_reply_alert_emails`) |
 
 ### Storage
 
@@ -167,7 +173,7 @@ Migrations em `database/migrations/tenant` (20 arquivos, 1 por tabela), aplicada
 - Cache de permissões do spatie: chave própria por empresa, `spatie.permission.cache.tenant.<id>` (`TenancyServiceProvider::permissionCacheKey`), e a coleção em memória é descartada quando a empresa começa ou termina.
 - Limiter da API: chave `integrations:<empresa>:<ip>` (`AppServiceProvider`).
 - Em memória por requisição ou job: fuso lido (`LocalTime`, binding `scoped`), eventos pendentes (`Realtime`, `scoped`).
-- O segredo da API e as credenciais do WhatsApp nunca vão para o cache: `TenantSettings` lê o banco a cada chamada.
+- O segredo da API, as credenciais do WhatsApp, a configuração e o uso da IA e as chaves de acesso nunca vão para o cache: o banco é lido a cada chamada.
 - Suíte: Redis no banco 15 (`phpunit.xml`), esvaziado só por `Tests\Support\TestCache::flush()`.
 
 ## Related documents

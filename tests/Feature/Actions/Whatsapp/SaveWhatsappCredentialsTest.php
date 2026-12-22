@@ -31,7 +31,7 @@ it('saves the account alone when the company has no token and no app secret yet'
     app(SaveWhatsappCredentials::class)->handle('200000000000001', null, null);
 
     expect(savedWhatsappCredentials())->toBe(['account' => '200000000000001', 'token' => null, 'secret' => null])
-        ->and(Setting::query()->count())->toBe(1);
+        ->and(Setting::query()->whereNot('key', TenantSettings::AI_ENABLED)->count())->toBe(1);
 });
 
 it('keeps the stored token and app secret when they come empty, changing only the account', function (?string $empty) {

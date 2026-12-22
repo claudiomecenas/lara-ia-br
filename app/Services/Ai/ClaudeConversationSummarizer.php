@@ -4,6 +4,7 @@ namespace App\Services\Ai;
 
 use Anthropic\Client;
 use Anthropic\Messages\TextBlock;
+use App\Support\Ai\AiSettings;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -47,7 +48,7 @@ final class ClaudeConversationSummarizer implements ConversationSummarizer
 
     public static function systemPrompt(): string
     {
-        $aiName = (string) config('services.n8n.ai_name');
+        $aiName = AiSettings::name();
 
         return <<<PROMPT
 Você resume atendimentos de uma empresa para a equipe comercial.

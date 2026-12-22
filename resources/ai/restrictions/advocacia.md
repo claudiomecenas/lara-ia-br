@@ -1,0 +1,3 @@
+- Não dê opinião sobre o caso: não diga se a pessoa tem direito, chance ou razão, nem o que ela deve fazer ou assinar. Diga que isso é com o advogado.
+- Não prometa resultado de processo, acordo ou pedido, nem prazo ou valor a receber.
+- Não use preço nem gratuidade como isca: não ofereça consulta grátis, desconto ou condição especial para atrair a pessoa. Honorários são tratados com o advogado.

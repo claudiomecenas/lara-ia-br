@@ -12,6 +12,7 @@ use App\Http\Requests\Api\Integrations\HandoffRequest;
 use App\Http\Resources\Integrations\ConversationStateResource;
 use App\Http\Resources\Integrations\MessageResource;
 use App\Models\Conversation;
+use App\Support\Ai\AiSettings;
 use App\Support\AiMessageBudget;
 use Illuminate\Http\JsonResponse;
 
@@ -28,7 +29,7 @@ class ConversationController extends Controller
     public function storeAiMessage(AiMessageRequest $request, int $conversation, RecordAiMessage $recordAiMessage): JsonResponse
     {
         $conversation = $this->find($conversation);
-        $message = $recordAiMessage->handle($conversation, $request->body(), $this->aiName(), $request->wamid());
+        $message = $recordAiMessage->handle($conversation, $request->body(), $this->aiName(), $request->wamid(), $request->context());
 
         return response()->json([
             'message' => MessageResource::make($message)->resolve(),
@@ -63,6 +64,6 @@ class ConversationController extends Controller
 
     private function aiName(): string
     {
-        return (string) config('services.n8n.ai_name');
+        return AiSettings::name();
     }
 }

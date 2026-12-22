@@ -11,7 +11,7 @@ use Livewire\Livewire;
 
 beforeEach(function () {
     CarbonImmutable::setTestNow('2026-11-23 12:00:00');
-    config(['services.n8n.ai_name' => 'Zeta']);
+    useAiConfiguration(['name' => 'Zeta']);
     loginAsAttendant();
     $this->sdr = Stage::factory()->handledByAi()->create();
     $this->failed = fn (string $name, int $minutes) => Conversation::factory()->for($this->sdr)

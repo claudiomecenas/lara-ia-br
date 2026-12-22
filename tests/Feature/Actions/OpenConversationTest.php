@@ -50,3 +50,24 @@ it('refuses to open a conversation for a trashed contact', function () {
 
     expect(Conversation::query()->count())->toBe(0);
 });
+
+it('refuses to open a conversation in the stage of the AI while the AI is stopped', function () {
+    turnAiOff();
+    $contact = Contact::factory()->create();
+
+    expect(fn () => app(OpenConversation::class)->handle($contact, Stage::factory()->handledByAi()->create(), stageChosenByTeam: true))
+        ->toThrow(ConversationActionNotAllowed::class, 'A IA está parada');
+    expect(Conversation::query()->where('contact_id', $contact->id)->exists())->toBeFalse();
+
+    expect(app(OpenConversation::class)->handle($contact, Stage::factory()->create(), stageChosenByTeam: true)->isOpen())->toBeTrue();
+});
+
+it('opens a conversation in the stage of the AI while the AI answers, or when the stage is not the team\'s pick', function () {
+    $stage = Stage::factory()->handledByAi()->create();
+
+    turnAiOn();
+    expect(app(OpenConversation::class)->handle(Contact::factory()->create(), $stage, stageChosenByTeam: true)->stage_id)->toBe($stage->id);
+
+    turnAiOff();
+    expect(app(OpenConversation::class)->handle(Contact::factory()->create(), $stage)->stage_id)->toBe($stage->id);
+});

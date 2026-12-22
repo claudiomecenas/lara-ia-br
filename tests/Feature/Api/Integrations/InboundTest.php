@@ -122,7 +122,7 @@ it('answers a message to the ai with the knowledge in force', function () {
 });
 
 it('answers a message to the ai with the ai block and without the old key', function () {
-    config(['services.n8n.ai_name' => 'Assistente', 'services.ai.business_hours' => 'de segunda a sexta, das 9h às 18h']);
+    useAiConfiguration(['name' => 'Assistente', 'businessHours' => 'de segunda a sexta, das 9h às 18h']);
 
     $response = ($this->inbound)(metaValue([textMessage('Olá')]))->assertOk();
 

@@ -67,12 +67,13 @@ function isolatedMetaTextValue(string $wamid, string $body): array
 }
 
 /**
- * Prepares a company to receive the webhook: its own application secret and the stage of the AI.
+ * Prepares a company to receive the webhook: its own application secret, the AI on and its stage.
  */
 function arrangeWebhookCompany(Tenant $tenant, string $appSecret): void
 {
     inTenant($tenant, function () use ($appSecret): void {
         useWhatsappAppSecret($appSecret);
+        turnAiOn();
         Stage::factory()->handledByAi()->create(['name' => 'SDR']);
     });
 }
@@ -158,7 +159,9 @@ test('the AI trigger of a carries the address of a', function () {
             'conversation_id' => $message->conversation_id,
             'message_id' => $message->id,
             'company_url' => TenantUrl::base($this->a),
+            'access_key' => $calls[0]['access_key'],
         ])
+        ->and($calls[0]['access_key'])->toBeString()->not->toBeEmpty()
         ->and($calls->filter(fn (Request $call): bool => $call['company_url'] === TenantUrl::base($this->b)))->toHaveCount(0)
         ->and(webhookCountsIn($this->b)['messages'])->toBe(0);
 });

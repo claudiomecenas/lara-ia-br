@@ -21,7 +21,7 @@ it('opens the simulator for an attendant', function () {
 });
 
 it('keeps the fixed label whatever name the AI answers by', function () {
-    config(['services.n8n.ai_name' => 'Zeta']);
+    useAiConfiguration(['name' => 'Zeta']);
     loginAsAttendant();
 
     expect(AiSimulator::getNavigationLabel())->toBe('Simulador da IA');
@@ -29,7 +29,7 @@ it('keeps the fixed label whatever name the AI answers by', function () {
 });
 
 it('sits, with the simulations, in the menu group named after the configured AI', function () {
-    config(['services.n8n.ai_name' => 'Zeta']);
+    useAiConfiguration(['name' => 'Zeta']);
     loginAsAttendant();
 
     expect(AiSimulator::getNavigationGroup())->toBe('Zeta')
