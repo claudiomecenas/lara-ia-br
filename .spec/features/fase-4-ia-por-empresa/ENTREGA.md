@@ -30,6 +30,7 @@ A última rodada registrada na fase 3 levou 542,25 s com 3.287 testes. A diferen
 | Fase 5 (T14 a T16) | a preencher | a preencher com o portão 2 do ralph | a preencher |
 | Fase 6 (T17 a T19) | 3.664 | 685,0 s (portão 2, primeira tentativa: 1 falha, ver nota) | -161,7 s |
 | Fase 7 (T20) | a preencher | a preencher com o portão 2 do ralph | a preencher |
+| Fase 8 (T21 e T22) | a preencher | a preencher com o portão 2 do ralph | a preencher |
 
 Nota da fase 1: a suíte inteira rodou uma vez na sessão, para a linha de base. Depois das mudanças ela **não** rodou de novo: a instrução do orquestrador (ralph) proíbe, porque o portão 2 dele a roda logo depois da sessão, antes do commit da fase; a duração sai de lá. Rodaram juntos os arquivos da fase e os que cobrem o código alterado (`tests/Feature/Config`, `Docs`, `Console` e `Api` inteiros, os de configuração, conversa, quadro, Simulador, resumo e sinos, e onze arquivos de `tests/Tenancy`, com `IsolationMatrixTest`, `WhatsappIsolationMatrixTest` e `ScheduleIsolationTest`): 692 testes, 4.904 afirmações, todos verdes em 152,8 s. PHPStan com 0 erros, Pint sem ajuste e `npm run build` com código 0.
 
@@ -140,6 +141,30 @@ Decisões de construção da fase 7, além do plano:
 - "Desligar a IA" sempre pede confirmação, também sem conversa aberta com a IA.
 - O uso do mês aparece para quem abre a tela (`configurar_ia`), mesmo num papel abaixo de Administrador, que não vê o sino.
 - O link do Simulador só aparece para quem pode abri-lo.
+
+Nota da fase 8: a suíte inteira **não** rodou na sessão, pela mesma instrução do orquestrador; a duração sai do portão 2 dele. Rodaram os arquivos da fase e os que cobrem o que mudou: `tests/Feature/Docs`, `Config`, `Api` e `Support/Ai` inteiros, `PublishAiWorkflowTest.php` e `TriggerAiReplyTest.php` (464 testes, 3.591 afirmações, todos verdes em 52,7 s). PHPStan com 0 erros e Pint sem ajuste. Nenhuma view mudou, então não houve `npm run build`.
+
+Nada foi lido nem publicado no n8n, e **o fluxo novo nunca rodou num n8n de verdade**. Os nós de código ("Montar pedido", "Decidir", "Validar resposta") e as expressões de "Gravar resposta" e "Resposta velha?" foram executados à parte no Node, com dados inventados, e deram o esperado. O formato do erro que "Resposta velha?" lê foi conferido no código público do n8n (versão 1.100.0), não na instalação do dono: vale testar esse caso na publicação.
+
+Decisões de construção da fase 8, além do plano:
+
+- **`ai:publish-workflow` mudou, e não estava na lista de arquivos.** Ele copiava para cada nó a credencial que o nó de mesmo nome tem no n8n. Sem o ajuste, a publicação religaria `Atendimento (X-Integration-Secret)` aos nós da API. Agora nó sem credencial no arquivo é publicado sem nenhuma. O comando não foi rodado; só os testes, com o HTTP falso.
+- **Tokens:** o fluxo soma todas as chamadas ao modelo da execução (a repetição também gasta). Na Anthropic, a entrada inclui o cache lido e gravado, como a OpenAI já conta. Turno que termina em "Handoff por falha da IA" não grava resposta, então os tokens dele não entram no uso.
+- **Mídia:** o arquivo agora vem do sistema, que o baixa da Meta num job. Se o job ainda não terminou, a rota responde 404; o nó "Mídia: ler da API" tenta 3 vezes, com 3 s de intervalo, e depois segue sem o arquivo.
+- **Recusa por resposta velha:** o nó novo "Resposta velha?" recebe a saída de erro de "Gravar resposta". Só `stale_reply` termina sem erro; a 409 sem `reason` (a equipe assumiu nesse instante) continua indo a "Erro".
+- A linha da resposta da IA que falhou no envio leva `(envio falho)` no histórico do prompt, a pendência que a fase 4 deixou para T21.
+- Os campos `whatsapp_phone_number_id` e `whatsapp_graph_version` saíram do nó "Configuração", porque nenhum nó os lê.
+- O `timezone` das configurações do `workflow.json` continua `America/Sao_Paulo`: é o do próprio n8n, e nenhum nó depende dele.
+- `docs/api-n8n.md` deixou de apontar para os `openapi.yaml` das fases 0 e 1 como contrato formal: eles descrevem o contrato antigo.
+
+Pendência para T24 (fora dos arquivos de T22, não alterado): ainda descrevem o comportamento antigo
+
+- `docs/envio-whatsapp.md`: linha 11 (a resposta da IA enviada pelo n8n e depois gravada), linha 35 (o token na credencial do n8n), linha 113 (o fluxo envia pelo número da conversa) e linha 115 ("Até a fase 3");
+- `docs/dominio.md`: linha 3 (nome da IA de `services.n8n.ai_name`), linha 96 (`AI_REPLY_ALERT_*`) e linha 113 (a resposta sai pelo n8n);
+- `docs/plataforma.md`: linha 72 (trocar a credencial da empresa no n8n depois de um segredo novo);
+- `docs/agents/project_overview.md`: linha 54 (envio da resposta no n8n).
+
+Ponto que já existia e não foi alterado: os três nós de incidente leem o status em `error.httpCode`. No n8n 1.100.0, a saída de erro do nó HTTP traz esse número em `error.statusCode`, então o incidente deve chegar sem o status. Conferir no primeiro teste real.
 
 ## Testes alterados ou removidos
 
@@ -252,6 +277,36 @@ Nenhum teste foi removido. Dois tiveram a lista esperada mudada, porque o painel
 
 - `tests/Feature/Config/RepositoryAuditTest.php`: a lista das páginas do painel ganhou `AiSettings`.
 - `tests/Feature/Filament/WhatsappTutorialPageTest.php`: o grupo Configurações tinha `WhatsApp` e `Tutorial da Meta`; agora tem também `IA`.
+
+### Fase 8
+
+As linhas são as do arquivo antes desta fase.
+
+`tests/Feature/Docs/AiWorkflowJsonTest.php`, com o comportamento que deixou de existir:
+
+- linha 50 (entrada única): o nó "É simulação?" existia. Agora ele, o do prompt colado, os dois de mídia da Meta e "Enviar WhatsApp" não podem existir.
+- linha 101 (pular o envio na simulação): o fluxo enviava pela Meta e desviava a simulação. Agora "Tem resposta?" vai direto a "Gravar resposta", para todas.
+- linha 113 (cópia do prompt igual a `prompt.md`): o prompt ficava colado num nó. Agora o fluxo lê o campo `prompt` do `GET`.
+- linha 123 (campos de "Configuração"): saíram os dois campos do WhatsApp.
+- linha 144 (valores do bloco `ai`): o fluxo trocava `{{ai.*}}`. Agora o prompt chega com eles trocados.
+- linhas 163, 262, 275 e 370 (textos do prompt): liam o nó do prompt; leem o prompt montado por `PromptBuilder`. As frases da linha 275 e da 370 passaram a ser as da parte fixa, porque as da escola saíram.
+- linha 212 (os quatro nós de mídia): o fluxo pegava a URL e baixava da Meta com `Meta WhatsApp (Bearer)`. Agora lê a rota da API. O retrato de "Mídia: anexar" não mudou.
+- linha 240 (envio pelo número da conversa): o fluxo não envia mais. No lugar, o teste das três credenciais.
+- linhas 248, 319, 326, 351 e 359 (textos de `prompt.md`): o arquivo não tem mais o prompt; valem para o prompt montado. A 319 e a 326 procuram as frases da parte fixa.
+- linha 334 (`wamid` na gravação): não há id da Meta antes de gravar. Agora confere `message_id` e tokens.
+- linha 436 (segredo da API nos nós): os nós usavam `Atendimento (X-Integration-Secret)`. Agora mandam a chave de acesso, lida só do webhook, sem credencial.
+- linha 467 (endereço dos nós da API): a lista ganhou "Mídia: ler da API".
+- linha 517 (fuso fixo): "Montar pedido" usava `America/Sao_Paulo`. Agora usa o `timezone` da API.
+- linha 549 (guia do fluxo): afirmava a IA de uma empresa só e o fuso fixo "até a fase 3". Agora afirma um fluxo para todas, a chave e o fuso da empresa.
+
+Passaram sem mudança, entre outras, a linha 300 (nova conferência antes de gravar), a 286 (os três cortes) e a 528 (os dois segredos nos documentos). Três testes novos: a marca `(envio falho)`, os tokens dos dois provedores e o fim sem erro de `stale_reply`.
+
+Fora da lista do plano:
+
+- `tests/Feature/Console/PublishAiWorkflowTest.php`: três casos usavam `Atendimento (X-Integration-Secret)` e os nós da Meta como exemplo de credencial preservada, reaproveitada ou sem par; passaram a usar as da Anthropic, da OpenAI e da plataforma. Um caso novo prova que nó sem credencial é publicado sem nenhuma.
+- `tests/Feature/Docs/WhatsappDocsTest.php`: a lista de rotas de `docs/api-n8n.md` tinha seis; agora tem sete, com a de mídia.
+
+Novo: `tests/Feature/Docs/AiContractDocsTest.php`.
 
 ## Entrega do motor (fase 9)
 

@@ -46,6 +46,7 @@ function remoteWorkflow(array $overrides = []): array
         'active' => true,
         'nodes' => [
             ['name' => 'Consultar conversa', 'credentials' => ['httpHeaderAuth' => ['id' => '7', 'name' => 'Atendimento (X-Integration-Secret)']]],
+            ['name' => 'Modelo Anthropic', 'credentials' => ['httpHeaderAuth' => ['id' => '8', 'name' => 'Anthropic (x-api-key)']]],
             ['name' => 'Nó que saiu do repositório', 'credentials' => ['httpHeaderAuth' => ['id' => '9', 'name' => 'Outra']]],
             ['name' => 'Configuração', 'parameters' => ['mode' => 'manual', 'assignments' => ['assignments' => [['id' => 'x', 'name' => 'app_url', 'value' => 'https://atende.exemplo.invalido', 'type' => 'string']]], 'includeOtherFields' => true, 'options' => []]],
         ],
@@ -141,12 +142,22 @@ it('puts the repository workflow keeping the credentials chosen in n8n', functio
             && count($body['nodes']) === $count
             && $body['connections'] == $local['connections']
             && $body['settings'] == $local['settings']
-            && $nodes['Consultar conversa']['credentials'] === ['httpHeaderAuth' => ['id' => '7', 'name' => 'Atendimento (X-Integration-Secret)']]
-            && $nodes['Enviar WhatsApp']['credentials'] === ['httpHeaderAuth' => ['name' => 'Meta WhatsApp (Bearer)']]
+            && $nodes['Modelo Anthropic']['credentials'] === ['httpHeaderAuth' => ['id' => '8', 'name' => 'Anthropic (x-api-key)']]
+            && $nodes['Modelo OpenAI (IA de Fallback)']['credentials'] === ['httpHeaderAuth' => ['name' => 'OpenAI (Bearer)']]
             && $nodes['Configuração']['parameters']['assignments']['assignments'][0]['value'] === 'https://atende.exemplo.invalido'
             && $nodes['Configuração']['type'] === 'n8n-nodes-base.set'
             && ! $nodes->has('Nó que saiu do repositório');
     });
+});
+
+it('drops the credential n8n still has on a node that no longer uses one', function () {
+    Http::fake(['n8n.exemplo.invalido/*' => Http::sequence()->push(remoteWorkflow())->push(['id' => 'wf123'])]);
+
+    $this->artisan('ai:publish-workflow')->assertSuccessful();
+
+    Http::assertSent(fn (Request $request) => $request->method() === 'PUT'
+        && ! array_key_exists('credentials', collect($request->data()['nodes'])->keyBy('name')['Consultar conversa'])
+        && ! str_contains($request->body(), 'X-Integration-Secret'));
 });
 
 it('fails with the status when n8n refuses the update', function () {
@@ -162,7 +173,7 @@ it('links a node new in n8n to the credential of the same name already used by a
     Http::fake(['n8n.exemplo.invalido/*' => Http::sequence()->push(remoteWorkflow())->push(['id' => 'wf123'])]);
 
     $this->artisan('ai:publish-workflow')
-        ->doesntExpectOutputToContain('Reconsultar conversa')
+        ->doesntExpectOutputToContain('Modelo Anthropic (repetição)')
         ->assertSuccessful();
 
     Http::assertSent(function (Request $request) {
@@ -172,8 +183,7 @@ it('links a node new in n8n to the credential of the same name already used by a
         $nodes = collect($request->data()['nodes'])->keyBy('name');
 
         // n8n resolves a credential given only by name on its own and once picked another one of the same type.
-        return $nodes['Reconsultar conversa']['credentials'] === ['httpHeaderAuth' => ['id' => '7', 'name' => 'Atendimento (X-Integration-Secret)']]
-            && $nodes['Handoff por falha da IA']['credentials'] === ['httpHeaderAuth' => ['id' => '7', 'name' => 'Atendimento (X-Integration-Secret)']];
+        return $nodes['Modelo Anthropic (repetição)']['credentials'] === ['httpHeaderAuth' => ['id' => '8', 'name' => 'Anthropic (x-api-key)']];
     });
 });
 
@@ -181,6 +191,6 @@ it('warns about each node whose credential could not be matched in n8n', functio
     Http::fake(['n8n.exemplo.invalido/*' => Http::sequence()->push(remoteWorkflow())->push(['id' => 'wf123'])]);
 
     $this->artisan('ai:publish-workflow')
-        ->expectsOutputToContain('Confira na tela do n8n a credencial de: Mídia: obter URL (Meta WhatsApp (Bearer)), Mídia: baixar (Meta WhatsApp (Bearer)), Modelo Anthropic (Anthropic (x-api-key))')
+        ->expectsOutputToContain('Confira na tela do n8n a credencial de: Modelo OpenAI (IA de Fallback) (OpenAI (Bearer)), Webhook Simulação (Plataforma (X-Platform-Secret))')
         ->assertSuccessful();
 });
