@@ -32,6 +32,7 @@ it('carries each protected rule', function (string $excerpt) {
     'summary note' => 'Vai em `summary` quando `action` é `handoff` ou `close`.',
     'persuasion' => PERSUASION_RULE,
     'knowledge as the only source' => 'A seção "Conhecimento ensinado pela equipe" é a sua única fonte de fatos da empresa',
+    'point not filled in yet' => 'Trecho com "[completar]", no Conhecimento ou na seção "A empresa", ainda não foi preenchido pela equipe',
     'failed reply is not read' => 'marcada com envio falho (`delivery_status` `failed`) não chegou ao lead. Nunca a trate como lida',
 ]);
 

@@ -1,22 +1,33 @@
 <?php
 
+use App\Actions\Ai\CreateSuggestedKnowledge;
+use App\Actions\Ai\SaveAiSettings;
+use App\Enums\AiAddress;
+use App\Enums\AiEmoji;
 use App\Enums\AiFunction;
+use App\Enums\AiReplyLength;
 use App\Enums\AiStopReason;
+use App\Enums\AiTone;
 use App\Enums\Permission;
 use App\Enums\UserRole;
 use App\Filament\Pages\AiSettings;
 use App\Filament\Pages\AiSimulator;
 use App\Jobs\HandOffOpenAiConversations;
+use App\Models\AiKnowledge;
 use App\Models\Conversation;
 use App\Models\Role;
 use App\Models\Setting;
 use App\Models\Stage;
 use App\Models\Tenant;
 use App\Support\Ai\AiConfiguration;
+use App\Support\Ai\PromptBuilder;
+use App\Support\Ai\SegmentCatalog;
 use App\Support\TenantSettings;
 use App\Support\TenantUrl;
+use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Navigation\NavigationGroup;
+use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
 use Symfony\Component\Finder\Finder;
@@ -87,7 +98,7 @@ it('shows the sections with the stored values', function () {
 
     Livewire::test(AiSettings::class)
         ->assertSeeInOrder([
-            'Situação', 'Identidade', 'Segmento', 'Funções', 'Etapa de destino', 'Texto da empresa',
+            'Situação', 'Identidade', 'Segmento', 'Estilo', 'Funções', 'Etapa de destino', 'Texto da empresa',
             'Atendimento humano', 'Avisos', 'Prévia do prompt',
         ])
         ->assertSee('Outro segmento')
@@ -181,6 +192,7 @@ it('shows an invalid value in its field and saves nothing', function (string $fi
     'nome vazio' => ['name', ''],
     'nome longo' => ['name', str_repeat('a', 41)],
     'segmento inexistente' => ['segment', 'nao-existe'],
+    'tom inexistente' => ['tone', 'gritado'],
     'etapa inexistente' => ['handoffStageId', 999999],
     'texto longo' => ['companyText', str_repeat('a', 6001)],
     'link sem https' => ['googleReviewsUrl', 'http://example.com'],
@@ -199,6 +211,220 @@ it('refuses a forged function that is not available yet', function () {
         ->assertHasErrors();
 
     expect(storedAiSettingRows())->toBe($before);
+});
+
+it('announces the functions that do not exist yet, disabled', function (AiFunction $function) {
+    loginAsAdministrator();
+
+    $html = Livewire::test(AiSettings::class)->html(stripInitialData: true);
+
+    preg_match('/<input\b[^>]*value="'.$function->value.'"[^>]*>/s', $html, $checkbox);
+
+    expect($html)->toContain($function->label().' (em breve)')
+        ->and($checkbox[0] ?? '')->toMatch('/\sdisabled(?=[\s=>])/');
+})->with([
+    'agendamento' => [AiFunction::Scheduling],
+    'follow-up' => [AiFunction::FollowUp],
+    'fechamento com gatilhos' => [AiFunction::ClosingTriggers],
+    'pós-venda' => [AiFunction::AfterSale],
+]);
+
+it('keeps the functions that exist enabled and without the mark', function (AiFunction $function) {
+    loginAsAdministrator();
+
+    $html = Livewire::test(AiSettings::class)->html(stripInitialData: true);
+
+    preg_match('/<input\b[^>]*value="'.$function->value.'"[^>]*>/s', $html, $checkbox);
+
+    expect($html)->not->toContain($function->label().' (em breve)')
+        ->and($checkbox[0] ?? '')->toContain('type="checkbox"')
+        ->not->toMatch('/\sdisabled(?=[\s=>])/');
+})->with([
+    'sdr' => [AiFunction::Sdr],
+    'venda' => [AiFunction::Sale],
+]);
+
+it('gives no prompt with a forged function and leaves the stored one as it was', function () {
+    loginAsAdministrator();
+    useAiConfiguration(['functions' => [AiFunction::Sdr]]);
+    $before = PromptBuilder::build(TenantSettings::aiConfiguration());
+
+    Livewire::test(AiSettings::class)
+        ->set('data.functions', ['sdr', 'agendamento'])
+        ->call('previewPrompt')
+        ->assertHasErrors()
+        ->assertDontSeeHtml('data-prompt-preview')
+        ->call('save')
+        ->assertHasErrors();
+
+    expect(PromptBuilder::build(TenantSettings::aiConfiguration()))->toBe($before);
+});
+
+it('marks the segments that are drafts in the list, and only them', function () {
+    loginAsAdministrator();
+
+    $html = Livewire::test(AiSettings::class)->html(stripInitialData: true);
+
+    expect($html)->toContain('Barbearia (rascunho)')
+        ->toContain('Outro segmento (rascunho)')
+        ->toContain('Delivery de comida')
+        ->not->toContain('Delivery de comida (rascunho)');
+});
+
+it('asks to test in the simulator when the chosen segment is a draft', function () {
+    loginAsAdministrator();
+    useAiConfiguration(['segment' => 'barbearia']);
+
+    Livewire::test(AiSettings::class)
+        ->assertSee('Segmento em rascunho')
+        ->assertSee('teste a IA no Simulador')
+        ->set('data.segment', 'delivery-de-comida')
+        ->assertDontSee('Segmento em rascunho')
+        ->set('data.segment', null)
+        ->assertDontSee('Segmento em rascunho');
+});
+
+it('changes the preview with the style, and saves it', function () {
+    loginAsAdministrator();
+    turnAiOff();
+
+    Livewire::test(AiSettings::class)
+        ->assertSchemaStateSet(['tone' => 'profissional_cordial', 'address' => 'voce', 'emoji' => 'pouco', 'length' => 'curtas'])
+        ->call('previewPrompt')
+        ->assertSee('Tom profissional e cordial')
+        ->fillForm(['tone' => 'formal', 'address' => 'senhor_senhora', 'emoji' => 'nunca', 'length' => 'medias'])
+        ->call('previewPrompt')
+        ->assertSee('Tom formal')
+        ->assertDontSee('Tom profissional e cordial')
+        ->assertSee('Nunca use emoji')
+        ->assertSee('Respostas médias')
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    $saved = TenantSettings::aiConfiguration();
+
+    expect([$saved->tone, $saved->address, $saved->emoji, $saved->length])
+        ->toBe([AiTone::Formal, AiAddress::Formal, AiEmoji::Never, AiReplyLength::Medium]);
+});
+
+it('fills the style, the functions and the text with what the chosen segment suggests, saving nothing', function () {
+    loginAsAdministrator();
+    $before = storedAiSettingRows();
+
+    $page = Livewire::test(AiSettings::class)
+        ->fillForm(['tone' => 'formal', 'address' => 'senhor_senhora', 'emoji' => 'nunca', 'length' => 'medias'])
+        ->set('data.segment', 'delivery-de-comida')
+        ->assertActionNotMounted()
+        ->assertSchemaStateSet([
+            'tone' => 'profissional_cordial',
+            'address' => 'voce',
+            'emoji' => 'pouco',
+            'length' => 'curtas',
+            'functions' => ['venda'],
+        ]);
+
+    expect($page->get('data.companyText'))->toContain('Delivery de comida')->toContain('[completar]')
+        ->and(storedAiSettingRows())->toBe($before);
+});
+
+it('saves the draft of the text of every segment', function () {
+    loginAsAdministrator();
+    turnAiOff();
+
+    foreach (SegmentCatalog::all() as $segment) {
+        app(SaveAiSettings::class)->handle(new AiConfiguration(segment: $segment->id, companyText: $segment->companyTextDraft()));
+
+        expect(TenantSettings::aiConfiguration()->companyText)->toBe($segment->companyTextDraft());
+    }
+
+    expect(SegmentCatalog::find('outro-segmento')?->companyTextDraft())->not->toContain('Outro segmento');
+});
+
+it('asks before replacing a text already written, and keeps it when cancelled', function () {
+    loginAsAdministrator();
+    useAiConfiguration(['segment' => 'delivery-de-comida', 'companyText' => 'Texto escrito pela equipe.']);
+
+    Livewire::test(AiSettings::class)
+        ->set('data.segment', 'advocacia')
+        ->assertActionMounted('replaceCompanyText')
+        ->assertMountedActionModalSee('Advocacia')
+        ->assertSchemaStateSet(['companyText' => 'Texto escrito pela equipe.', 'tone' => 'formal', 'functions' => ['sdr']], 'form')
+        ->unmountAction()
+        ->assertSchemaStateSet(['segment' => 'advocacia', 'companyText' => 'Texto escrito pela equipe.']);
+});
+
+it('replaces the text once confirmed, saving nothing', function () {
+    loginAsAdministrator();
+    useAiConfiguration(['segment' => 'delivery-de-comida', 'companyText' => 'Texto escrito pela equipe.']);
+    $before = storedAiSettingRows();
+
+    $page = Livewire::test(AiSettings::class)
+        ->set('data.segment', 'advocacia')
+        ->callMountedAction()
+        ->assertActionNotMounted();
+
+    expect($page->get('data.companyText'))->toBe(SegmentCatalog::find('advocacia')?->companyTextDraft())
+        ->and(storedAiSettingRows())->toBe($before);
+});
+
+it('changes nothing when the segment is taken out or does not exist', function (?string $segment) {
+    loginAsAdministrator();
+    useAiConfiguration(['segment' => 'delivery-de-comida', 'tone' => AiTone::Relaxed]);
+
+    Livewire::test(AiSettings::class)
+        ->set('data.segment', $segment)
+        ->assertActionNotMounted()
+        ->assertSchemaStateSet(['tone' => 'descontraido', 'functions' => [], 'companyText' => '']);
+})->with(['sem segmento' => [null], 'inexistente' => ['nao-existe']]);
+
+it('creates the suggested knowledge of the segment in the form', function () {
+    loginAsAdministrator();
+    $suggested = SegmentCatalog::find('delivery-de-comida')->suggestedKnowledge ?? [];
+    AiKnowledge::factory()->create(['title' => $suggested[0]['title']]);
+    AiKnowledge::factory()->count(AiKnowledge::IN_USE_LIMIT - 2)->create();
+
+    Livewire::test(AiSettings::class)
+        ->set('data.segment', 'delivery-de-comida')
+        ->callAction(TestAction::make('createSuggestedKnowledge')->schemaComponent('segment-section', 'form'))
+        ->assertNotified(Notification::make()
+            ->success()
+            ->title('1 item criado em Conhecimento da IA')
+            ->body('Os itens criados estão em teste: só o Simulador os usa. Complete os trechos com "[completar]" antes de ativar. 1 já existia com o mesmo título. 2 ficaram de fora: o limite é de 30 conhecimentos em uso.'));
+
+    expect(AiKnowledge::query()->count())->toBe(AiKnowledge::IN_USE_LIMIT);
+});
+
+it('says when no suggested knowledge was created', function () {
+    loginAsAdministrator();
+    app(CreateSuggestedKnowledge::class)->handle('delivery-de-comida');
+
+    Livewire::test(AiSettings::class)
+        ->set('data.segment', 'delivery-de-comida')
+        ->callAction(TestAction::make('createSuggestedKnowledge')->schemaComponent('segment-section', 'form'))
+        ->assertNotified('Nenhum item criado em Conhecimento da IA');
+});
+
+it('offers the suggested knowledge only for a segment that has it', function () {
+    loginAsAdministrator();
+    $button = TestAction::make('createSuggestedKnowledge')->schemaComponent('segment-section', 'form');
+
+    Livewire::test(AiSettings::class)
+        ->assertActionDoesNotExist($button)
+        ->set('data.segment', 'delivery-de-comida')
+        ->assertActionVisible($button)
+        ->set('data.segment', 'outro-segmento')
+        ->assertActionDoesNotExist($button);
+});
+
+it('refuses the suggested knowledge to whom lost the permission', function () {
+    loginAsAdministrator();
+    $page = Livewire::test(AiSettings::class)->set('data.segment', 'delivery-de-comida');
+
+    loginAsManager();
+
+    $page->call('mountAction', 'createSuggestedKnowledge', [], ['schemaComponent' => 'form.segment-section'])->assertForbidden();
+
+    expect(AiKnowledge::query()->count())->toBe(0);
 });
 
 it('opens a chosen stage that is no longer available as not chosen, and saves', function () {

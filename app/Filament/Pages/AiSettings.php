@@ -3,10 +3,17 @@
 namespace App\Filament\Pages;
 
 use App\Actions\Ai\AiSettingsActionNotAllowed;
+use App\Actions\Ai\CreateSuggestedKnowledge;
 use App\Actions\Ai\SaveAiSettings;
 use App\Actions\Ai\TurnAiOff;
 use App\Actions\Ai\TurnAiOn;
+use App\Enums\AiAddress;
+use App\Enums\AiEmoji;
 use App\Enums\AiFunction;
+use App\Enums\AiReplyLength;
+use App\Enums\AiTone;
+use App\Enums\SegmentStatus;
+use App\Models\AiKnowledge;
 use App\Models\Conversation;
 use App\Models\Setting;
 use App\Models\Stage;
@@ -15,6 +22,7 @@ use App\Support\Ai\AiUsageMeter;
 use App\Support\Ai\PromptBuilder;
 use App\Support\Ai\Segment;
 use App\Support\Ai\SegmentCatalog;
+use App\Support\Ai\SuggestedKnowledgeResult;
 use App\Support\TenantSettings;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -24,7 +32,9 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\HtmlString;
@@ -91,12 +101,31 @@ class AiSettings extends Page
                             ->helperText('Até '.AiConfiguration::NAME_MAX.' caracteres, sem asterisco.'),
                     ]),
                 Section::make('Segmento')
+                    ->key('segment-section')
                     ->description('O ramo da empresa. Ele define o que a IA pergunta e os cuidados que ela toma.')
+                    ->extraAttributes(['class' => 'lara-touch-actions'])
+                    ->footerActions([$this->createSuggestedKnowledgeAction()])
                     ->schema([
                         Select::make('segment')
                             ->label('Segmento da empresa')
                             ->placeholder('Escolha um segmento')
-                            ->options(fn (): array => self::segmentOptions()),
+                            ->options(fn (): array => self::segmentOptions())
+                            ->helperText('Escolher um segmento preenche o estilo, as funções e um rascunho do texto da empresa. Tudo pode ser mudado antes de salvar.')
+                            ->live()
+                            ->afterStateUpdated(fn (mixed $state) => $this->applySuggestionsOf(self::segmentNamed($state))),
+                        Callout::make('Segmento em rascunho')
+                            ->description('Os textos deste segmento ainda não foram provados em conversas de verdade: teste a IA no Simulador antes de ligar.')
+                            ->warning()
+                            ->visible(fn (Get $get): bool => self::segmentNamed($get('segment'))?->status === SegmentStatus::Draft),
+                    ]),
+                Section::make('Estilo')
+                    ->description('Como a IA escreve para os clientes.')
+                    ->columns(['lg' => 2])
+                    ->schema([
+                        self::styleSelect('tone', 'Tom', AiTone::cases()),
+                        self::styleSelect('address', 'Tratamento', AiAddress::cases()),
+                        self::styleSelect('emoji', 'Emoji', AiEmoji::cases()),
+                        self::styleSelect('length', 'Tamanho das respostas', AiReplyLength::cases()),
                     ]),
                 Section::make('Funções')
                     ->description('O que a IA faz na conversa e para onde ela passa o cliente.')
@@ -107,7 +136,12 @@ class AiSettings extends Page
                             ->descriptions([
                                 AiFunction::Sdr->value => 'Entende o que o cliente procura e passa a conversa pronta para a equipe.',
                                 AiFunction::Sale->value => 'Apresenta o que a empresa vende, só com o que está no Conhecimento, até o pedido ficar pronto para a equipe.',
-                            ]),
+                                AiFunction::Scheduling->value => 'Combina dia e horário com o cliente.',
+                                AiFunction::FollowUp->value => 'Volta a falar com quem parou de responder.',
+                                AiFunction::ClosingTriggers->value => 'Conduz o cliente à decisão de compra.',
+                                AiFunction::AfterSale->value => 'Acompanha o cliente depois da compra.',
+                            ])
+                            ->disableOptionWhen(fn (string $value): bool => ! (AiFunction::tryFrom($value)?->isAvailable() ?? false)),
                         Select::make('handoffStageId')
                             ->label('Etapa de destino')
                             ->placeholder('A etapa marcada na tela de Etapas')
@@ -239,6 +273,53 @@ class AiSettings extends Page
     }
 
     /**
+     * Mounted when a segment is chosen and the text of the company is already written. Cancelling keeps the text.
+     */
+    public function replaceCompanyTextAction(): Action
+    {
+        return Action::make('replaceCompanyText')
+            ->requiresConfirmation()
+            ->modalHeading('Substituir o texto da empresa?')
+            ->modalDescription(fn (): string => 'O estilo e as funções já seguem o segmento '
+                .(self::segmentNamed($this->data['segment'] ?? null)->name ?? 'escolhido')
+                .'. O texto da empresa já está escrito: quer trocá-lo pelo rascunho desse segmento? Nada é salvo até você clicar em Salvar.')
+            ->modalSubmitActionLabel('Substituir o texto')
+            ->modalCancelActionLabel('Manter o meu texto')
+            ->action(function (): void {
+                $segment = self::segmentNamed($this->data['segment'] ?? null);
+
+                if ($segment !== null) {
+                    $this->data['companyText'] = $segment->companyTextDraft();
+                }
+            });
+    }
+
+    /**
+     * Creates the items of the segment in the form, saved or not: they wait under test in Conhecimento da IA.
+     */
+    private function createSuggestedKnowledgeAction(): Action
+    {
+        return Action::make('createSuggestedKnowledge')
+            ->label('Criar o Conhecimento sugerido')
+            ->icon(Heroicon::OutlinedBookOpen)
+            ->color('gray')
+            ->visible(fn (): bool => (self::segmentNamed($this->data['segment'] ?? null)->suggestedKnowledge ?? []) !== [])
+            ->action(function (): void {
+                $this->authorize('configureAi', Setting::class);
+
+                try {
+                    $result = app(CreateSuggestedKnowledge::class)->handle((string) ($this->data['segment'] ?? ''));
+                } catch (AiSettingsActionNotAllowed $e) {
+                    $this->refuse($e, 'Conhecimento não criado');
+
+                    return;
+                }
+
+                $this->tellSuggestedKnowledge($result);
+            });
+    }
+
+    /**
      * @return array<string, mixed>
      */
     protected function getViewData(): array
@@ -261,6 +342,10 @@ class AiSettings extends Page
         $this->form->fill([
             'name' => $configuration->name,
             'segment' => array_key_exists((string) $configuration->segment, self::segmentOptions()) ? $configuration->segment : null,
+            'tone' => $configuration->tone->value,
+            'address' => $configuration->address->value,
+            'emoji' => $configuration->emoji->value,
+            'length' => $configuration->length->value,
             'functions' => array_map(fn (AiFunction $function): string => $function->value, $configuration->functions),
             'handoffStageId' => array_key_exists((int) $configuration->handoffStageId, self::handoffStageOptions()) ? $configuration->handoffStageId : null,
             'companyText' => $configuration->companyText,
@@ -270,6 +355,60 @@ class AiSettings extends Page
             'replyAlertMinutes' => $configuration->replyAlertMinutes,
             'replyAlertEmails' => $configuration->replyAlertEmails,
         ]);
+    }
+
+    /**
+     * Puts in the form what the segment suggests, saving nothing. A text already written is only replaced after the
+     * person confirms.
+     */
+    private function applySuggestionsOf(?Segment $segment): void
+    {
+        if ($segment === null) {
+            return;
+        }
+
+        $this->data = [
+            ...$this->data ?? [],
+            ...array_map(fn (AiTone|AiAddress|AiEmoji|AiReplyLength $choice): string => $choice->value, $segment->suggestedStyle),
+            'functions' => array_map(fn (AiFunction $function): string => $function->value, $segment->suggestedFunctions),
+        ];
+
+        if (blank($this->data['companyText'] ?? null)) {
+            $this->data['companyText'] = $segment->companyTextDraft();
+
+            return;
+        }
+
+        $this->mountAction('replaceCompanyText');
+    }
+
+    private function tellSuggestedKnowledge(SuggestedKnowledgeResult $result): void
+    {
+        $title = match ($result->created) {
+            0 => 'Nenhum item criado em Conhecimento da IA',
+            1 => '1 item criado em Conhecimento da IA',
+            default => "{$result->created} itens criados em Conhecimento da IA",
+        };
+
+        $body = array_filter([
+            $result->created > 0 ? 'Os itens criados estão em teste: só o Simulador os usa. Complete os trechos com "[completar]" antes de ativar.' : null,
+            match ($result->repeated) {
+                0 => null,
+                1 => '1 já existia com o mesmo título.',
+                default => "{$result->repeated} já existiam com o mesmo título.",
+            },
+            match ($result->leftOut) {
+                0 => null,
+                1 => '1 ficou de fora: o limite é de '.AiKnowledge::IN_USE_LIMIT.' conhecimentos em uso.',
+                default => "{$result->leftOut} ficaram de fora: o limite é de ".AiKnowledge::IN_USE_LIMIT.' conhecimentos em uso.',
+            },
+        ]);
+
+        Notification::make()
+            ->status($result->created > 0 ? 'success' : 'warning')
+            ->title($title)
+            ->body(implode(' ', $body))
+            ->send();
     }
 
     /**
@@ -325,17 +464,49 @@ class AiSettings extends Page
     }
 
     /**
+     * One of the lists of the style. It always has a value, so there is no empty choice.
+     *
+     * @param  list<AiTone|AiAddress|AiEmoji|AiReplyLength>  $cases
+     */
+    private static function styleSelect(string $field, string $label, array $cases): Select
+    {
+        $options = [];
+
+        foreach ($cases as $case) {
+            $options[$case->value] = $case->label();
+        }
+
+        return Select::make($field)
+            ->label($label)
+            ->options($options)
+            ->selectablePlaceholder(false);
+    }
+
+    /**
+     * The segment of the catalog with the identifier in the form, whatever the browser sent there.
+     */
+    private static function segmentNamed(mixed $id): ?Segment
+    {
+        return is_string($id) ? SegmentCatalog::find($id) : null;
+    }
+
+    /**
      * @return array<string, string>
      */
     private static function segmentOptions(): array
     {
-        return array_column(array_map(
-            fn (Segment $segment): array => ['id' => $segment->id, 'name' => $segment->name],
-            SegmentCatalog::all(),
-        ), 'name', 'id');
+        $options = [];
+
+        foreach (SegmentCatalog::all() as $segment) {
+            $options[$segment->id] = $segment->status === SegmentStatus::Draft ? "{$segment->name} (rascunho)" : $segment->name;
+        }
+
+        return $options;
     }
 
     /**
+     * Every function, the ones that do not exist yet included: those are announced, and cannot be turned on.
+     *
      * @return array<string, string>
      */
     private static function functionOptions(): array
@@ -343,9 +514,7 @@ class AiSettings extends Page
         $options = [];
 
         foreach (AiFunction::cases() as $function) {
-            if ($function->isAvailable()) {
-                $options[$function->value] = $function->label();
-            }
+            $options[$function->value] = $function->isAvailable() ? $function->label() : "{$function->label()} (em breve)";
         }
 
         return $options;

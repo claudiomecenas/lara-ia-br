@@ -8,6 +8,7 @@ use App\Enums\AiFunction;
 use App\Enums\AiReplyLength;
 use App\Enums\AiTone;
 use App\Enums\SegmentStatus;
+use Illuminate\Support\Facades\File;
 
 /**
  * One line of business of the catalog: what it adds to the prompt and what it suggests for the screen.
@@ -33,4 +34,14 @@ final readonly class Segment
         public SegmentStatus $status,
         public array $restrictions = [],
     ) {}
+
+    /**
+     * A start for the text of the company, common to every segment: "[completar]" marks what only the company knows.
+     */
+    public function companyTextDraft(): string
+    {
+        return strtr(trim(File::get(resource_path('ai/company.md'))), [
+            '{{segment.name}}' => $this->id === SegmentCatalog::OTHER ? '[completar]' : $this->name,
+        ]);
+    }
 }

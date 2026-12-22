@@ -1018,7 +1018,7 @@ return [
         ],
     ),
     new Segment(
-        id: 'outro-segmento',
+        id: SegmentCatalog::OTHER,
         name: 'Outro segmento',
         prompt: <<<'MARKDOWN'
             A empresa não se encaixa num ramo pronto: o que ela faz está na seção "A empresa" e no Conhecimento. Não suponha o ramo nem as regras dele.

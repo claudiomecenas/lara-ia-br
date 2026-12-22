@@ -15,6 +15,9 @@ use Illuminate\Support\Facades\File;
  */
 final class SegmentCatalog
 {
+    /** The generic segment, for the company that fits no other: its name says nothing about the company. */
+    public const string OTHER = 'outro-segmento';
+
     /**
      * Read once per process: the list belongs to the code, never to a company.
      *

@@ -32,7 +32,8 @@ A última rodada registrada na fase 3 levou 542,25 s com 3.287 testes. A diferen
 | Fase 7 (T20) | 3.695 | 718,6 s | -128,1 s |
 | Fase 8 (T21 e T22) | 3.715 | 671,8 s | -174,9 s |
 | Fase 9 (T23 e T24) | a preencher | a preencher com o portão 2 do ralph | a preencher |
-| Fase 10 (T25 e T26) | a preencher | a preencher com o portão 2 do ralph | a preencher |
+| Fase 10 (T25 e T26) | 3.799 | 738,0 s | -108,7 s |
+| Fase 11 (T27 e T28) | a preencher | a preencher com o portão 2 do ralph | a preencher |
 
 Os números das fases 1 a 8 são os do portão 2 do ralph (`.phases/logs/phase-NN.test-N.log`), todos verdes na rodada indicada. A duração varia de uma rodada para outra na mesma máquina: a queda a partir da fase 6 não foi investigada.
 
@@ -194,6 +195,18 @@ Decisões de construção da fase 10, além do plano:
 - **"Testado" é a situação que a SPEC manda dar ao Delivery.** O texto dele ainda não passou por um modelo de verdade: vale testar no Simulador antes de vender.
 - `docs/ia/prompt.md`, `CLAUDE.md` e `docs/agents/` ainda dizem que o catálogo só tem "Outro segmento"; o plano os atualiza em T30.
 
+Nota da fase 11: a suíte inteira **não** rodou na sessão, pela mesma instrução do orquestrador; a duração sai do portão 2 dele. Rodaram juntos os arquivos da fase e os que cobrem o que mudou: a tela da IA, `AiKnowledgeResourceTest` (sem mudança), `Actions/Ai`, `Support/Ai` e `Docs` inteiros, as duas auditorias, `AiPromptIsolationTest`, `AiSettingsIsolationTest` e `DemoSeederTest` (462 testes, 6.432 afirmações, todos verdes em 64,5 s). PHPStan com 0 erros, Pint sem ajuste e `npm run build` com código 0 ao fim de cada tarefa. A tela não foi aberta num navegador.
+
+Decisões de construção da fase 11, além do plano:
+
+- **Rascunho do texto da empresa:** o catálogo não tem esse campo (não está entre os sete do RF-17). O rascunho é um só para todos os segmentos, `resources/ai/company.md`, com o nome do ramo preenchido e "[completar]" no resto; em "Outro segmento" o ramo também fica em "[completar]". Sai por `Segment::companyTextDraft()`.
+- **Parte fixa do prompt:** `fixed.md` ganhou uma linha que manda tratar "[completar]", no Conhecimento ou em "A empresa", como informação que a IA não tem. "Outro segmento" não tinha essa regra, e o molde dos rascunhos só falava do Conhecimento.
+- **O rascunho sem preencher conta como texto escrito:** a IA pode ser ligada com ele, e trocar de segmento de novo pede confirmação.
+- **Troca de segmento:** estilo e funções mudam na hora; a confirmação vale só para o texto. Cancelar mantém o texto e o segmento novo. Nada é salvo até "Salvar".
+- **Conhecimento sugerido:** usa o segmento que está no formulário, salvo ou não. O título é comparado sem diferenciar maiúsculas, como na tela de Conhecimento, e conta também item inativo ou vencido. Os itens ficam sem autor, porque a Action só recebe o segmento.
+- **`ai-settings.blade.php` não mudou:** o aviso de rascunho e o botão ficam no próprio formulário.
+- O `search-docs` do Boost não estava conectado. As APIs do Filament foram conferidas na documentação 5.x pelo Context7 e no código instalado (5.12.7).
+
 ## Testes alterados ou removidos
 
 ### Fase 1
@@ -353,6 +366,15 @@ Novos: `tests/Tenancy/AiIsolationMatrixTest.php` e `tests/Feature/Config/AiAudit
 Nenhum teste foi removido e nenhuma afirmação existente mudou. `tests/Tenancy/AiPromptIsolationTest.php` e `tests/Tenancy/DemoSeederTest.php` ganharam um teste cada.
 
 Novos: `SegmentCatalogTest.php`, `DeliverySegmentTest.php` e `SegmentRestrictionsTest.php`, em `tests/Feature/Support/Ai/`.
+
+### Fase 11
+
+Nenhum teste foi removido e nenhum comportamento deixou de existir.
+
+- `tests/Feature/Filament/AiSettingsPageTest.php`: a lista de seções ganhou "Estilo", a de valores inválidos ganhou o tom, e entraram os casos novos.
+- `tests/Feature/Support/Ai/FixedPromptTest.php`: a lista de regras protegidas ganhou a do "[completar]".
+
+Novo: `tests/Feature/Actions/Ai/CreateSuggestedKnowledgeTest.php`.
 
 ## Entrega do motor (fase 9)
 
