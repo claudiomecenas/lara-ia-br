@@ -231,19 +231,19 @@ test('the panel has the pages and the Resources it had before the phase', functi
     ]);
 });
 
-test('no folder of pages or Resources was added to the panel', function () {
+test('no folder of pages or Resources was added to the panel, and the only other panel is the one of the platform', function () {
     $folders = fn (string $path): array => collect(File::directories(app_path($path)))
         ->map(fn (string $directory): string => basename($directory))
         ->sort()
         ->values()
         ->all();
 
-    expect($folders('Filament'))->toBe(['Auth', 'Pages', 'Resources'])
+    expect($folders('Filament'))->toBe(['Auth', 'Pages', 'Platform', 'Resources'])
         ->and($folders('Filament/Resources'))->toBe([
             'AiKnowledge', 'ClosingReasons', 'Contacts', 'Conversations', 'QuickMessages', 'Roles',
             'Simulations', 'Stages', 'Users', 'WhatsappNumbers', 'WhatsappTemplates',
         ])
-        ->and(Filament::getPanels())->toHaveCount(1);
+        ->and(array_keys(Filament::getPanels()))->toBe(['admin', 'platform']);
 });
 
 test('the page of the central domain calls nobody a tenant', function () {

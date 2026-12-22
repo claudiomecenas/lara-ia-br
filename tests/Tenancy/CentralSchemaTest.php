@@ -1,10 +1,12 @@
 <?php
 
+use App\Models\PlatformUser;
 use App\Models\Tenant;
 use App\Models\WhatsappNumberOwner;
 use App\Support\WhatsappNumberRegistry;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * The base tables of the public schema of the database the default connection is on.
@@ -22,6 +24,22 @@ function publicTables(): array
 }
 
 /**
+ * The columns of a table of the public schema of the database the default connection is on, in their order.
+ *
+ * @return list<array<string, mixed>>
+ */
+function columnsOf(string $table): array
+{
+    return DB::table('information_schema.columns')
+        ->where('table_schema', 'public')
+        ->where('table_name', $table)
+        ->orderBy('ordinal_position')
+        ->get(['column_name', 'data_type', 'character_maximum_length', 'is_nullable', 'column_default'])
+        ->map(fn (stdClass $column): array => (array) $column)
+        ->all();
+}
+
+/**
  * @return list<string>
  */
 function migrationNamesIn(string $directory): array
@@ -33,12 +51,14 @@ function migrationNamesIn(string $directory): array
     return $names;
 }
 
-test('the central folder holds only the four central migrations', function () {
+test('the central folder holds only the six central migrations', function () {
     expect(migrationNamesIn(database_path('migrations')))->toBe([
         '0001_01_01_000002_create_jobs_table.php',
         '2026_12_19_000100_create_tenants_table.php',
         '2026_12_19_000200_create_domains_table.php',
         '2026_12_21_000100_create_whatsapp_number_owners_table.php',
+        '2026_12_22_000100_create_sessions_table.php',
+        '2026_12_22_000200_create_platform_users_table.php',
     ]);
 });
 
@@ -51,6 +71,14 @@ test('the company folder holds the business migrations and ends with the initial
         ->toContain('2026_12_19_100800_create_messages_table.php')
         ->not->toContain('0001_01_01_000002_create_jobs_table.php')
         ->and(end($files))->toEndWith('_insert_initial_content.php');
+});
+
+test('the central sessions table is the one of the companies: same columns, order, types and indexes', function () {
+    $columns = columnsOf('sessions');
+
+    expect(array_column($columns, 'column_name'))->toBe(['id', 'user_id', 'ip_address', 'user_agent', 'payload', 'last_activity'])
+        ->and($columns)->toBe(inTenant($this->a, fn (): array => columnsOf('sessions')))
+        ->and(Schema::getIndexes('sessions'))->toEqualCanonicalizing(inTenant($this->a, fn (): array => Schema::getIndexes('sessions')));
 });
 
 test('no migration creates a cache table', function () {
@@ -68,7 +96,7 @@ test('no migration creates a cache table', function () {
 test('the central database holds only what belongs to the platform', function () {
     expect(tenant())->toBeNull()
         ->and(DB::scalar('select current_database()'))->toBe('testing')
-        ->and(publicTables())->toBe(['domains', 'failed_jobs', 'job_batches', 'jobs', 'migrations', 'tenants', 'whatsapp_number_owners']);
+        ->and(publicTables())->toBe(['domains', 'failed_jobs', 'job_batches', 'jobs', 'migrations', 'platform_users', 'sessions', 'tenants', 'whatsapp_number_owners']);
 });
 
 test('the central database registers only the central migrations', function () {
@@ -89,6 +117,7 @@ test('the two companies have the same company tables, none of them central', fun
         ->not->toContain('job_batches')
         ->not->toContain('failed_jobs')
         ->not->toContain('whatsapp_number_owners')
+        ->not->toContain('platform_users')
         ->not->toContain('cache')
         ->not->toContain('cache_locks');
 });
@@ -112,4 +141,25 @@ test('a number owner written by one test of this folder', function () {
 
 test('is gone in the next one: the cleaning empties the central table of number owners', function () {
     expect(WhatsappNumberOwner::query()->count())->toBe(0);
+});
+
+test('a central session written by one test of this folder', function () {
+    DB::table('sessions')->insert(['id' => 'sessao-inventada', 'payload' => '', 'last_activity' => now()->getTimestamp()]);
+
+    expect(DB::table('sessions')->count())->toBe(1)
+        ->and(inTenant($this->a, fn (): int => DB::table('sessions')->count()))->toBe(0);
+});
+
+test('is gone in the next one: the cleaning empties the central table of sessions', function () {
+    expect(DB::table('sessions')->count())->toBe(0);
+});
+
+test('a person of the platform written by one test of this folder', function () {
+    PlatformUser::factory()->create();
+
+    expect(PlatformUser::query()->count())->toBe(1);
+});
+
+test('is gone in the next one: the cleaning empties the central table of people of the platform', function () {
+    expect(PlatformUser::query()->count())->toBe(0);
 });

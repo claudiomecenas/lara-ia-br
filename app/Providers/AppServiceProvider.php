@@ -3,6 +3,8 @@
 namespace App\Providers;
 
 use Anthropic\Client as AnthropicClient;
+use App\Http\Middleware\EnsureTenant;
+use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Ai\ClaudeConversationSummarizer;
 use App\Services\Ai\ConversationSummarizer;
@@ -22,15 +24,19 @@ use App\Services\Whatsapp\WhatsappCloudApi;
 use App\Support\Realtime;
 use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Number;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use Livewire\Features\SupportFileUploads\FilePreviewController;
+use Livewire\Features\SupportFileUploads\FileUploadConfiguration;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -105,10 +111,40 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('integrations', fn (Request $request): Limit => Limit::perMinute(300)
             ->by('integrations:'.tenant()?->getTenantKey().':'.$request->ip()));
 
-        // The super admin passes every check; everyone else goes through permissions and policies.
-        Gate::before(fn (User $user): ?bool => $user->isSuperAdmin() ? true : null);
+        // The super admin of a company passes every check; everyone else goes through permissions and policies.
+        // Whoever is signed in gets here, a person of the platform too: that one is nobody's super admin. The
+        // companies themselves are of the platform, so the super admin of one goes through `TenantPolicy` too.
+        Gate::before(function (Authenticatable $user, string $ability, array $arguments): ?bool {
+            $target = $arguments[0] ?? null;
 
+            if ($target === Tenant::class || $target instanceof Tenant) {
+                return null;
+            }
+
+            return $user instanceof User && $user->isSuperAdmin() ? true : null;
+        });
+
+        $this->guardPackageRoutesByCompany();
         $this->configureDefaults();
+    }
+
+    /**
+     * Routes registered by the packages with the `web` group, which does not decide the company: the downloads of
+     * Filament and the temporary files of Livewire only exist inside one. The Livewire update route stays out on
+     * purpose: it serves the central domain too, and the panel of each component refuses the wrong host.
+     */
+    private function guardPackageRoutesByCompany(): void
+    {
+        Route::middlewareGroup('filament.actions', [EnsureTenant::class, 'web']);
+
+        // Keeps what is configured for the upload (or the request limit Livewire uses by default). Without
+        // repeating the guard: `config:cache` stores the value this method already changed.
+        config(['livewire.temporary_file_upload.middleware' => array_values(array_unique([
+            EnsureTenant::class,
+            ...(array) FileUploadConfiguration::middleware(),
+        ]))]);
+
+        FilePreviewController::$middleware = [EnsureTenant::class, 'web'];
     }
 
     /**

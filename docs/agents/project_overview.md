@@ -31,7 +31,8 @@ O sistema (nome em `config('app.name')`, padrão `Lara.IA` em `config/app.php`) 
 | Gemini e OpenAI | Transcrição de áudio recebido; Gemini primeiro, OpenAI de reserva (`FallbackSpeechToText`) |
 | AWS S3 | Mídia das mensagens e imagens de mensagens rápidas (disco `s3`) |
 | Reverb | WebSocket do tempo real (`config/reverb.php`) |
-| Dono da plataforma (CLI) | `tenants:create`, `tenants:settings`, `tenants:migrate`, `tenants:each`; não existe painel nem usuário de plataforma |
+| Dono da plataforma (navegador) | Usa o painel Filament `platform` em `/plataforma`, só no domínio central, com senha e aplicativo autenticador (`App\Models\PlatformUser`, tabela central `platform_users`): "Nova empresa" e a lista "Empresas", só de leitura. Passo a passo em `docs/plataforma.md` |
+| Dono da plataforma (CLI) | `platform:user {name} {email}`, `platform:user-reset {email} {--new-password} {--reset-2fa}`, `tenants:create`, `tenants:settings`, `tenants:migrate`, `tenants:each` |
 | Agenda do Laravel | `routes/console.php`: 4 entradas, todas por `tenants:each` |
 
 ### Macro flow
@@ -48,8 +49,8 @@ O sistema (nome em `config('app.name')`, padrão `Lara.IA` em `config/app.php`) 
 
 ### Out of scope
 
-- Painel e usuário de plataforma: o domínio central responde só a view `central` (`bootstrap/app.php`); Super Admin é papel dentro da empresa (`UserRole::SuperAdmin`).
-- Cadastro da empresa pela web: não há rota de cadastro em `routes/web.php`; empresa nasce por `tenants:create` (`App\Actions\Tenants\CreateTenant`).
+- Editar, suspender ou apagar empresa, planos, uso e acesso de suporte pelo painel da plataforma: `CompanyResource` só lista e `TenantPolicy` nega o resto. A pessoa da plataforma não entra no painel de nenhuma empresa; Super Admin é papel dentro da empresa (`UserRole::SuperAdmin`).
+- Cadastro público de empresa: empresa nasce só pela tela "Nova empresa" ou por `tenants:create`, os dois sobre `App\Actions\Tenants\CreateTenant`.
 - Geração da resposta da IA e envio dela ao WhatsApp: ficam no n8n (`docs/ia/workflow.json`); o sistema só grava o que o n8n informa (`RecordAiMessage`) e ignora status de mensagens que não enviou (`RecordWhatsappStatuses`).
 - Credenciais por empresa para a IA: chaves de IA, `N8N_AI_NAME` e `AI_*` vêm de `config/services.php` (ambiente), iguais para todas as empresas; a IA responde só pela empresa cujas credenciais estão no n8n. As do WhatsApp já são da empresa.
 - Apagar credencial do WhatsApp pela tela, criar modelo na Meta e cadastro embutido da Meta: "Testar conexão" e "Buscar da Meta" só leem.

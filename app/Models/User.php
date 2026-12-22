@@ -80,9 +80,12 @@ class User extends Authenticatable implements FilamentUser
         ];
     }
 
+    /**
+     * A person of a company enters only the panel of the company, never the one of the platform.
+     */
     public function canAccessPanel(Panel $panel): bool
     {
-        return true;
+        return $panel->getId() === 'admin';
     }
 
     /**

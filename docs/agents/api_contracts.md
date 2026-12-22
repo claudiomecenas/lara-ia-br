@@ -205,6 +205,7 @@ Sessão do painel (`auth`), no host da empresa (`routes/web.php`):
 | GET | `/quick-messages/{quickMessage}/images/{index}` | `quick-messages.image` | imagem pela aplicação; policy `view`; 404 fora de `quick-messages/` |
 | GET | `/admin/marketing/exportar-emails` | `marketing.export-emails` | CSV gerado na hora; `can:exportContacts` |
 | GET | `/` | `home` | dentro de empresa: redireciona para `/admin`; domínio central: view `central` |
+| — | `/plataforma`, `/plataforma/login`, `/plataforma/nova-empresa`, `/plataforma/empresas` | `filament.platform.*` | painel da plataforma, só no domínio central (404 no host de empresa), com sessão do guarda `platform` e segundo fator; páginas HTML do Filament, `Cache-Control: no-store` (`PlatformPanelProvider`) |
 | GET | `/up` | — | health check do Laravel; responde em qualquer host, inclusive o central e subdomínio desconhecido, sem procurar empresa |
 
 #### Webhook da Meta da empresa

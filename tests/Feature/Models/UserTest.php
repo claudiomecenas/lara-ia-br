@@ -3,6 +3,7 @@
 use App\Enums\UserRole;
 use App\Models\User;
 use App\Support\InitialContent;
+use Filament\Panel;
 
 beforeEach(fn () => app(InitialContent::class)->installPermissionsAndRoles());
 
@@ -25,4 +26,11 @@ it('knows whether it is the super admin', function () {
 
     expect($super->isSuperAdmin())->toBeTrue()
         ->and($admin->isSuperAdmin())->toBeFalse();
+});
+
+it('enters only the panel of the company', function () {
+    $user = User::factory()->create();
+
+    expect($user->canAccessPanel(Panel::make()->id('admin')))->toBeTrue()
+        ->and($user->canAccessPanel(Panel::make()->id('platform')))->toBeFalse();
 });

@@ -29,7 +29,7 @@ Nenhum pacote privado ou de primeira parte: `composer.json` e `package.json` só
 | Package | Role |
 |---|---|
 | `laravel/framework ^13.17` | framework |
-| `filament/filament ^5.0` | painel `admin` (Resources, Pages, login) |
+| `filament/filament ^5.0` | painéis `admin` (empresas) e `platform` (domínio central): Resources, Pages, login e segundo fator |
 | `livewire/livewire ^4.1`, `livewire/blaze ^1.0` | componentes do Chat, simulador e sinos; otimização de Blade |
 | `stancl/tenancy ^3.10` | empresas: banco por empresa, bootstrappers de banco, cache, arquivos e fila |
 | `spatie/laravel-permission ^8.3` | papéis e permissões (`App\Models\Role`) |
@@ -52,12 +52,12 @@ Nenhum pacote privado ou de primeira parte: `composer.json` e `package.json` só
 
 | Item | Uso | Config |
 |---|---|---|
-| PostgreSQL 18 | banco central (`tenants`, `domains`, `whatsapp_number_owners`, `jobs`, `job_batches`, `failed_jobs`) e 1 banco por empresa; o usuário do banco precisa criar bancos | `config/database.php`, `config/tenancy.php`, `compose.yaml` |
+| PostgreSQL 18 | banco central (`tenants`, `domains`, `whatsapp_number_owners`, `platform_users`, `sessions`, `jobs`, `job_batches`, `failed_jobs`) e 1 banco por empresa; o usuário do banco precisa criar bancos | `config/database.php`, `config/tenancy.php`, `compose.yaml` |
 | Redis | cache (store padrão), com etiqueta por empresa; cache de permissões e limiter com a empresa na chave | `config/cache.php`, `CACHE_STORE=redis` |
 | Fila `database` | filas `whatsapp` (envio), `media` (mídia recebida), `default` (`TriggerAiReply` e e-mails); tabelas no banco central; 1 worker atende todas as empresas | `config/queue.php`, `QueueTenancyBootstrapper` |
 | Agenda | 4 entradas em `routes/console.php`, todas por `tenants:each`; travas contra sobreposição de 5 min (`ai:watch-replies`) e 15 min (colheita de e-mails) | agendador do Laravel (`Schedule::command`) |
 | Reverb | canal privado por empresa, `atendimento.{id da empresa}` | `config/reverb.php`, `REVERB_*`; `BROADCAST_CONNECTION` |
-| Sessão | driver `database`, tabela `sessions` do banco da empresa; `SESSION_DOMAIN` vazio (cookie só do host) | `config/session.php` |
+| Sessão | driver `database`, tabela `sessions` do banco da empresa ou, no domínio central, do banco central; `SESSION_DOMAIN` vazio (cookie só do host) | `config/session.php` |
 | S3 | raiz por produto e por empresa | `config/filesystems.php` |
 | Log | `LOG_CHANNEL=stack` em `.env.example`; falha de empresa na agenda e em `tenants:migrate` vai ao log com o subdomínio | `RunForEachTenant`, `MigrateTenants` |
 | Docker (Sail) | serviços `laravel.test`, `pgsql`, `redis` | `compose.yaml` |

@@ -123,8 +123,7 @@ test('there is no table of users, roles or permissions in the central database',
 
     expect($central->hasTable('users'))->toBeFalse()
         ->and($central->hasTable('roles'))->toBeFalse()
-        ->and($central->hasTable('permissions'))->toBeFalse()
-        ->and($central->hasTable('sessions'))->toBeFalse();
+        ->and($central->hasTable('permissions'))->toBeFalse();
 });
 
 test('a test of this folder starts outside of any company, with the two companies ready', function () {

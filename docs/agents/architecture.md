@@ -6,7 +6,7 @@
 
 ### Style
 
-Monolito Laravel 13 em camadas (painel Filament/Livewire e API → Actions → Models Eloquent), com um banco PostgreSQL por empresa identificada pelo subdomínio (`stancl/tenancy`, `config/tenancy.php`).
+Monolito Laravel 13 em camadas (painéis Filament/Livewire e API → Actions → Models Eloquent), com um banco PostgreSQL por empresa identificada pelo subdomínio (`stancl/tenancy`, `config/tenancy.php`).
 
 ### Directory layout
 
@@ -16,30 +16,31 @@ Monolito Laravel 13 em camadas (painel Filament/Livewire e API → Actions → M
 │   ├── Actions/            # regra de negócio, 1 classe por operação, método handle()
 │   │   ├── Atendimento/    # conversa: abrir, aceitar, mover, transferir, fechar, enviar, IA, simulador
 │   │   ├── Contacts/       # telefones, e-mails, união, lixeira, perfil
+│   │   ├── Platform/       # CreateCompany (trava por subdomínio), CreatePlatformUser, ResetPlatformUserPassword, ResetPlatformUserTwoFactor
 │   │   ├── Tenants/        # CreateTenant, RotateIntegrationSecret, SetDisplayTimezone
 │   │   └── Whatsapp/       # credenciais, código de verificação, webhook da Meta, Testar conexão, Buscar da Meta, números
 │   ├── Broadcasting/       # AtendimentoChannel (autorização do canal da empresa)
-│   ├── Console/            # Commands/ (9 comandos) + RefusedTenantCommand
+│   ├── Console/            # Commands/ (11 comandos) + RefusedTenantCommand
 │   ├── Enums/              # 20 enums (Permission, UserRole, MessageType, MessageKind, DeliveryStatus...)
 │   ├── Events/             # 5 eventos de broadcast (ShouldBroadcastNow)
 │   ├── Exceptions/         # Atendimento/ConversationActionNotAllowed (WhatsappActionNotAllowed fica em Actions/Whatsapp)
-│   ├── Filament/           # Auth/, Pages/ (Atendimento, Chat, AiSimulator, Dashboard, MarketingAudience, WhatsappSettings, WhatsappTutorial), Resources/ (11)
-│   ├── Http/               # Controllers (+ Api/Integrations, Webhooks/MetaWhatsappWebhookController), Middleware (5), Requests, Resources
+│   ├── Filament/           # Auth/, Pages/ (Atendimento, Chat, AiSimulator, Dashboard, MarketingAudience, WhatsappSettings, WhatsappTutorial), Resources/ (11), Platform/ (painel da plataforma: Auth/Login, Pages/Home e CreateCompany, Resources/Companies)
+│   ├── Http/               # Controllers (+ Api/Integrations, Webhooks/MetaWhatsappWebhookController), Middleware (8), Requests, Resources
 │   ├── Jobs/               # DeliverWhatsappMessage, ProcessInboundMedia, TriggerAiReply
 │   ├── Livewire/           # Chat/, Simulator/, sinos, MobileNav, RealtimeAlerts, Concerns/
 │   ├── Mail/               # AiFallbackAlertMail, AiReplyFailedMail, RefusedWhatsappNumberMail
-│   ├── Models/             # Tenant e WhatsappNumberOwner (centrais) + 16 models de empresa + Scopes/NotSimulated
+│   ├── Models/             # Tenant, WhatsappNumberOwner e PlatformUser (centrais) + 16 models de empresa + Scopes/NotSimulated
 │   ├── Observers/          # ConversationObserver, StageObserver, QuickMessageObserver
-│   ├── Policies/           # 14 policies (SettingPolicy guarda Configurações → WhatsApp)
-│   ├── Providers/          # AppServiceProvider, TenancyServiceProvider, Filament/AdminPanelProvider
+│   ├── Policies/           # 15 policies (SettingPolicy guarda Configurações → WhatsApp; TenantPolicy, o painel da plataforma)
+│   ├── Providers/          # AppServiceProvider, TenancyServiceProvider, Filament/AdminPanelProvider, Filament/PlatformPanelProvider
 │   ├── Rules/              # CanonicalPhone
 │   ├── Services/           # Ai/, N8n/, Speech/, Whatsapp/ (interface + implementação real + não configurada; no WhatsApp, cliente por empresa)
-│   └── Support/            # 46 helpers (LocalTime, PhoneNormalizer, Realtime, TenantSettings, TenantUrl, WhatsappNumberRegistry...)
+│   └── Support/            # 48 helpers (LocalTime, PhoneNormalizer, Realtime, TenantSettings, TenantUrl, WhatsappNumberRegistry...)
 ├── bootstrap/              # app.php (rotas, middleware, exceções), providers.php
 ├── config/                 # tenancy, services, queue, cache, filesystems, session, permission, marketing...
 ├── database/
-│   ├── factories/          # 13 factories
-│   ├── migrations/         # banco central: jobs, tenants, domains, whatsapp_number_owners (4 arquivos)
+│   ├── factories/          # 14 factories
+│   ├── migrations/         # banco central: jobs, tenants, domains, whatsapp_number_owners, sessions, platform_users (6 arquivos)
 │   │   └── tenant/         # banco da empresa: 20 arquivos (1 por tabela + conteúdo inicial)
 │   └── seeders/            # DatabaseSeeder, DemoSeeder
 ├── docs/                   # agents/ (gerado), ia/ (prompt e workflow do n8n), docs escritos à mão
@@ -57,7 +58,7 @@ Monolito Laravel 13 em camadas (painel Filament/Livewire e API → Actions → M
 
 | Layer | Owns | Does NOT own |
 |---|---|---|
-| Middleware (`app/Http/Middleware`) | Empresa pelo host, 404 fora de empresa, sessão presa à empresa, segredo da API, assinatura da Meta no webhook da empresa | Regra de negócio |
+| Middleware (`app/Http/Middleware`) | Empresa pelo host, 404 fora de empresa (`EnsureTenant`) ou dentro de uma (`EnsureCentral`), sessão presa à empresa ou ao domínio central, segredo da API, assinatura da Meta no webhook da empresa | Regra de negócio |
 | Controllers + Requests + Resources (`app/Http`) | Validação de forma, chamada da Action, serialização JSON | Mudança de estado direta; envio ao WhatsApp |
 | Filament (`app/Filament`) e Livewire (`app/Livewire`) | Telas, formulários, escuta do canal, conversão de `ConversationActionNotAllowed` em aviso | Regra de negócio; models em propriedade pública |
 | Actions (`app/Actions`) | Regra, transação, trava de linha (`LocksConversation`, `LocksContact`), evento gravado, despacho de job depois do commit | Renderização; decisão de autorização |
@@ -85,18 +86,21 @@ Monolito Laravel 13 em camadas (painel Filament/Livewire e API → Actions → M
 
 ### Empresas
 
-- 2 bancos: o banco central (`tenants`, `domains`, `whatsapp_number_owners`, `jobs`, `job_batches`, `failed_jobs`) e 1 banco por empresa, de nome `TENANT_DB_PREFIX` (padrão `empresa_`) + subdomínio com `-` trocado por `_` (`Tenant::databaseName()`).
+- 2 bancos: o banco central (`tenants`, `domains`, `whatsapp_number_owners`, `platform_users`, `sessions`, `jobs`, `job_batches`, `failed_jobs`) e 1 banco por empresa, de nome `TENANT_DB_PREFIX` (padrão `empresa_`) + subdomínio com `-` trocado por `_` (`Tenant::databaseName()`).
 - O id da empresa é o subdomínio (`id_generator` nulo em `config/tenancy.php`).
 - Domínio do produto: `config('tenancy.product_domain')` (`PRODUCT_DOMAIN`; sem valor, o host de `APP_URL`).
 - Ordem dos middlewares (`bootstrap/app.php`):
   1. `IdentifyTenantByHost` (global, primeiro): `/up` responde em qualquer host sem procurar empresa; domínio central segue sem empresa; host de empresa pronta inicia a empresa; outro host → 404.
-  2. `EnsureTenant` (início de `web` e `api`, persistente no painel): sem empresa → 404, antes da sessão.
-  3. `BindSessionToTenant` (depois de `StartSession`): sessão com `tenant_id` de outra empresa é invalidada.
+  2. `EnsureTenant` (apelido `tenant`; declarado em cada rota de empresa de `routes/web.php`, no webhook da Meta e na autorização do tempo real, no início do grupo `api`, persistente no painel `admin`; `AppServiceProvider::guardPackageRoutesByCompany()` o põe nas rotas de arquivo do Livewire e do Filament): sem empresa → 404, antes da sessão. O grupo `web` não decide empresa: a rota de atualização do Livewire também serve ao domínio central, e o middleware persistente do painel de cada componente recusa o host errado.
+  3. `EnsureCentral` (apelido `central`; persistente no painel `platform`): com empresa iniciada → 404, antes da sessão.
+  4. `BindSessionToTenant` (depois de `StartSession`, no grupo `web` e nos dois painéis): marca a sessão com o id da empresa ou com `@central`; a que traz a marca de outro lado é trocada por uma nova e vazia, e a original não é apagada de onde está.
+- Painel da plataforma (`PlatformPanelProvider`, id `platform`, `/plataforma`, só no domínio central): guarda `platform` com o provedor `platform_users` (`config/auth.php`), posto como padrão da requisição por `UsePlatformGuard`; sessão na tabela central `sessions`; segundo fator obrigatório por aplicativo autenticador, sem códigos de recuperação; páginas com `Cache-Control: no-store` (`PreventResponseCaching`). Sem cadastro, recuperação de senha, perfil nem "lembrar de mim".
+- Criação pela tela "Nova empresa": página → `App\Actions\Platform\CreateCompany` → `Cache::lock` por subdomínio (900 s, o único do código, tomado só fora de empresa) → `CreateTenant`. Outra criação do mesmo subdomínio em andamento → `CompanyCreationInProgress`. A entrega (`CreatedTenant`) fica em propriedade protegida da página e só existe naquela resposta.
 - Bootstrappers ao iniciar a empresa: banco, cache (etiqueta `empresa_<id>`), arquivos (sufixo `empresas/<id>` nos discos `s3` e `local`), fila (o job leva o id da empresa).
 - `TenancyServiceProvider` também troca por empresa: chave do cache de permissões, fuso do Filament e do `LocalTime`, raiz das URLs em console (`TenantUrl::forceAsRoot`), e descarta eventos pendentes do `Realtime`.
-- Comandos: `tenants:create`, `tenants:settings`, `tenants:each`, `tenants:migrate` (classe `MigrateTenants`, no lugar do comando do pacote). `tenants:migrate-fresh`, `tenants:rollback`, `tenants:seed` e `tenants:run` respondem com `RefusedTenantCommand` e não alteram nada.
+- Comandos: `tenants:create`, `tenants:settings`, `tenants:each`, `tenants:migrate` (classe `MigrateTenants`, no lugar do comando do pacote). `tenants:migrate-fresh`, `tenants:rollback`, `tenants:seed` e `tenants:run` respondem com `RefusedTenantCommand` e não alteram nada. Pessoas da plataforma: `platform:user {name} {email}` e `platform:user-reset {email} {--new-password} {--reset-2fa}`, sobre `app/Actions/Platform`.
 - Migrations: `migrate` aplica `database/migrations` no banco central; `tenants:migrate` aplica `database/migrations/tenant` em cada empresa pronta e segue quando uma falha.
-- Rota `/`: dentro de empresa redireciona para `/admin`; no domínio central mostra a view `central`.
+- Rota `/`: dentro de empresa redireciona para `/admin`; no domínio central mostra a view `central`, sem abrir sessão.
 - Tabela central `whatsapp_number_owners`: `WhatsappNumberRegistry` grava de qual empresa é cada id de número da Meta. `RegisterWhatsappNumber`, `UpdateWhatsappNumber` e `DeleteWhatsappNumber` gravam primeiro a linha central, numa transação central que envolve a gravação na empresa; o índice único decide a corrida entre duas empresas. `UpdateWhatsappNumber` lê o id antigo da linha travada. O host escolhe a empresa da mensagem; a tabela só faz o webhook recusar mudança cujo `phone_number_id` é de outra empresa (`HandleMetaWebhook`, log `FOREIGN_NUMBER_LOG`, 200).
 
 ### Macro flow: mensagem recebida do WhatsApp

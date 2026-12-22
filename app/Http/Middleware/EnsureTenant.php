@@ -9,8 +9,10 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
  * Guards the routes that only exist inside a company (panel, files, Livewire, realtime authorization, API):
- * with no company started the answer is 404. It runs before the session starts, because the central
- * database has no sessions table.
+ * with no company started the answer is 404. Each of these routes declares it: the `web` group does not decide
+ * the company, because the Livewire update route is shared with the central domain (there the panel of the
+ * component decides, through its persistent middleware). It runs before the session starts (priority list in
+ * bootstrap/app.php), so a refused request opens no session on the central domain.
  */
 class EnsureTenant
 {
