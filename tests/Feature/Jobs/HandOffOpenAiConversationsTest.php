@@ -15,6 +15,7 @@ beforeEach(function () {
     Stage::factory()->create(['name' => 'ATENDIMENTO', 'position' => 1]);
     $this->chosen = Stage::factory()->create(['name' => 'FOLLOW UP', 'position' => 2]);
     useAiConfiguration(['handoffStageId' => $this->chosen->id]);
+    turnAiOff();
     $this->run = fn (AiStopReason $reason) => app()->call([new HandOffOpenAiConversations($reason), 'handle']);
 
     $this->logged = [];
@@ -45,6 +46,16 @@ it('hands every open conversation off to the destination stage, with the fixed n
     expect($simulation->isOpen())->toBeTrue()
         ->and($simulation->stage_id)->toBe($this->sdr->id)
         ->and($this->logged)->toBe([]);
+})->with(AiStopReason::cases());
+
+it('hands nothing off when the AI answers again by the time the job runs', function (AiStopReason $reason) {
+    $conversation = Conversation::factory()->for($this->sdr)->create();
+    turnAiOn();
+
+    ($this->run)($reason);
+
+    expect($conversation->refresh()->stage_id)->toBe($this->sdr->id)
+        ->and(Message::query()->where('conversation_id', $conversation->id)->where('type', MessageType::Note)->exists())->toBeFalse();
 })->with(AiStopReason::cases());
 
 it('says why the AI stopped in a note of its own for each reason', function () {

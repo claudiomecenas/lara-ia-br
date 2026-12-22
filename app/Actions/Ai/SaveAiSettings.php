@@ -39,7 +39,32 @@ class SaveAiSettings
         self::checkBetween('replyAlertMinutes', $configuration->replyAlertMinutes, AiConfiguration::ALERT_MINUTES_MIN, AiConfiguration::ALERT_MINUTES_MAX, 'Os minutos até o aviso');
         self::checkEmails($configuration->replyAlertEmails);
 
+        if (TenantSettings::aiConfiguration()->enabled) {
+            self::checkStillReady($configuration);
+        }
+
         TenantSettings::setAiConfiguration($configuration);
+    }
+
+    /**
+     * While the AI is on, a save may not take away what turning it on asks of the configuration: it would go on
+     * answering leads with a prompt that misses the segment, the text of the company or every function.
+     *
+     * @throws AiSettingsActionNotAllowed
+     */
+    private static function checkStillReady(AiConfiguration $configuration): void
+    {
+        if ($configuration->segment === null || SegmentCatalog::find($configuration->segment) === null) {
+            throw new AiSettingsActionNotAllowed('Com a IA ligada, o segmento não pode ficar vazio. Para tirá-lo, desligue a IA antes.', 'segment');
+        }
+
+        if ($configuration->companyText === '') {
+            throw new AiSettingsActionNotAllowed('Com a IA ligada, o texto da empresa não pode ficar vazio. Para tirá-lo, desligue a IA antes.', 'companyText');
+        }
+
+        if (! array_any($configuration->functions, fn (AiFunction $function): bool => $function->isAvailable())) {
+            throw new AiSettingsActionNotAllowed('Com a IA ligada, ao menos uma função (SDR ou venda) fica ligada. Para tirar todas, desligue a IA antes.', 'functions');
+        }
     }
 
     /**

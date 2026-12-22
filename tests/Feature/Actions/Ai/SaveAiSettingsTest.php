@@ -94,6 +94,8 @@ it('saves every field and does not touch whether the AI is on', function () {
 });
 
 it('accepts the limits of each field', function (string $field, Closure $value) {
+    // With the AI off: while it is on, the empty segment, text and functions are refused (case below).
+    turnAiOff();
     $value = $value();
 
     app(SaveAiSettings::class)->handle(aiConfigurationWith([$field => $value]));
@@ -153,6 +155,22 @@ it('refuses an invalid value in its field and stores nothing', function (string 
     'stage of the AI' => ['handoffStageId', fn () => Stage::factory()->handledByAi()->create()->id],
     'inactive stage' => ['handoffStageId', fn () => Stage::factory()->inactive()->create()->id],
     'stage that does not exist' => ['handoffStageId', fn () => 999999],
+]);
+
+it('refuses, while the AI is on, to empty what turning it on asks for', function (string $field, Closure $value) {
+    turnAiOn();
+    $before = aiCompanySettingsRows();
+
+    $refusal = aiSettingsRefusal(fn () => app(SaveAiSettings::class)->handle(aiConfigurationWith([$field => $value()])));
+
+    expect($refusal->field)->toBe($field)
+        ->and($refusal->getMessage())->toContain('desligue a IA')
+        ->and(aiCompanySettingsRows())->toBe($before)
+        ->and(TenantSettings::aiConfiguration()->enabled)->toBeTrue();
+})->with([
+    'no segment' => ['segment', fn () => null],
+    'empty text' => ['companyText', fn () => ''],
+    'no function' => ['functions', fn () => []],
 ]);
 
 it('reads the raw values of a form, keeping what is stored in the fields left out', function () {

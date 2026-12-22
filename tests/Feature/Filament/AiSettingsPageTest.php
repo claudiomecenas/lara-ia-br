@@ -203,6 +203,7 @@ it('refuses a forged function that is not available yet', function () {
 
 it('opens a chosen stage that is no longer available as not chosen, and saves', function () {
     loginAsAdministrator();
+    turnAiOff();
     $stage = Stage::factory()->create(['is_active' => false]);
     useAiConfiguration(['handoffStageId' => $stage->id]);
 

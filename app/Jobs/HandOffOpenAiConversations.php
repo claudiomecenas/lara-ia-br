@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Actions\Atendimento\HandOffFromAi;
 use App\Enums\AiStopReason;
 use App\Models\Conversation;
+use App\Support\Ai\AiAvailability;
 use App\Support\Ai\AiSettings;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -34,6 +35,11 @@ class HandOffOpenAiConversations implements ShouldQueue
 
     public function handle(HandOffFromAi $handOff): void
     {
+        // The AI may answer again by the time the job runs (turned back on, a higher cap): nothing to hand off then.
+        if (! AiAvailability::isStopped()) {
+            return;
+        }
+
         $aiName = AiSettings::name();
 
         foreach (Conversation::query()->openWithAi()->orderBy('id')->pluck('id') as $id) {
