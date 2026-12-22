@@ -27,6 +27,7 @@ A última rodada registrada na fase 3 levou 542,25 s com 3.287 testes. A diferen
 | Fase 2 (T05 a T07) | a preencher | a preencher com o portão 2 do ralph | a preencher |
 | Fase 3 (T08 a T10) | a preencher | a preencher com o portão 2 do ralph | a preencher |
 | Fase 4 (T11 a T13) | a preencher | a preencher com o portão 2 do ralph | a preencher |
+| Fase 5 (T14 a T16) | a preencher | a preencher com o portão 2 do ralph | a preencher |
 
 Nota da fase 1: a suíte inteira rodou uma vez na sessão, para a linha de base. Depois das mudanças ela **não** rodou de novo: a instrução do orquestrador (ralph) proíbe, porque o portão 2 dele a roda logo depois da sessão, antes do commit da fase; a duração sai de lá. Rodaram juntos os arquivos da fase e os que cobrem o código alterado (`tests/Feature/Config`, `Docs`, `Console` e `Api` inteiros, os de configuração, conversa, quadro, Simulador, resumo e sinos, e onze arquivos de `tests/Tenancy`, com `IsolationMatrixTest`, `WhatsappIsolationMatrixTest` e `ScheduleIsolationTest`): 692 testes, 4.904 afirmações, todos verdes em 152,8 s. PHPStan com 0 erros, Pint sem ajuste e `npm run build` com código 0.
 
@@ -83,7 +84,25 @@ Decisões de construção da fase 4, além do plano:
 Pendências para as próximas tarefas:
 
 - **T21:** "Montar pedido" monta cada linha do `history` sem a situação de entrega. Para a regra da resposta não lida funcionar, a linha precisa trazer a marca de envio falho quando `delivery_status` for `failed`.
-- **T14:** o nome da IA e o horário também entram no prompt. A gravação deve recusar neles `{{...}}` e quebra de linha, como já recusa no texto da empresa; o montador não filtra.
+- **T14 (feito na fase 5):** o nome da IA e o horário também entram no prompt. A gravação deve recusar neles `{{...}}` e quebra de linha, como já recusa no texto da empresa; o montador não filtra.
+
+Nota da fase 5: a suíte inteira **não** rodou na sessão, pela mesma instrução do orquestrador; a duração sai do portão 2 dele. Rodaram os arquivos da fase e os que cobrem o código alterado: `tests/Feature/Actions`, `Api`, `Jobs`, `Http`, `Support`, `Database`, `Docs`, `Config`, `Console`, `Models`, `Policies`, `Enums`, `Services` e `Broadcasting` inteiros, as telas do quadro, do Chat, do Simulador, de papéis, etapas, IA e WhatsApp, e quase todo o `tests/Tenancy`. As nove falhas da primeira rodada foram corrigidas (oito contagens de `settings` e um nome de constante que a auditoria do token proíbe) e esses arquivos rodaram de novo, verdes. Não rodaram: o restante de `tests/Feature/Filament` e `tests/Feature/Livewire`, `tests/Feature/View` e os testes do painel da plataforma. PHPStan com 0 erros e Pint sem ajuste. Nenhuma view mudou, então não houve `npm run build`.
+
+Correção depois do portão 2 da fase 5: a primeira rodada da suíte inteira parou antes de rodar qualquer teste, porque `SaveAiSettingsTest.php` (novo) declarava a função `storedSettings()`, que já existe em `tests/Tenancy/TenantSettingsCommandTest.php`. A função nova passou a se chamar `aiCompanySettingsRows()`; o arquivo antigo não mudou. `pest --list-tests` carrega agora todos os arquivos juntos sem erro. Rodaram verdes os arquivos da fase e os que cobrem o código alterado (811 testes, 125 s) e o que tinha ficado de fora: `tests/Feature/Filament`, `Livewire`, `View`, `Tenancy` e `Rules`, `LocalTimeDisplayTest.php`, `tests/Unit` e os testes da plataforma em `tests/Tenancy` (1.174 testes, 420 s). PHPStan com 0 erros e Pint sem ajuste. A duração da suíte inteira continua a sair do portão 2.
+
+Decisões de construção da fase 5, além do plano:
+
+- O `search-docs` do Boost continua sem conexão. Nenhuma API que mude entre versões do Laravel foi usada.
+- **Valores crus do formulário:** `AiConfiguration` só aceita enums e inteiros, então um estilo fora da lista não chega a `SaveAiSettings::handle()`. `SaveAiSettings::configurationFrom(array)` converte o que a tela manda, recusa no campo o que não cabe no tipo e mantém o gravado nos campos que não vieram. Não grava nada: T20 a usa para salvar e para a prévia. As chaves são os nomes dos campos de `AiConfiguration`, os mesmos do `field` da recusa.
+- Os títulos de corte e `{{...}}` são recusados também no nome, no horário e no link, porque tudo isso entra no prompt. Os títulos são reconhecidos com outra caixa ou espaçamento. Textos são gravados sem espaço nas pontas.
+- `TurnAiOn` recusa também o segmento que saiu do catálogo. As faltas de fora da configuração usam `field` próprio: `whatsapp` e `aiStage`.
+- **Conversa fechada antes da transferência em massa:** o job lista as conversas quando começa. A que já estava fechada nem entra na lista e não vira falha no log; a que for fechada entre a lista e a vez dela vai ao log com o id. O job tem 3 tentativas, porque rodar de novo só pega o que ainda está com a IA.
+- `Conversation::openWithAi()` (escopo novo) é a lista das conversas abertas, não simuladas e na etapa da IA; serve à contagem, ao job, à rede de segurança e à confirmação de desligar de T20.
+- **IA parada e nenhuma etapa humana ativa:** a conversa nova entra na etapa da IA, para a mensagem do lead não se perder. O `TriggerAiReply` não chama o n8n e registra no log que não havia para onde transferir.
+- `TriggerAiReply` confere a IA parada antes de conferir se o n8n está configurado.
+- `Atendimento::move` não convertia a recusa em aviso e passou a converter; o Chat já convertia.
+
+Ponto para o dono decidir (não alterado, porque a SPEC manda não mudar esse botão): "Fazer a IA responder" não confere se a IA está parada. Numa conversa que ainda esteja na etapa da IA nos segundos entre desligar e a transferência em massa, o botão chama o n8n.
 
 ## Testes alterados ou removidos
 
@@ -157,6 +176,25 @@ Com afirmação ou nome alterado:
 
 - `tests/Feature/Api/Integrations/ConversationShowTest.php`: a lista exata de campos da resposta ganhou `prompt` e `timezone`. Os campos de antes continuam. Ganhou também casos novos.
 - `tests/Feature/Docs/AiWorkflowJsonTest.php`: o teste de nomes proibidos varre também `resources/ai` e mudou de nome para dizer isso.
+
+### Fase 5
+
+Nenhum teste foi removido.
+
+Com afirmação alterada, porque existe a permissão nova `configurar_ia`:
+
+- `tests/Feature/Config/PlatformAuditTest.php`: os retratos das permissões e dos papéis Administrador e Super Admin ganharam `configurar_ia`.
+- `tests/Feature/Support/InitialContentTest.php` e `tests/Feature/Enums/UserRoleTest.php`: afirmavam nove permissões e a lista exata delas; agora são dez. O plano previa que o primeiro passasse sem mudança, mas ele tem a lista e a contagem escritas à mão; o segundo não estava na lista do plano.
+
+Com a contagem ajustada, porque todo teste de `tests/Feature` começa com `ai_enabled` gravado (deixam essa chave fora da conta; o que provam é o mesmo). Não estavam na lista do plano:
+
+- `tests/Feature/Support/TenantSettingsTest.php`
+- `tests/Feature/Support/TenantSettingsWhatsappTest.php`
+- `tests/Feature/Actions/Whatsapp/SaveWhatsappCredentialsTest.php`
+
+Só com a preparação trocada: `tests/Tenancy/WhatsappWebhookIsolationTest.php` liga a IA nas empresas (`turnAiOn()`), porque empresa nova nasce com ela desligada e um dos casos prova o acionamento. O item T16 pedia o arquivo sem mudança; vale a decisão 3 do plano, e nenhuma afirmação mudou.
+
+Só com casos novos: `SettingPolicyTest.php`, `HandoffTest.php` e `TriggerAiReplyTest.php`. `ConsolidatedSchemaTest.php`, `ReceiveWhatsappMessageTest.php`, `MoveConversationTest.php` e `IntegrationsApiIsolationTest.php` passaram sem mudança.
 
 ## Entrega do motor (fase 9)
 

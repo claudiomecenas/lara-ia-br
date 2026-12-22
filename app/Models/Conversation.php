@@ -484,6 +484,18 @@ class Conversation extends Model
     }
 
     /**
+     * Open conversations in a stage the AI answers.
+     *
+     * @param  Builder<Conversation>  $query
+     */
+    #[Scope]
+    protected function openWithAi(Builder $query): void
+    {
+        $query->whereNull('closed_at')
+            ->whereHas('stage', fn (Builder $stage) => $stage->where('handled_by_ai', true));
+    }
+
+    /**
      * Open conversations without an attendant that already left the AI stage.
      *
      * @param  Builder<Conversation>  $query

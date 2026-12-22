@@ -20,7 +20,7 @@ function whatsappCredentials(): array
 it('has no WhatsApp credential and no verification code until one is stored', function () {
     expect(whatsappCredentials())->toBe(['account' => null, 'token' => null, 'secret' => null])
         ->and(TenantSettings::whatsappVerifyToken())->toBeNull()
-        ->and(Setting::query()->count())->toBe(0);
+        ->and(Setting::query()->whereNot('key', TenantSettings::AI_ENABLED)->count())->toBe(0);
 });
 
 it('keeps each of the three credentials on its own', function (array $stored) {
@@ -35,7 +35,7 @@ it('keeps each of the three credentials on its own', function (array $stored) {
     }
 
     expect(whatsappCredentials())->toBe($stored)
-        ->and(Setting::query()->count())->toBe(count(array_filter($stored)));
+        ->and(Setting::query()->whereNot('key', TenantSettings::AI_ENABLED)->count())->toBe(count(array_filter($stored)));
 })->with([
     'only the account' => [['account' => '200000000000001', 'token' => null, 'secret' => null]],
     'only the token' => [['account' => null, 'token' => 'tok-teste-123', 'secret' => null]],

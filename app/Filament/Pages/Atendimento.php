@@ -437,7 +437,13 @@ class Atendimento extends Page
 
     private function move(Conversation $conversation, Stage $stage, int $position, bool $announce): void
     {
-        app(MoveConversation::class)->handle($conversation, $stage, $position);
+        try {
+            app(MoveConversation::class)->handle($conversation, $stage, $position);
+        } catch (ConversationActionNotAllowed $exception) {
+            $this->refuse($exception->getMessage());
+
+            return;
+        }
 
         $this->forgetBoard();
 

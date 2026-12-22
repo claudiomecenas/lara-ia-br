@@ -1,5 +1,7 @@
 <?php
 
+use App\Enums\AiStopReason;
+use App\Enums\MessageType;
 use App\Jobs\TriggerAiReply;
 use App\Models\Conversation;
 use App\Models\Message;
@@ -43,6 +45,65 @@ it('does nothing when the n8n is not configured', function () {
 
     expect(fn () => ($this->run)())->not->toThrow(N8nUnavailable::class)
         ->and($this->n8n->calls())->toBe([]);
+});
+
+it('hands the conversation off to the team in place of calling the n8n when the AI is off', function () {
+    turnAiOff();
+    useAiConfiguration(['name' => 'Lia Inventada']);
+    $stage = Stage::factory()->create();
+
+    ($this->run)();
+
+    $this->conversation->refresh();
+    $note = Message::query()->where('conversation_id', $this->conversation->id)->where('type', MessageType::Note)->sole();
+
+    expect($this->n8n->calls())->toBe([])
+        ->and($this->conversation->stage_id)->toBe($stage->id)
+        ->and($this->conversation->assigned_user_id)->toBeNull()
+        ->and($note->body)->toBe(AiStopReason::Disabled->note())
+        ->and($note->sender_name)->toBe('Lia Inventada');
+});
+
+it('hands off even when the n8n is not configured', function () {
+    turnAiOff();
+    app()->instance(N8nClient::class, new UnconfiguredN8nClient);
+    $stage = Stage::factory()->create();
+
+    ($this->run)();
+
+    expect($this->conversation->refresh()->stage_id)->toBe($stage->id);
+});
+
+it('neither calls the n8n nor touches a conversation that is not an open one of the AI, with the AI off', function (Closure $change) {
+    turnAiOff();
+    Stage::factory()->create();
+    $change($this->conversation);
+    $read = fn (): array => Conversation::withSimulations()->findOrFail($this->conversation->id)->getAttributes();
+    $before = $read();
+
+    ($this->run)();
+
+    expect($this->n8n->calls())->toBe([])
+        ->and($read())->toBe($before)
+        ->and(Message::query()->where('type', MessageType::Note)->count())->toBe(0);
+})->with([
+    'closed' => [fn (Conversation $conversation) => $conversation->forceFill(['closed_at' => now()])->save()],
+    'simulated' => [fn (Conversation $conversation) => $conversation->forceFill(['is_simulation' => true])->save()],
+    'with the team' => [fn (Conversation $conversation) => $conversation->forceFill(['stage_id' => Stage::factory()->create()->id])->save()],
+]);
+
+it('logs the id and does not try again when the team has no stage to receive the conversation', function () {
+    turnAiOff();
+    $logged = [];
+    Event::listen(MessageLogged::class, function (MessageLogged $event) use (&$logged): void {
+        $logged[] = [$event->message, $event->context['conversation_id'] ?? null];
+    });
+
+    ($this->run)();
+
+    expect($logged)->toBe([[TriggerAiReply::HANDOFF_FAILURE_LOG, $this->conversation->id]])
+        ->and($this->n8n->calls())->toBe([])
+        ->and($this->conversation->refresh()->isHandledByAi())->toBeTrue();
 });
 
 it('lets the n8n failure go up so the queue tries again', function () {

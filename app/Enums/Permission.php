@@ -16,6 +16,7 @@ enum Permission: string
     case ExportContacts = 'exportar_contatos';
     case MergeContacts = 'unir_contatos';
     case ConfigureWhatsapp = 'configurar_whatsapp';
+    case ConfigureAi = 'configurar_ia';
 
     public function label(): string
     {
@@ -29,6 +30,7 @@ enum Permission: string
             self::ExportContacts => 'Exportar a lista de e-mails dos contatos',
             self::MergeContacts => 'Unir contatos e trocar telefone de cliente',
             self::ConfigureWhatsapp => 'Configurar a conta do WhatsApp da empresa',
+            self::ConfigureAi => 'Configurar a IA da empresa',
         };
     }
 }
