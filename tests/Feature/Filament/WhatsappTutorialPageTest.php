@@ -38,7 +38,7 @@ it('opens for who configures WhatsApp and sits in the Configurações group', fu
     $group = collect(Filament::getNavigation())->first(fn (NavigationGroup $group): bool => $group->getLabel() === 'Configurações');
 
     expect(WhatsappTutorial::getSlug())->toBe('configuracoes/whatsapp/tutorial')
-        ->and(collect($group?->getItems())->map->getLabel()->all())->toBe(['WhatsApp', 'Tutorial da Meta']);
+        ->and(collect($group?->getItems())->map->getLabel()->all())->toBe(['WhatsApp', 'Tutorial da Meta', 'IA']);
 });
 
 it('refuses the tutorial to who does not configure WhatsApp', function (UserRole $role) {

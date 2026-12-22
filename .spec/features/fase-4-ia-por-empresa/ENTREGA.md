@@ -29,6 +29,7 @@ A última rodada registrada na fase 3 levou 542,25 s com 3.287 testes. A diferen
 | Fase 4 (T11 a T13) | a preencher | a preencher com o portão 2 do ralph | a preencher |
 | Fase 5 (T14 a T16) | a preencher | a preencher com o portão 2 do ralph | a preencher |
 | Fase 6 (T17 a T19) | 3.664 | 685,0 s (portão 2, primeira tentativa: 1 falha, ver nota) | -161,7 s |
+| Fase 7 (T20) | a preencher | a preencher com o portão 2 do ralph | a preencher |
 
 Nota da fase 1: a suíte inteira rodou uma vez na sessão, para a linha de base. Depois das mudanças ela **não** rodou de novo: a instrução do orquestrador (ralph) proíbe, porque o portão 2 dele a roda logo depois da sessão, antes do commit da fase; a duração sai de lá. Rodaram juntos os arquivos da fase e os que cobrem o código alterado (`tests/Feature/Config`, `Docs`, `Console` e `Api` inteiros, os de configuração, conversa, quadro, Simulador, resumo e sinos, e onze arquivos de `tests/Tenancy`, com `IsolationMatrixTest`, `WhatsappIsolationMatrixTest` e `ScheduleIsolationTest`): 692 testes, 4.904 afirmações, todos verdes em 152,8 s. PHPStan com 0 erros, Pint sem ajuste e `npm run build` com código 0.
 
@@ -126,6 +127,19 @@ Decisões de construção da fase 6, além do plano:
 Passo do dono: as duas migrations centrais novas precisam ser aplicadas (`vendor/bin/sail artisan migrate`) antes de usar esta versão. Sem elas, conferir se a IA está parada dá erro: mensagem nova do lead, painel dos administradores e Simulador.
 
 O ponto da fase 5 sobre "Fazer a IA responder" vale também para o teto: o botão não confere se a IA está parada.
+
+Nota da fase 7: a suíte inteira **não** rodou na sessão, pela mesma instrução do orquestrador; a duração sai do portão 2 dele. Rodaram, em duas partes, o arquivo da fase e os que cobrem o código alterado ou varrem `app/Filament` e as views: a primeira teve 416 testes e 2 falhas, as duas listas fixas de telas descritas em "Testes alterados"; corrigidas, a segunda parte (com esses dois arquivos) teve 352 testes, todos verdes. PHPStan com 0 erros, Pint sem ajuste e `npm run build` com código 0. A tela **não** foi conferida num navegador: só pelos testes.
+
+Decisões de construção da fase 7, além do plano:
+
+- O `search-docs` do Boost continua sem conexão. A ação com confirmação foi conferida na documentação do Filament 5 pelo Context7.
+- Os limites não se repetem no formulário: quem valida é `SaveAiSettings`, e a recusa aparece no campo e numa notificação. As listas (segmento, funções, etapa) são conferidas também pelo Filament.
+- "Ligar a IA" vale para o que está salvo, e a tela diz isso. O que falta aparece no campo quando é do formulário; credenciais do WhatsApp e etapa da IA só na notificação.
+- A prévia sai pelo botão "Ver a prévia" e vive uma resposta só: some na ação seguinte, para nunca mostrar um texto que não é mais o do formulário.
+- Segmento fora do catálogo ou etapa de destino que deixou de valer abrem como "não escolhido", que é como a IA já os trata. Salvar grava o campo vazio.
+- "Desligar a IA" sempre pede confirmação, também sem conversa aberta com a IA.
+- O uso do mês aparece para quem abre a tela (`configurar_ia`), mesmo num papel abaixo de Administrador, que não vê o sino.
+- O link do Simulador só aparece para quem pode abri-lo.
 
 ## Testes alterados ou removidos
 
@@ -231,6 +245,13 @@ Com afirmação ou nome alterado:
 - `tests/Tenancy/CompanyListTest.php`: afirmava que a lista de empresas não tinha ação nenhuma; agora a única ação de linha é `Trocar teto`. Continua sem ações em massa, de cabeçalho e de lista vazia.
 
 Só com casos novos: `StartSimulationTest.php`, `SendSimulatedLeadMessageTest.php` e `TenantPolicyTest.php`. `PlatformIsolationMatrixTest.php` não mudou.
+
+### Fase 7
+
+Nenhum teste foi removido. Dois tiveram a lista esperada mudada, porque o painel ganhou uma tela; nenhum dos dois estava na lista do plano:
+
+- `tests/Feature/Config/RepositoryAuditTest.php`: a lista das páginas do painel ganhou `AiSettings`.
+- `tests/Feature/Filament/WhatsappTutorialPageTest.php`: o grupo Configurações tinha `WhatsApp` e `Tutorial da Meta`; agora tem também `IA`.
 
 ## Entrega do motor (fase 9)
 
