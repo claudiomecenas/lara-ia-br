@@ -427,6 +427,29 @@ it('refuses the suggested knowledge to whom lost the permission', function () {
     expect(AiKnowledge::query()->count())->toBe(0);
 });
 
+it('neither offers nor creates the suggested knowledge to whom may not teach the AI', function () {
+    loginAsAdministrator();
+    Role::findByName(UserRole::Administrator->value)->revokePermissionTo(Permission::TeachAi->value);
+    $button = TestAction::make('createSuggestedKnowledge')->schemaComponent('segment-section', 'form');
+
+    Livewire::test(AiSettings::class)
+        ->set('data.segment', 'delivery-de-comida')
+        ->assertActionDoesNotExist($button);
+
+    expect(AiKnowledge::query()->count())->toBe(0);
+});
+
+it('records who created the suggested knowledge', function () {
+    $admin = loginAsAdministrator();
+
+    Livewire::test(AiSettings::class)
+        ->set('data.segment', 'delivery-de-comida')
+        ->callAction(TestAction::make('createSuggestedKnowledge')->schemaComponent('segment-section', 'form'));
+
+    expect(AiKnowledge::query()->count())->toBeGreaterThan(0)
+        ->and(AiKnowledge::query()->pluck('created_by_user_id')->unique()->all())->toBe([$admin->id]);
+});
+
 it('opens a chosen stage that is no longer available as not chosen, and saves', function () {
     loginAsAdministrator();
     turnAiOff();

@@ -17,14 +17,20 @@ use Illuminate\Support\Str;
 class CreateSuggestedKnowledge
 {
     /**
+     * @param  int|null  $authorId  who asked, recorded as the creator of each item, as the Conhecimento screen does
+     *
      * @throws AiSettingsActionNotAllowed when the catalog does not have the segment; nothing is created
      */
-    public function handle(string $segmentId): SuggestedKnowledgeResult
+    public function handle(string $segmentId, ?int $authorId = null): SuggestedKnowledgeResult
     {
         $segment = SegmentCatalog::find($segmentId)
             ?? throw new AiSettingsActionNotAllowed('Escolha um segmento da lista.', 'segment');
 
-        return DB::transaction(function () use ($segment): SuggestedKnowledgeResult {
+        return DB::transaction(function () use ($segment, $authorId): SuggestedKnowledgeResult {
+            // Two requests at once (a double click, two tabs) take turns: the second sees what the first created,
+            // so it neither breaks on the unique title nor goes past the limit of items in use.
+            DB::select('select pg_advisory_xact_lock(hashtext(?))', [self::class]);
+
             $titles = AiKnowledge::query()->pluck('title')->map(fn (string $title): string => Str::lower($title))->all();
 
             $new = array_values(array_filter(
@@ -36,7 +42,7 @@ class CreateSuggestedKnowledge
             $fitting = array_slice($new, 0, $room);
 
             foreach ($fitting as $item) {
-                AiKnowledge::query()->create([...$item, 'status' => AiKnowledgeStatus::Testing]);
+                AiKnowledge::query()->create([...$item, 'status' => AiKnowledgeStatus::Testing, 'created_by_user_id' => $authorId]);
             }
 
             return new SuggestedKnowledgeResult(

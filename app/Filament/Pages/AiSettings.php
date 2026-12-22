@@ -17,6 +17,7 @@ use App\Models\AiKnowledge;
 use App\Models\Conversation;
 use App\Models\Setting;
 use App\Models\Stage;
+use App\Models\User;
 use App\Support\Ai\AiConfiguration;
 use App\Support\Ai\AiUsageMeter;
 use App\Support\Ai\PromptBuilder;
@@ -317,12 +318,18 @@ class AiSettings extends Page
             ->label('Criar o Conhecimento sugerido')
             ->icon(Heroicon::OutlinedBookOpen)
             ->color('gray')
-            ->visible(fn (): bool => (self::segmentNamed($this->data['segment'] ?? null)->suggestedKnowledge ?? []) !== [])
+            ->visible(fn (): bool => (self::segmentNamed($this->data['segment'] ?? null)->suggestedKnowledge ?? []) !== []
+                && (auth()->user()?->can('create', AiKnowledge::class) ?? false))
             ->action(function (): void {
                 $this->authorize('configureAi', Setting::class);
+                // The items land in Conhecimento da IA: whoever may not teach the AI may not create them either.
+                $this->authorize('create', AiKnowledge::class);
 
                 try {
-                    $result = app(CreateSuggestedKnowledge::class)->handle((string) ($this->data['segment'] ?? ''));
+                    $result = app(CreateSuggestedKnowledge::class)->handle(
+                        (string) ($this->data['segment'] ?? ''),
+                        auth()->user() instanceof User ? auth()->user()->id : null,
+                    );
                 } catch (AiSettingsActionNotAllowed $e) {
                     $this->refuse($e, 'Conhecimento não criado');
 
