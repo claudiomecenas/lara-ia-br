@@ -306,10 +306,10 @@ it('tells what the lead quoted, also inside the previous conversation', function
 });
 
 it('fills the ai block from the configured name, reviews link and business hours', function () {
-    config([
-        'services.n8n.ai_name' => 'Assistente',
-        'services.ai.google_reviews_url' => 'https://exemplo.invalido/avaliacoes',
-        'services.ai.business_hours' => 'de segunda a sexta, das 9h às 18h',
+    useAiConfiguration([
+        'name' => 'Assistente',
+        'googleReviewsUrl' => 'https://exemplo.invalido/avaliacoes',
+        'businessHours' => 'de segunda a sexta, das 9h às 18h',
     ]);
     $conversation = Conversation::factory()->for($this->contact)->for($this->sdr)->create();
 

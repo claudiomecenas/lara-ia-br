@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Models\WhatsappNumberOwner;
 use App\Services\Whatsapp\WhatsappAccountApi;
 use App\Services\Whatsapp\WhatsappCloudApi;
+use App\Support\Ai\AiConfiguration;
 use App\Support\InitialContent;
 use App\Support\TenantSettings;
 use App\Support\TenantUrl;
@@ -221,6 +222,42 @@ function useWhatsappAppSecret(string $appSecret = 'seg-teste-456'): void
 function useDisplayTimezone(string $timezone): void
 {
     TenantSettings::setDisplayTimezone($timezone);
+}
+
+/**
+ * Turns on the AI of the started company (`principal` in `tests/Feature`), straight in its settings: no
+ * precondition is checked. In `tests/Tenancy`, call it inside `inTenant()`.
+ */
+function turnAiOn(): void
+{
+    TenantSettings::setAiEnabled(true);
+}
+
+/**
+ * Turns off the AI of the started company, straight in its settings: no conversation is handed off.
+ */
+function turnAiOff(): void
+{
+    TenantSettings::setAiEnabled(false);
+}
+
+/**
+ * Changes only the given fields of the configuration of the AI of the started company and returns the result.
+ * The keys are the names of the properties of `AiConfiguration`. In `tests/Tenancy`, call it inside `inTenant()`.
+ *
+ * @param  array<string, mixed>  $overrides
+ */
+function useAiConfiguration(array $overrides): AiConfiguration
+{
+    $configuration = new AiConfiguration(...[...get_object_vars(TenantSettings::aiConfiguration()), ...$overrides]);
+
+    TenantSettings::setAiConfiguration($configuration);
+
+    if (array_key_exists('enabled', $overrides)) {
+        TenantSettings::setAiEnabled($configuration->enabled);
+    }
+
+    return TenantSettings::aiConfiguration();
 }
 
 /**

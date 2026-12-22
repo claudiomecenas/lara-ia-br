@@ -23,7 +23,7 @@ use Livewire\Livewire;
 use Tests\Support\FakeN8nClient;
 
 beforeEach(function () {
-    config(['services.n8n.ai_name' => 'Zeta']);
+    useAiConfiguration(['name' => 'Zeta']);
     $this->me = loginAsAttendant();
     $this->n8n = new FakeN8nClient;
     app()->instance(N8nClient::class, $this->n8n);

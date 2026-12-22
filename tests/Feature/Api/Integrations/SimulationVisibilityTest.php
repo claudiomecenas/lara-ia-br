@@ -9,7 +9,7 @@ use App\Models\WhatsappNumber;
 
 beforeEach(function () {
     useIntegrationSecret();
-    config(['services.n8n.ai_name' => 'Zeta']);
+    useAiConfiguration(['name' => 'Zeta']);
     $this->sdr = Stage::factory()->handledByAi()->create(['name' => 'SDR', 'position' => 0]);
     Stage::factory()->create(['name' => 'ATENDIMENTO', 'position' => 1]);
 });

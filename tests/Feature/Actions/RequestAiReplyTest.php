@@ -15,7 +15,7 @@ use Tests\Support\FakeN8nClient;
 beforeEach(function () {
     Queue::fake();
     CarbonImmutable::setTestNow('2026-11-23 12:00:00');
-    config(['services.n8n.ai_name' => 'Zeta']);
+    useAiConfiguration(['name' => 'Zeta']);
     $this->n8n = new FakeN8nClient;
     app()->instance(N8nClient::class, $this->n8n);
     $this->user = User::factory()->create(['name' => 'Ana Atendente']);

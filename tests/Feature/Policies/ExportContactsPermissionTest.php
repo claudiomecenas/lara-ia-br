@@ -4,6 +4,7 @@ use App\Enums\Permission;
 use App\Enums\UserRole;
 use App\Models\Contact;
 use App\Models\Role;
+use App\Support\Ai\AiSettings;
 use App\Support\InitialContent;
 
 it('lets only who holds the permission export the contacts', function (UserRole $case, bool $allowed) {
@@ -41,5 +42,5 @@ it('registers the Marketing group after Cadastros without changing the others', 
 
     $labels = collect(Filament\Facades\Filament::getNavigation())->map(fn ($group) => $group->getLabel())->values()->all();
 
-    expect($labels)->toBe([null, config('services.n8n.ai_name'), 'Cadastros', 'Marketing', 'Configurações']);
+    expect($labels)->toBe([null, AiSettings::name(), 'Cadastros', 'Marketing', 'Configurações']);
 });

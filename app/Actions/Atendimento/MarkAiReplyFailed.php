@@ -4,6 +4,7 @@ namespace App\Actions\Atendimento;
 
 use App\Actions\Atendimento\Concerns\LocksConversation;
 use App\Models\Conversation;
+use App\Support\Ai\AiSettings;
 use Illuminate\Support\Facades\DB;
 
 class MarkAiReplyFailed
@@ -27,7 +28,7 @@ class MarkAiReplyFailed
 
             $locked->forceFill(['ai_reply_failed_at' => now()])->save();
 
-            $minutes = max(1, (int) config('services.ai.reply_alert_minutes'));
+            $minutes = AiSettings::current()->replyAlertMinutes;
             $this->recordEvent->handle($locked, "A IA não respondeu ao lead há mais de {$minutes} minutos");
 
             return true;

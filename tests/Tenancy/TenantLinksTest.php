@@ -65,10 +65,9 @@ function watchRepliesRound(): array
 beforeEach(function () {
     CarbonImmutable::setTestNow('2026-11-23 12:00:00');
 
-    config([
-        'services.ai.reply_alert_minutes' => 5,
-        'services.ai.reply_alert_emails' => 'dono@example.com',
-    ]);
+    foreach ([$this->a, $this->b] as $company) {
+        inTenant($company, fn () => useAiConfiguration(['replyAlertMinutes' => 5, 'replyAlertEmails' => 'dono@example.com']));
+    }
 
     // The company of `tests/Feature` also lives in the central database: here only `a` and `b` are ready.
     Tenant::query()->whereKey(TestTenants::PRINCIPAL)->update(['ready_at' => null]);

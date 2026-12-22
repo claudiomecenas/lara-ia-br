@@ -24,6 +24,7 @@ use App\Models\QuickMessage;
 use App\Models\Stage;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Support\Ai\AiSettings;
 use App\Support\InboundWhatsappMessage;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -92,7 +93,7 @@ class DemoSeeder extends Seeder
     private array $users = [];
 
     /**
-     * The name the AI signs with; it comes from the configuration, never written in the scripts.
+     * The name the AI signs with; it comes from the configuration of the company being seeded, never written in the scripts.
      */
     private string $aiName;
 
@@ -112,7 +113,6 @@ class DemoSeeder extends Seeder
 
         $this->refuseWhatAlreadyExists();
 
-        $this->aiName = (string) config('services.n8n.ai_name');
         $this->baseDay = CarbonImmutable::today();
 
         $this->seedCompany(self::FIRST_COMPANY, self::FIRST_ATTENDANTS, function (): array {
@@ -180,6 +180,7 @@ class DemoSeeder extends Seeder
         try {
             tenancy()->initialize($tenant);
 
+            $this->aiName = AiSettings::name();
             $this->createUsers($attendants);
 
             foreach ($content() as $script) {

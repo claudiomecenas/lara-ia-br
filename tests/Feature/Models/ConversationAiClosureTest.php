@@ -2,6 +2,7 @@
 
 use App\Models\Conversation;
 use App\Models\Message;
+use App\Support\Ai\AiConfiguration;
 
 it('defaults the ai closure fields and counts only ai messages', function () {
     $conversation = Conversation::factory()->create();
@@ -17,6 +18,6 @@ it('defaults the ai closure fields and counts only ai messages', function () {
 it('exposes the AI configuration defaults', function () {
     expect(config('services.n8n.ai_message_limit'))->toBe(30)
         ->and(config('services.n8n.closing_reasons'))->toBe(['price' => 'Preço', 'disrespect' => 'Desrespeito', 'no_reply' => 'Sem resposta', 'other' => 'Outro'])
-        ->and(config('services.ai.silence_hours'))->toBe(24)
+        ->and(AiConfiguration::defaults()->silenceHours)->toBe(24)
         ->and(config('services.ai.timezone'))->toBeNull();
 });

@@ -15,10 +15,10 @@ use Tests\Support\FakeN8nClient;
 beforeEach(function () {
     Mail::fake();
     CarbonImmutable::setTestNow('2026-11-23 12:00:00');
-    config([
-        'services.ai.reply_alert_minutes' => 5,
-        'services.n8n.ai_name' => 'Zeta',
-        'services.ai.reply_alert_emails' => 'dono@exemplo.invalido, agenda@exemplo.invalido',
+    useAiConfiguration([
+        'replyAlertMinutes' => 5,
+        'name' => 'Zeta',
+        'replyAlertEmails' => 'dono@exemplo.invalido, agenda@exemplo.invalido',
     ]);
     $this->sdr = Stage::factory()->handledByAi()->create();
     $this->waiting = fn (string $name, int $minutes, array $attributes = []) => Conversation::factory()
@@ -76,7 +76,7 @@ it('does not send again on the next run', function () {
 });
 
 it('marks without email when nobody is configured to receive it', function () {
-    config(['services.ai.reply_alert_emails' => '']);
+    useAiConfiguration(['replyAlertEmails' => '']);
     $ana = ($this->waiting)('Ana Exemplo', 12);
 
     $this->artisan('ai:watch-replies')->assertSuccessful();
@@ -113,11 +113,11 @@ it('is scheduled every minute', function () {
 });
 
 it('reads the recipients ignoring spaces, empty entries and invalid addresses', function () {
-    config(['services.ai.reply_alert_emails' => ' a@exemplo.invalido , ,nao-e-email, b@exemplo.invalido ']);
+    useAiConfiguration(['replyAlertEmails' => ' a@exemplo.invalido , ,nao-e-email, b@exemplo.invalido ']);
 
     expect(AiReplyAlertRecipients::all())->toBe(['a@exemplo.invalido', 'b@exemplo.invalido']);
 
-    config(['services.ai.reply_alert_emails' => null]);
+    useAiConfiguration(['replyAlertEmails' => '']);
     expect(AiReplyAlertRecipients::all())->toBe([]);
 });
 

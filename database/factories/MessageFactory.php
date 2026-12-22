@@ -7,6 +7,7 @@ use App\Enums\MessageType;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\User;
+use App\Support\Ai\AiSettings;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -85,7 +86,7 @@ class MessageFactory extends Factory
     {
         return $this->state(fn (array $attributes): array => [
             'type' => MessageType::Ai,
-            'sender_name' => $name ?? (string) config('services.n8n.ai_name'),
+            'sender_name' => $name ?? AiSettings::name(),
         ]);
     }
 

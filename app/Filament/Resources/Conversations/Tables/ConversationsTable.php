@@ -8,6 +8,7 @@ use App\Models\ClosingReason;
 use App\Models\Conversation;
 use App\Models\Stage;
 use App\Models\User;
+use App\Support\Ai\AiSettings;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
@@ -26,6 +27,9 @@ class ConversationsTable
 {
     public static function configure(Table $table): Table
     {
+        // Read once per table, and only when a row needs it.
+        $aiName = null;
+
         return $table
             ->defaultSort('last_message_at', 'desc')
             ->columns([
@@ -57,9 +61,9 @@ class ConversationsTable
                     ->toggleable(),
                 TextColumn::make('closedBy.name')->visibleFrom('lg')
                     ->label('Fechada por')
-                    ->state(fn (Conversation $record): ?string => $record->wasClosedByAi()
-                        ? (string) config('services.n8n.ai_name')
-                        : $record->closedBy?->name)
+                    ->state(function (Conversation $record) use (&$aiName): ?string {
+                        return $record->wasClosedByAi() ? $aiName ??= AiSettings::name() : $record->closedBy?->name;
+                    })
                     ->placeholder('—')
                     ->toggleable(isToggledHiddenByDefault: true),
             ])

@@ -6,6 +6,7 @@ use App\Enums\MessageType;
 use App\Models\AiKnowledge;
 use App\Models\Conversation;
 use App\Models\Message;
+use App\Support\Ai\AiSettings;
 use App\Support\AiMessageBudget;
 use App\Support\LocalTime;
 use Illuminate\Database\Eloquent\Builder;
@@ -53,6 +54,7 @@ class ConversationStateResource extends JsonResource
             ->with('closingReason')
             ->limit(self::PREVIOUS_LIMIT + 1)
             ->get();
+        $ai = AiSettings::current();
 
         return [
             ...$data,
@@ -61,9 +63,9 @@ class ConversationStateResource extends JsonResource
             'has_more_previous' => $previous->count() > self::PREVIOUS_LIMIT,
             'ai_messages' => Arr::except(AiMessageBudget::for($this->conversation), ['limit_reached']),
             'ai' => [
-                'name' => (string) config('services.n8n.ai_name'),
-                'google_reviews_url' => config('services.ai.google_reviews_url'),
-                'business_hours' => config('services.ai.business_hours'),
+                'name' => $ai->name,
+                'google_reviews_url' => $ai->googleReviewsUrl,
+                'business_hours' => $ai->businessHours,
             ],
             'knowledge' => self::knowledge($this->conversation),
             'now' => LocalTime::now()->toIso8601String(),

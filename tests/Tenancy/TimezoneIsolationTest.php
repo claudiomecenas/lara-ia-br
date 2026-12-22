@@ -143,7 +143,7 @@ test('the display timezone no longer comes from the environment or from the conf
     expect(inTenant($this->b, fn (): string => LocalTime::timezone()))->toBe('America/Manaus')
         ->and(LocalTime::timezone())->toBe('America/Sao_Paulo')
         ->and(require config_path('app.php'))->not->toHaveKey('display_timezone')
-        ->and((require config_path('services.php'))['ai'])->not->toHaveKey('timezone');
+        ->and(require config_path('services.php'))->not->toHaveKey('ai');
 
     foreach (['.env.example', 'phpunit.xml', 'config/app.php', 'config/services.php', 'routes/console.php'] as $file) {
         expect(file_get_contents(base_path($file)))->not->toContain('APP_DISPLAY_TIMEZONE');

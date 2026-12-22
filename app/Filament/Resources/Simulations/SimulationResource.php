@@ -8,6 +8,7 @@ use App\Filament\Resources\Simulations\Schemas\SimulationInfolist;
 use App\Filament\Resources\Simulations\Tables\SimulationsTable;
 use App\Filament\Resources\Simulations\Widgets\SimulationStats;
 use App\Models\Simulation;
+use App\Support\Ai\AiSettings;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -38,7 +39,7 @@ class SimulationResource extends Resource
     /** The menu group carries the name the AI answers by, the same value the panel registers. */
     public static function getNavigationGroup(): string
     {
-        return (string) config('services.n8n.ai_name');
+        return AiSettings::name();
     }
 
     public static function canCreate(): bool

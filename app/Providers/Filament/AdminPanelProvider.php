@@ -7,6 +7,7 @@ use App\Filament\Auth\Login;
 use App\Filament\Pages\Atendimento;
 use App\Http\Middleware\BindSessionToTenant;
 use App\Http\Middleware\EnsureTenant;
+use App\Support\Ai\AiSettings;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -61,7 +62,7 @@ class AdminPanelProvider extends PanelProvider
             ->navigationGroups([
                 // The AI group carries the configured name, read when the menu is drawn; the page and the
                 // resource in it return the same value. Filament wants every group as an object once one is.
-                NavigationGroup::make()->label(fn (): string => (string) config('services.n8n.ai_name')),
+                NavigationGroup::make()->label(fn (): string => AiSettings::name()),
                 NavigationGroup::make()->label('Cadastros'),
                 NavigationGroup::make()->label('Marketing'),
                 NavigationGroup::make()->label('Configurações'),

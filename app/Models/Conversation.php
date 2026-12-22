@@ -6,6 +6,7 @@ use App\Enums\DeliveryStatus;
 use App\Enums\MessageType;
 use App\Models\Scopes\NotSimulated;
 use App\Observers\ConversationObserver;
+use App\Support\Ai\AiSettings;
 use App\Support\LocalTime;
 use Carbon\CarbonImmutable;
 use Database\Factories\ConversationFactory;
@@ -540,7 +541,7 @@ class Conversation extends Model
     }
 
     /**
-     * Open conversations with the AI whose lead has waited longer than `services.ai.reply_alert_minutes`
+     * Open conversations with the AI whose lead has waited longer than the company's `replyAlertMinutes`
      * (but less than a day, so old ones parked in the stage are not swept in), not warned about yet; after a
      * request of the team the AI gets the same time again.
      *
@@ -549,7 +550,7 @@ class Conversation extends Model
     #[Scope]
     protected function awaitingAiReplyTooLong(Builder $query): void
     {
-        $limit = now()->subMinutes(max(1, (int) config('services.ai.reply_alert_minutes')));
+        $limit = now()->subMinutes(AiSettings::current()->replyAlertMinutes);
 
         $query->whereNull('closed_at')
             ->whereHas('stage', fn (Builder $stage) => $stage->where('handled_by_ai', true))

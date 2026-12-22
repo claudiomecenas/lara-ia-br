@@ -30,6 +30,7 @@ function arrangeIntegrationCompany(Tenant $tenant): void
 {
     inTenant($tenant, function () use ($tenant): void {
         useIntegrationSecret(isolationSecret($tenant));
+        useAiConfiguration(['name' => 'Zeta']);
 
         Stage::factory()->handledByAi()->create(['name' => 'SDR', 'position' => 0]);
         Stage::factory()->create(['name' => 'ATENDIMENTO', 'position' => 1]);
@@ -147,7 +148,6 @@ beforeEach(function () {
     Log::spy();
 
     config([
-        'services.n8n.ai_name' => 'Zeta',
         'services.n8n.closing_reasons' => ['price' => 'Preço', 'disrespect' => 'Desrespeito', 'no_reply' => 'Sem resposta', 'other' => 'Outro'],
     ]);
 

@@ -9,8 +9,8 @@ use Illuminate\Support\Facades\Mail;
 
 beforeEach(function () {
     useIntegrationSecret();
+    useAiConfiguration(['name' => 'Zeta']);
     config([
-        'services.n8n.ai_name' => 'Zeta',
         'services.ai_fallback.alert_every_minutes' => 60,
         'app.name' => 'Painel Exemplo',
     ]);

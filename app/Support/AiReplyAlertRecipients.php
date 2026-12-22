@@ -2,8 +2,10 @@
 
 namespace App\Support;
 
+use App\Support\Ai\AiSettings;
+
 /**
- * Who receives "A IA não respondeu": the comma-separated list in AI_REPLY_ALERT_EMAILS.
+ * Who receives "A IA não respondeu": the comma-separated list in the configuration of the company.
  * Empty entries and invalid addresses are dropped; nothing configured means no email, only the bell.
  */
 class AiReplyAlertRecipients
@@ -13,13 +15,7 @@ class AiReplyAlertRecipients
      */
     public static function all(): array
     {
-        $configured = config('services.ai.reply_alert_emails');
-
-        if (! is_string($configured)) {
-            return [];
-        }
-
-        $addresses = array_map(trim(...), explode(',', $configured));
+        $addresses = array_map(trim(...), explode(',', AiSettings::current()->replyAlertEmails));
 
         return array_values(array_filter(
             $addresses,

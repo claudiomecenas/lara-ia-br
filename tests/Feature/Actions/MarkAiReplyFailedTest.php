@@ -8,7 +8,7 @@ use Carbon\CarbonImmutable;
 
 beforeEach(function () {
     CarbonImmutable::setTestNow('2026-11-23 12:00:00');
-    config(['services.ai.reply_alert_minutes' => 5, 'services.n8n.ai_name' => 'Zeta']);
+    useAiConfiguration(['replyAlertMinutes' => 5, 'name' => 'Zeta']);
     $this->sdr = Stage::factory()->handledByAi()->create();
 });
 

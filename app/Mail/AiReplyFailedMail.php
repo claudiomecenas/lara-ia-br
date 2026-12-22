@@ -2,6 +2,7 @@
 
 namespace App\Mail;
 
+use App\Support\Ai\AiSettings;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
@@ -22,7 +23,7 @@ class AiReplyFailedMail extends Mailable implements ShouldQueue
     public function envelope(): Envelope
     {
         $count = count($this->items);
-        $aiName = (string) config('services.n8n.ai_name');
+        $aiName = AiSettings::name();
 
         return new Envelope(subject: "{$aiName} não respondeu a {$count} ".($count === 1 ? 'lead' : 'leads'));
     }
@@ -30,7 +31,7 @@ class AiReplyFailedMail extends Mailable implements ShouldQueue
     public function content(): Content
     {
         return new Content(view: 'mail.ai-reply-failed', with: [
-            'minutes' => max(1, (int) config('services.ai.reply_alert_minutes')),
+            'minutes' => AiSettings::current()->replyAlertMinutes,
         ]);
     }
 }

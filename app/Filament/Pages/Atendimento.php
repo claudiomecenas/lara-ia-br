@@ -19,6 +19,7 @@ use App\Filament\Resources\Stages\StageResource;
 use App\Models\Conversation;
 use App\Models\Stage;
 use App\Models\User;
+use App\Support\Ai\AiSettings;
 use App\Support\TeamBoardOrder;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -511,7 +512,7 @@ class Atendimento extends Page
         }
 
         if ($withAi->isNotEmpty()) {
-            $drawn[self::AI] = self::teamColumn(self::AI, (string) config('services.n8n.ai_name'), 'ai', $withAi, $sort);
+            $drawn[self::AI] = self::teamColumn(self::AI, AiSettings::name(), 'ai', $withAi, $sort);
         }
 
         // One order for everybody, picked by dragging the columns.

@@ -34,7 +34,7 @@ it('lets only who may teach the AI reach the register', function (UserRole $role
 ]);
 
 it('sits in the Cadastros menu after Mensagens rápidas, named after the AI', function () {
-    config(['services.n8n.ai_name' => 'Zeta']);
+    useAiConfiguration(['name' => 'Zeta']);
 
     expect(AiKnowledgeResource::getNavigationLabel())->toBe('Conhecimento da IA')
         ->and(AiKnowledgeResource::getPluralModelLabel())->toBe('Conhecimento da IA')
@@ -45,7 +45,7 @@ it('sits in the Cadastros menu after Mensagens rápidas, named after the AI', fu
 });
 
 it('shows the menu item only to who may teach the AI', function (UserRole $role, bool $shown) {
-    config(['services.n8n.ai_name' => 'Zeta']);
+    useAiConfiguration(['name' => 'Zeta']);
     loginAs($role);
 
     $page = get(route('filament.admin.pages.dashboard'))->assertOk()->assertSee('Mensagens rápidas');
@@ -57,7 +57,7 @@ it('shows the menu item only to who may teach the AI', function (UserRole $role,
 ]);
 
 it('creates knowledge under test and records who wrote it', function () {
-    config(['services.n8n.ai_name' => 'Zeta']);
+    useAiConfiguration(['name' => 'Zeta']);
     $user = loginAsManager();
 
     Livewire::test(CreateAiKnowledge::class)

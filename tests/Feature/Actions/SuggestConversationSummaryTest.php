@@ -67,7 +67,7 @@ it('keeps only the last 60000 characters of a huge transcript and skips blank bo
 });
 
 it('writes the summary prompt for any company, naming the AI from the configuration', function () {
-    config(['services.n8n.ai_name' => 'Assistente de Teste']);
+    useAiConfiguration(['name' => 'Assistente de Teste']);
 
     $prompt = ClaudeConversationSummarizer::systemPrompt();
 

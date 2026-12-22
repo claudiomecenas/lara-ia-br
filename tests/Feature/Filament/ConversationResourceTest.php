@@ -9,6 +9,7 @@ use App\Models\Contact;
 use App\Models\Conversation;
 use App\Models\Stage;
 use App\Models\User;
+use App\Support\Ai\AiSettings;
 use Filament\Actions\Testing\TestAction;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
@@ -187,7 +188,7 @@ it('shows the AI name as who closed the conversation', function () {
     $byUser = Conversation::factory()->closed()->create();
 
     Livewire::test(ListConversations::class)
-        ->assertTableColumnFormattedStateSet('closedBy.name', (string) config('services.n8n.ai_name'), $byAi)
+        ->assertTableColumnFormattedStateSet('closedBy.name', AiSettings::name(), $byAi)
         ->assertTableColumnFormattedStateSet('closedBy.name', (string) $byUser->closedBy?->name, $byUser);
 });
 
