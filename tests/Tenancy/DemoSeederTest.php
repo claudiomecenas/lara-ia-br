@@ -10,6 +10,8 @@ use App\Models\Message;
 use App\Models\QuickMessage;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Support\Ai\SegmentCatalog;
+use App\Support\TenantSettings;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Support\Facades\Auth;
@@ -363,6 +365,23 @@ test('run again with the companies in place, the seeder stops with the name of t
     expect([inTenant($first, $counts), inTenant($second, $counts)])->toBe($before)
         ->and($before[0][0])->toBe(44)
         ->and(Tenant::query()->whereKey([DemoSeeder::FIRST_COMPANY, DemoSeeder::SECOND_COMPANY])->count())->toBe(2);
+});
+
+test('the two companies are born with the AI off and with different segments of the catalog', function () {
+    [$first, $second] = demoCompanies();
+
+    $configurations = [
+        inTenant($first, fn () => TenantSettings::aiConfiguration()),
+        inTenant($second, fn () => TenantSettings::aiConfiguration()),
+    ];
+
+    foreach ($configurations as $configuration) {
+        expect($configuration->enabled)->toBeFalse()
+            ->and(SegmentCatalog::find((string) $configuration->segment))->not->toBeNull();
+    }
+
+    expect($configurations[0]->segment)->not->toBe($configurations[1]->segment)
+        ->and(array_column($configurations, 'segment'))->toContain('delivery-de-comida');
 });
 
 test('the seeders never drop a database', function () {

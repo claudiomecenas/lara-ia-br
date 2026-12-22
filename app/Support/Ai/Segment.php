@@ -20,6 +20,7 @@ final readonly class Segment
      * @param  list<AiFunction>  $suggestedFunctions
      * @param  list<string>  $qualifyingQuestions
      * @param  list<array{title: string, content: string}>  $suggestedKnowledge
+     * @param  list<'saude'|'farmacia'|'advocacia'>  $restrictions  the texts of `resources/ai/restrictions` that always follow the prompt; the company cannot edit them
      */
     public function __construct(
         public string $id,
@@ -30,5 +31,6 @@ final readonly class Segment
         public array $qualifyingQuestions,
         public array $suggestedKnowledge,
         public SegmentStatus $status,
+        public array $restrictions = [],
     ) {}
 }

@@ -32,6 +32,7 @@ A última rodada registrada na fase 3 levou 542,25 s com 3.287 testes. A diferen
 | Fase 7 (T20) | 3.695 | 718,6 s | -128,1 s |
 | Fase 8 (T21 e T22) | 3.715 | 671,8 s | -174,9 s |
 | Fase 9 (T23 e T24) | a preencher | a preencher com o portão 2 do ralph | a preencher |
+| Fase 10 (T25 e T26) | a preencher | a preencher com o portão 2 do ralph | a preencher |
 
 Os números das fases 1 a 8 são os do portão 2 do ralph (`.phases/logs/phase-NN.test-N.log`), todos verdes na rodada indicada. A duração varia de uma rodada para outra na mesma máquina: a queda a partir da fase 6 não foi investigada.
 
@@ -178,6 +179,20 @@ Decisões de construção da fase 9, além do plano:
 - **Documentos fora da lista de arquivos de T24:** `docs/envio-whatsapp.md`, `docs/dominio.md` e `docs/plataforma.md` (a pendência anotada na fase 8) e `docs/agents/dependencies.md` e `coding_guidelines.md`, que também citavam o nome da IA do `.env`. O teste novo confere todos.
 - `AGENTS.md` foi atualizado, mas **não é versionado** (`.gitignore`): a mudança existe só nesta máquina.
 - O `git diff` da seção "Regras absolutas" do `CLAUDE.md` é vazio contra a `dev`. A regra 4 ainda cita as credenciais "Meta" e "segredo da integração" do workflow, que o fluxo novo não usa mais; só o dono altera essa seção.
+
+Nota da fase 10: a suíte inteira **não** rodou na sessão, pela mesma instrução do orquestrador; a duração sai do portão 2 dele. Rodaram juntos os arquivos da fase e os que cobrem o que mudou: `tests/Feature/Support/Ai`, `Docs`, `Config` e `Actions/Ai` inteiros, a tela da IA, a configuração, o `GET` da conversa, `DemoSeederTest`, `AiPromptIsolationTest` e a matriz da IA (533 testes, 6.723 afirmações, todos verdes em 86,1 s). PHPStan com 0 erros e Pint sem ajuste. Nenhuma view mudou, então não houve `npm run build`.
+
+Decisões de construção da fase 10, além do plano:
+
+- **"Hospedagem por temporada" ficou sem o "(Airbnb)"** da lista do dono, porque a regra da fase proíbe marca nos textos. Os outros 39 nomes são os das duas listas.
+- **"[completar]"** marca, no Conhecimento sugerido, o que só a empresa sabe. O prompt manda a IA tratar esse ponto como informação que ela não tem, para um item ativado sem preencher não virar fato.
+- **Restrições:** cada segmento diz no catálogo quais leva (`Segment::$restrictions`). Entram logo depois do texto do segmento, com título próprio e a frase de que valem sempre. A empresa não as edita.
+- Os sete segmentos de saúde e a advocacia sugerem só SDR, inclusive farmácia: a função de venda manda apresentar a opção que melhor atende a pessoa, o que bate de frente com não indicar remédio.
+- Consultório médico, odontológico, psicologia e pet shop ganharam, nos cuidados do rascunho, o que fazer numa emergência: dizer que procure um serviço de emergência e transferir. Não estava na SPEC; entra na revisão jurídica.
+- O catálogo é lido do disco uma vez por processo, porque agora monta 41 textos. Processo que fica de pé precisa reiniciar no deploy para ver um texto novo.
+- **`DemoSeeder`:** `exemplo` ficou com "Outro segmento" e `exemplo2` com "Delivery de comida". O plano não fixa qual é qual; `exemplo` tem Conhecimento de móveis, que confundiria um pedido de comida. O nome e os contatos de `exemplo2` continuam os da loja de molduras.
+- **"Testado" é a situação que a SPEC manda dar ao Delivery.** O texto dele ainda não passou por um modelo de verdade: vale testar no Simulador antes de vender.
+- `docs/ia/prompt.md`, `CLAUDE.md` e `docs/agents/` ainda dizem que o catálogo só tem "Outro segmento"; o plano os atualiza em T30.
 
 ## Testes alterados ou removidos
 
@@ -332,6 +347,12 @@ Com afirmação alterada:
 O mesmo arquivo ganhou quatro testes novos (frases retiradas, frases novas, listas de tabelas centrais e o guia do dono). Os do aviso do `/ai-context` e das quatro regras passaram sem mudança.
 
 Novos: `tests/Tenancy/AiIsolationMatrixTest.php` e `tests/Feature/Config/AiAuditTest.php`. As matrizes das fases 1 a 3 passaram sem mudança.
+
+### Fase 10
+
+Nenhum teste foi removido e nenhuma afirmação existente mudou. `tests/Tenancy/AiPromptIsolationTest.php` e `tests/Tenancy/DemoSeederTest.php` ganharam um teste cada.
+
+Novos: `SegmentCatalogTest.php`, `DeliverySegmentTest.php` e `SegmentRestrictionsTest.php`, em `tests/Feature/Support/Ai/`.
 
 ## Entrega do motor (fase 9)
 

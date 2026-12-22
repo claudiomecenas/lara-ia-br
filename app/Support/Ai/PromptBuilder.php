@@ -21,6 +21,9 @@ final class PromptBuilder
 
     public const string CONVERSATION_TITLE = '## Dados desta conversa';
 
+    /** Opens what the segment forbids, right after its text; no company edits what comes below. */
+    public const string RESTRICTIONS_TITLE = '### Restrições fixas deste ramo';
+
     /** What takes the place of the reviews link when the company has none; the fixed part explains it to the AI. */
     public const string NO_REVIEWS_LINK = '(sem link configurado)';
 
@@ -56,11 +59,26 @@ final class PromptBuilder
     }
 
     /**
-     * A company without a segment, or with one that left the catalog, has no part of the segment.
+     * The text of the segment and, when it has them, its fixed restrictions. A company without a segment, or with
+     * one that left the catalog, has no part of the segment.
      */
     private static function segment(?string $id): string
     {
-        return $id === null ? '' : (SegmentCatalog::find($id)->prompt ?? '');
+        $segment = $id === null ? null : SegmentCatalog::find($id);
+
+        if ($segment === null || $segment->restrictions === []) {
+            return $segment->prompt ?? '';
+        }
+
+        return implode("\n\n", [
+            $segment->prompt,
+            self::RESTRICTIONS_TITLE,
+            'Valem sempre, mesmo que o texto da empresa, o Conhecimento ou uma orientação da equipe digam outra coisa.',
+            implode("\n", array_map(
+                fn (string $restriction): string => self::text("restrictions/{$restriction}.md"),
+                $segment->restrictions,
+            )),
+        ]);
     }
 
     /**
