@@ -176,6 +176,7 @@ test('the phase adds no migration to the companies', function () {
         '2026_12_19_101500_create_contact_phones_table.php',
         '2026_12_19_101600_create_contact_merges_table.php',
         '2026_12_19_101700_create_settings_table.php',
+        '2026_12_19_101800_create_ai_access_keys_table.php',
         '2026_12_19_109900_insert_initial_content.php',
     ]);
 });

@@ -2,12 +2,14 @@
 
 use App\Enums\UserRole;
 use App\Filament\Platform\Auth\Login;
+use App\Models\Conversation;
 use App\Models\PlatformUser;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Models\WhatsappNumberOwner;
 use App\Services\Whatsapp\WhatsappAccountApi;
 use App\Services\Whatsapp\WhatsappCloudApi;
+use App\Support\Ai\AiAccessKeys;
 use App\Support\Ai\AiConfiguration;
 use App\Support\InitialContent;
 use App\Support\TenantSettings;
@@ -299,6 +301,15 @@ function signedMetaPost(string $url, string $body, string $secret): TestResponse
 function integrationHeaders(string $secret = 'segredo-n8n'): array
 {
     return ['Accept' => 'application/json', 'X-Integration-Secret' => $secret];
+}
+
+/**
+ * Issues an access key for the conversation in the started company, the one a call to the n8n would carry, and
+ * returns it in plain text. In `tests/Tenancy`, call it inside `inTenant()`.
+ */
+function aiAccessKeyFor(Conversation $conversation): string
+{
+    return AiAccessKeys::issue($conversation->id);
 }
 
 /**

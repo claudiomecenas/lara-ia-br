@@ -12,6 +12,7 @@ use Throwable;
 /**
  * Asks the n8n for the AI reply to a message the Meta webhook recorded (CT-03). The call is the same the team
  * makes with "Fazer a IA responder"; the address of the company comes from the client at the time of the call.
+ * Each try sends a new access key, issued by the client; the key never enters the payload of the job.
  * The job neither reads nor writes the conversation: when the n8n stays down, `ai:watch-replies` warns the team
  * with the rules of today (RF-30). The three tries end in about 55 s, well before that watcher looks.
  */

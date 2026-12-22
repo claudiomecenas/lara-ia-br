@@ -4,11 +4,14 @@ use App\Jobs\TriggerAiReply;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\Stage;
+use App\Services\N8n\HttpN8nClient;
 use App\Services\N8n\N8nClient;
 use App\Services\N8n\N8nUnavailable;
 use App\Services\N8n\UnconfiguredN8nClient;
+use App\Support\Ai\AiAccessKeys;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
 use Tests\Support\FakeN8nClient;
 
 beforeEach(function () {
@@ -58,6 +61,23 @@ it('fails only the first given calls', function () {
     ($this->run)();
 
     expect($this->n8n->calls())->toHaveCount(3);
+});
+
+it('sends a new access key on each of the three tries', function () {
+    app()->instance(N8nClient::class, new HttpN8nClient('https://n8n.test/webhook/resposta', 'segredo-da-plataforma', 5));
+    Http::fake(['n8n.test/*' => Http::sequence()->pushStatus(500)->pushStatus(503)->push(['ok' => true])]);
+
+    expect(fn () => ($this->run)())->toThrow(N8nUnavailable::class)
+        ->and(fn () => ($this->run)())->toThrow(N8nUnavailable::class);
+
+    ($this->run)();
+
+    $keys = Http::recorded()->map(fn (array $pair): string => $pair[0]['access_key']);
+
+    expect($keys)->toHaveCount(3)
+        ->and($keys->unique())->toHaveCount(3)
+        ->and($keys->map(fn (string $key): ?int => AiAccessKeys::resolve($key)?->conversation_id)->unique()->all())
+        ->toBe([$this->conversation->id]);
 });
 
 it('logs the final failure with the ids and no content, and leaves the conversation untouched', function () {

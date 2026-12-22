@@ -4,6 +4,7 @@ use App\Exceptions\Atendimento\ConversationActionNotAllowed;
 use App\Http\Controllers\Webhooks\MetaWhatsappWebhookController;
 use App\Http\Middleware\BindSessionToTenant;
 use App\Http\Middleware\EnsureCentral;
+use App\Http\Middleware\EnsureIntegrationAccess;
 use App\Http\Middleware\EnsureIntegrationSecret;
 use App\Http\Middleware\EnsureTenant;
 use App\Http\Middleware\IdentifyTenantByHost;
@@ -49,6 +50,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prepend(IdentifyTenantByHost::class);
         $middleware->alias([
             'central' => EnsureCentral::class,
+            'integration.access' => EnsureIntegrationAccess::class,
             'integration.secret' => EnsureIntegrationSecret::class,
             'meta.signature' => VerifyMetaSignature::class,
             'tenant' => EnsureTenant::class,
