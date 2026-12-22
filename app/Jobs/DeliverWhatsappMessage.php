@@ -2,8 +2,10 @@
 
 namespace App\Jobs;
 
+use App\Actions\Atendimento\Concerns\LocksConversation;
 use App\Enums\DeliveryStatus;
 use App\Enums\MessageKind;
+use App\Enums\MessageType;
 use App\Models\Message;
 use App\Models\WhatsappNumber;
 use App\Services\Whatsapp\WhatsappCloudApi;
@@ -18,7 +20,7 @@ use Illuminate\Support\Str;
 use Throwable;
 
 /**
- * Delivers one message of the team to the contact over the Meta Cloud API. The queue retries only
+ * Delivers one message of the team, or one reply of the AI, to the contact over the Meta Cloud API. The queue retries only
  * failures that provably never reached Meta; a refusal, or an attempt Meta did not confirm,
  * marks the message as failed with the reason the team reads. Meta has no idempotency key, so
  * a message that already has the id Meta gave it, or whose delivery died halfway, is never sent
@@ -26,6 +28,7 @@ use Throwable;
  */
 class DeliverWhatsappMessage implements ShouldQueue
 {
+    use LocksConversation;
     use Queueable;
 
     public const string QUEUE = 'whatsapp';
@@ -185,10 +188,15 @@ class DeliverWhatsappMessage implements ShouldQueue
     /**
      * The text as the contact reads it: the name of who answers in bold on the first line, so the
      * contact knows who is talking among the many people of the team. The stored body stays as
-     * typed (the panel already shows the name); templates and captions go out as they are.
+     * typed (the panel already shows the name); templates, captions and the replies of the AI go
+     * out as they are.
      */
     private function signedText(Message $message): string
     {
+        if ($message->type === MessageType::Ai) {
+            return $message->body;
+        }
+
         $name = Str::squish(str_replace('*', '', (string) $message->sender_name));
 
         return $name === '' ? $message->body : '*'.rtrim(Str::limit($name, self::MAX_NAME, ''))."*\n".$message->body;
@@ -312,13 +320,23 @@ class DeliverWhatsappMessage implements ShouldQueue
         return $meta;
     }
 
+    /**
+     * A reply of the AI that did not go out leaves the lead waiting again. The conversation is locked before the
+     * message is written, the order the Actions follow.
+     */
     private function markFailed(Message $message, string $reason): void
     {
-        $this->store($message, [
-            'delivery_status' => DeliveryStatus::Failed,
-            'delivery_error' => $reason,
-            'meta' => $this->deliveryMeta($message, ['sending' => false]),
-        ]);
+        DB::transaction(function () use ($message, $reason): void {
+            $conversation = $message->type === MessageType::Ai ? $this->lockConversation($message->conversation) : null;
+
+            $this->store($message, [
+                'delivery_status' => DeliveryStatus::Failed,
+                'delivery_error' => $reason,
+                'meta' => $this->deliveryMeta($message, ['sending' => false]),
+            ]);
+
+            $conversation?->recordAiReplyFailure($message);
+        });
     }
 
     /**

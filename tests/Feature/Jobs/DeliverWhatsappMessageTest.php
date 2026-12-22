@@ -7,6 +7,7 @@ use App\Jobs\DeliverWhatsappMessage;
 use App\Models\Contact;
 use App\Models\Conversation;
 use App\Models\Message;
+use App\Models\Stage;
 use App\Models\WhatsappNumber;
 use App\Services\Whatsapp\GraphWhatsappCloudApi;
 use App\Services\Whatsapp\WhatsappCloudApi;
@@ -624,4 +625,81 @@ it('keeps the token out of the exception Meta\'s refusal becomes, message and tr
         ->and(fn () => $failing->downloadMedia('midia-1'))
         ->toThrow(fn (WhatsappMediaUnavailable $e) => expect($e->getMessage())->toBe('Failed to connect while sending Bearer ***')
             ->and($e->getPrevious())->toBeNull());
+});
+
+describe('a reply of the AI', function () {
+    beforeEach(function () {
+        $this->withAi = Conversation::factory()->for($this->contact)->for(Stage::factory()->handledByAi())->withWindowOpen($this->number)->create();
+        $this->reply = fn (array $attributes = [], ?Conversation $conversation = null): Message => ($this->pending)(
+            ['type' => 'ai', 'sender_name' => 'Zeta', 'body' => 'Olá! Sou a IA.', ...$attributes],
+            $conversation ?? $this->withAi,
+        );
+        $this->waitingSince = fn (?Conversation $conversation = null): ?string => ($conversation ?? $this->withAi)->fresh()->awaiting_reply_since?->toDateTimeString();
+    });
+
+    it('goes out exactly as written, without a name above it', function () {
+        $reply = ($this->reply)();
+
+        ($this->deliver)($reply);
+
+        expect($this->api->sent)->toBe([['type' => 'text', 'phone_number_id' => '100000000000001', 'to' => '551199990001', 'body' => 'Olá! Sou a IA.', 'reply_to' => null]])
+            ->and($reply->fresh()->delivery_status)->toBe(DeliveryStatus::Sent)
+            ->and($reply->fresh()->wamid)->toBe('wamid.fake.1')
+            ->and(($this->waitingSince)())->toBeNull();
+    });
+
+    it('leaves the lead waiting again, since the failure, when it does not go out', function (string $how) {
+        $this->travelTo('2026-11-23 12:00:00');
+        $reply = ($this->reply)();
+        $this->travelTo('2026-11-23 12:01:30');
+        Event::fake([ConversationChanged::class]);
+
+        if ($how === 'refused') {
+            $this->api->failingSend(transient: false, code: 131026, message: 'Undeliverable');
+            ($this->deliver)($reply);
+        } else {
+            (new DeliverWhatsappMessage($reply->id))->failed(new WhatsappSendFailed('HTTP 503', transient: true));
+        }
+
+        expect($reply->fresh()->delivery_status)->toBe(DeliveryStatus::Failed)
+            ->and(($this->waitingSince)())->toBe('2026-11-23 12:01:30');
+        Event::assertDispatched(ConversationChanged::class);
+    })->with(['refused', 'tries ran out']);
+
+    it('does not wait again for a failure the queue still retries', function () {
+        $this->api->failingSend(transient: true, message: 'HTTP 503');
+
+        expect(fn () => ($this->deliver)(($this->reply)()))->toThrow(WhatsappSendFailed::class);
+
+        expect(($this->waitingSince)())->toBeNull();
+    });
+
+    it('keeps the earlier wait of a lead that wrote again meanwhile', function () {
+        $this->travelTo('2026-11-23 12:01:30');
+        $this->withAi->forceFill(['awaiting_reply_since' => '2026-11-23 12:00:40'])->save();
+        $this->api->failingSend(transient: false);
+
+        ($this->deliver)(($this->reply)());
+
+        expect(($this->waitingSince)())->toBe('2026-11-23 12:00:40');
+    });
+
+    it('does not put the lead to wait for the AI when that is not the case', function (string $case) {
+        $conversation = match ($case) {
+            'with the team' => $this->conversation,
+            'closed' => Conversation::factory()->for($this->contact)->for($this->withAi->stage)->withWindowOpen($this->number)->closed()->create(),
+            default => $this->withAi,
+        };
+        $message = ($this->reply)($case === 'message of the team' ? ['type' => 'outbound'] : [], $conversation);
+
+        if ($case === 'a newer reply exists') {
+            ($this->reply)(['delivery_status' => 'sent', 'wamid' => 'wamid.nova']);
+        }
+
+        $this->api->failingSend(transient: false);
+        ($this->deliver)($message);
+
+        expect($message->fresh()->delivery_status)->toBe(DeliveryStatus::Failed)
+            ->and(($this->waitingSince)($conversation))->toBeNull();
+    })->with(['with the team', 'closed', 'message of the team', 'a newer reply exists']);
 });

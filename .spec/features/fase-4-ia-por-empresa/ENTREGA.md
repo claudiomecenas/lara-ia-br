@@ -25,6 +25,7 @@ A última rodada registrada na fase 3 levou 542,25 s com 3.287 testes. A diferen
 | Linha de base (T01) | 3.288 | 846,7 s | — |
 | Fase 1 (T01 a T04) | a preencher | a preencher com o portão 2 do ralph | a preencher |
 | Fase 2 (T05 a T07) | a preencher | a preencher com o portão 2 do ralph | a preencher |
+| Fase 3 (T08 a T10) | a preencher | a preencher com o portão 2 do ralph | a preencher |
 
 Nota da fase 1: a suíte inteira rodou uma vez na sessão, para a linha de base. Depois das mudanças ela **não** rodou de novo: a instrução do orquestrador (ralph) proíbe, porque o portão 2 dele a roda logo depois da sessão, antes do commit da fase; a duração sai de lá. Rodaram juntos os arquivos da fase e os que cobrem o código alterado (`tests/Feature/Config`, `Docs`, `Console` e `Api` inteiros, os de configuração, conversa, quadro, Simulador, resumo e sinos, e onze arquivos de `tests/Tenancy`, com `IsolationMatrixTest`, `WhatsappIsolationMatrixTest` e `ScheduleIsolationTest`): 692 testes, 4.904 afirmações, todos verdes em 152,8 s. PHPStan com 0 erros, Pint sem ajuste e `npm run build` com código 0.
 
@@ -47,6 +48,24 @@ Decisões de construção da fase 2, além do plano:
 - A chave vale também na empresa que não tem segredo da API; sem o cabeçalho, essa empresa continua respondendo 404.
 - A chave tem FK para a conversa. Se a conversa for apagada entre o despacho do job e a chamada, a emissão falha com erro de banco e o n8n não é acionado (antes ele era chamado e recebia 404 da API).
 - Até o dono rodar `tenants:migrate`, todo acionamento da IA nas empresas já criadas falha, porque a tabela `ai_access_keys` não existe nelas. A migration tem de ser aplicada junto do código.
+
+Nota da fase 3: a suíte inteira **não** rodou na sessão, pela mesma instrução do orquestrador; a duração sai do portão 2 dele. Rodaram juntos os arquivos da fase e os que cobrem o código alterado (`tests/Feature/Api`, `Config`, `Docs`, `Models`, `Jobs`, `Console`, `Livewire/Chat` e `Livewire/Simulator` inteiros, o sino de falhas, as Actions da fase e onze arquivos de `tests/Tenancy`, com as matrizes): 1.207 testes, 6.570 afirmações, todos verdes em 359,8 s. Depois dela entrou um ajuste pequeno no reenvio (não encerrar a espera aberta por uma falha mais nova), e só os arquivos que ele toca rodaram de novo, verdes. PHPStan com 0 erros, Pint sem ajuste pendente e `npm run build` com código 0.
+
+Decisões de construção da fase 3, além do plano:
+
+- O `search-docs` do Boost continua sem conexão. Nenhuma API nova do Livewire ou do Laravel foi usada.
+- **Resposta que chega com `wamid`:** quem manda o id da Meta já enviou a mensagem. Ela é gravada como `sent`, sem `DeliverWhatsappMessage`. Como `pending`, ficaria presa (o job não envia mensagem que já tem `wamid`) e o reenvio a mandaria ao cliente em dobro. O fluxo novo não manda `wamid`.
+- **Conversa inexistente** responde 404 antes de o corpo ser conferido, porque `message_id` só vale dentro de uma conversa. Antes, corpo inválido respondia 422 primeiro.
+- `StaleAiReply` não vai ao log: é um fim esperado do fluxo.
+- **Falha avisada depois pela Meta:** o RF-37 vale também para o aviso `failed` que chega pelo webhook, então `RecordWhatsappStatuses` restaura a espera como o job. O arquivo não estava na lista do plano.
+- A espera só volta quando a resposta que falhou é a última da IA. Se o lead já esperava por ter escrito de novo, vale a espera mais antiga, e não a hora da falha.
+- **Reenvio encerra a espera** que a falha abriu; sem isso a vigia avisaria de uma resposta já entregue. Continuam a espera pela equipe (conversa já transferida) e a de uma mensagem do lead, ou de outra resposta da IA, mais nova que a reenviada.
+- "Fazer a IA responder" com a última resposta em falha reenvia essa resposta mesmo que o lead tenha escrito depois dela (letra do RF-37). O lead continua esperando, e o botão chama o fluxo no pedido seguinte, passados os 2 minutos de hoje.
+- `awaitingAiReplyTooLong` não precisou de ajuste. As regras de espera ficaram em `Conversation::recordAiReplyFailure()` e `recordAiReplyRetry()`.
+- A situação de entrega aparece por `resources/views/components/chat/delivery-status.blade.php`, e quem pode reenviar é decidido em `conversation-thread.blade.php`; `message.blade.php` e `ConversationThread.php` não mudaram.
+- `docs/api-n8n.md` e o `workflow.json` ainda descrevem o contrato antigo; o plano os atualiza em T21 e T22. **Até o fluxo novo ser publicado, o fluxo atual recebe 422 em `ai-messages`, porque não manda `message_id`:** código e fluxo têm de entrar juntos.
+
+Ponto para o dono decidir (não alterado, fora do escopo das tarefas): `ai:close-silent` fecha a conversa cuja última mensagem é da IA há mais que as horas de silêncio, mesmo quando essa resposta falhou no envio e o lead nunca a recebeu. A vigia avisa a equipe bem antes, mas, se ninguém agir, a conversa fecha como "Sem resposta".
 
 ## Testes alterados ou removidos
 
@@ -98,6 +117,19 @@ Com afirmação alterada:
 - `tests/Tenancy/N8nCallTest.php`, `tests/Feature/Services/N8nClientTest.php` e `tests/Tenancy/WhatsappWebhookIsolationTest.php`: afirmavam que o corpo do acionamento tinha só `conversation_id`, `message_id` e `company_url`; agora ele tem também `access_key`. Os dois primeiros usavam ids de conversa inventados e passaram a criar a conversa, porque a chave é presa a ela. Os dois últimos não estavam na lista do plano.
 
 Só com casos novos: `tests/Feature/Jobs/TriggerAiReplyTest.php`. `tests/Pest.php` ganhou o helper `aiAccessKeyFor()`. `SecretTest.php` e `IntegrationsApiIsolationTest.php` passaram sem mudança.
+
+### Fase 3
+
+Nenhum teste foi removido.
+
+Com afirmação ou nome alterado:
+
+- `tests/Feature/Api/Integrations/AiMessagesTest.php`: três casos contavam todas as mensagens da conversa; como agora existe a mensagem do lead que a resposta atende, contam só as do tipo `ai`. O que provam é o mesmo.
+- `tests/Feature/Actions/RecordWhatsappStatusesTest.php`: o caso "leaves the AI messages without a delivery status" mudou só de nome; vale para as respostas que o n8n enviava, gravadas sem situação de entrega.
+
+Só com a preparação trocada (mandam `message_id`), sem mudar o que afirmam: `AiMessageBudgetTest.php`, `SimulationVisibilityTest.php` e `AccessKeyAuthTest.php` em `tests/Feature/Api/Integrations`, e `tests/Tenancy/IntegrationsApiIsolationTest.php`. Não estavam na lista do plano.
+
+Só com casos novos: `DeliverWhatsappMessageTest.php`, `RetryMessageDeliveryTest.php`, `RequestAiReplyTest.php`, `RequestAiReplyButtonTest.php`, `ConversationShowTest.php` e `WatchAiRepliesTest.php`. `RecordMessagesTest.php` e `ConversationAiReplyFailureTest.php` passaram sem mudança.
 
 ## Entrega do motor (fase 9)
 

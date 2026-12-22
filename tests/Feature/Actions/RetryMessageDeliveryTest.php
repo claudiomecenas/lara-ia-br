@@ -131,3 +131,69 @@ it('keeps the quote in the new delivery, unless Meta already refused it', functi
     'quote kept' => [[], 'wamid.citada'],
     'quote already refused' => [['reply_dropped' => true, 'sending' => false], null],
 ]);
+
+describe('a reply of the AI', function () {
+    beforeEach(function () {
+        $this->withAi = Conversation::factory()->for(Stage::factory()->handledByAi())->withWindowOpen($this->number)->awaitingReplySince(now()->subMinutes(10))->aiReplyFailed()->create();
+        $this->reply = fn (array $attributes = [], ?Conversation $conversation = null): Message => ($this->failed)(['type' => 'ai', ...$attributes], $conversation ?? $this->withAi);
+    });
+
+    it('goes back to the queue, and the lead no longer waits', function (array $attributes) {
+        $reply = ($this->reply)($attributes);
+
+        $retried = app(RetryMessageDelivery::class)->handle($reply, $this->user);
+
+        expect($retried->delivery_status)->toBe(DeliveryStatus::Pending)
+            ->and($retried->delivery_error)->toBeNull()
+            ->and($this->withAi->fresh()->awaiting_reply_since)->toBeNull()
+            ->and($this->withAi->fresh()->hasAiReplyFailure())->toBeFalse();
+        Queue::assertPushed(DeliverWhatsappMessage::class, fn (DeliverWhatsappMessage $job): bool => $job->messageId === $reply->id);
+    })->with([
+        'failed' => [[]],
+        'stuck' => fn (): array => ['delivery_status' => 'pending', 'delivery_error' => null, 'updated_at' => now()->subMinutes(6)],
+    ]);
+
+    it('is sent again after the team took the conversation, which keeps waiting for the team', function () {
+        $since = now()->subMinutes(3)->startOfSecond();
+        $this->conversation->forceFill(['awaiting_reply_since' => $since])->save();
+
+        app(RetryMessageDelivery::class)->handle(($this->reply)(conversation: $this->conversation), $this->user);
+
+        expect($this->conversation->fresh()->awaiting_reply_since?->equalTo($since))->toBeTrue();
+        Queue::assertPushed(DeliverWhatsappMessage::class, 1);
+    });
+
+    it('keeps the lead waiting when a newer message still has no reply', function () {
+        $reply = ($this->reply)();
+        Message::factory()->for($this->withAi)->create();
+
+        app(RetryMessageDelivery::class)->handle($reply, $this->user);
+
+        expect($this->withAi->fresh()->awaiting_reply_since)->not->toBeNull();
+    });
+
+    it('keeps the lead waiting when a newer reply failed too', function () {
+        $older = ($this->reply)();
+        ($this->reply)();
+
+        app(RetryMessageDelivery::class)->handle($older, $this->user);
+
+        expect($this->withAi->fresh()->awaiting_reply_since)->not->toBeNull();
+    });
+
+    it('is refused in a closed conversation, outside the window and when it did not fail', function (string $case, string $message) {
+        $conversation = match ($case) {
+            'closed' => Conversation::factory()->closed()->withWindowOpen($this->number)->create(),
+            'window closed' => tap($this->withAi)->update(['last_inbound_at' => now()->subHours(25)]),
+            'sent' => $this->withAi,
+        };
+        $reply = ($this->reply)($case === 'sent' ? ['delivery_status' => 'sent'] : [], $conversation);
+
+        expect(fn () => app(RetryMessageDelivery::class)->handle($reply, $this->user))->toThrow(ConversationActionNotAllowed::class, $message);
+        Queue::assertNothingPushed();
+    })->with([
+        ['closed', 'Esta conversa não aceita mensagens'],
+        ['window closed', 'Fora da janela de 24 horas: envie uma mensagem de retomada'],
+        ['sent', 'Esta mensagem não está com falha de envio'],
+    ]);
+});

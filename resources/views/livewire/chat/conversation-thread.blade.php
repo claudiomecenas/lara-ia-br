@@ -118,7 +118,7 @@
                     @endif
 
                     <div wire:key="message-{{ $message->id }}">
-                        @include('livewire.chat.message', ['message' => $message, 'whatsappOff' => $this->whatsappState === 'off', 'canRetry' => $conversation->isWritable(), 'group' => $this->messageGroups[$message->id] ?? null, 'canReply' => $canReply, 'contactName' => $contactName])
+                        @include('livewire.chat.message', ['message' => $message, 'whatsappOff' => $this->whatsappState === 'off', 'canRetry' => $message->type === \App\Enums\MessageType::Ai ? $conversation->isOpen() : $conversation->isWritable(), 'group' => $this->messageGroups[$message->id] ?? null, 'canReply' => $canReply, 'contactName' => $contactName])
                     </div>
                 @endforeach
             </div>

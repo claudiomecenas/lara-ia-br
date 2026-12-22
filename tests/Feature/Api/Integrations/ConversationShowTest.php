@@ -319,3 +319,22 @@ it('fills the ai block from the configured name, reviews link and business hours
         'business_hours' => 'de segunda a sexta, das 9h às 18h',
     ]);
 });
+
+it('tells where the delivery of each reply of the AI is, and null for everything else', function () {
+    $current = Conversation::factory()->for($this->contact)->for($this->sdr)->create();
+    Message::factory()->for($current)->create();
+    Message::factory()->for($current)->ai()->create(['delivery_status' => 'failed']);
+    Message::factory()->for($current)->ai()->create(['delivery_status' => 'read']);
+    Message::factory()->for($current)->ai()->create();
+    Message::factory()->for($current)->outbound(User::factory()->create())->create(['delivery_status' => 'sent']);
+
+    $history = ($this->show)($current)->assertOk()->json('history');
+
+    expect(array_map(fn (array $item): array => [$item['type'], $item['delivery_status']], $history))->toBe([
+        ['inbound', null],
+        ['ai', 'failed'],
+        ['ai', 'read'],
+        ['ai', null],
+        ['outbound', null],
+    ]);
+});

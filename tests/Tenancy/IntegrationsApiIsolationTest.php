@@ -56,6 +56,14 @@ function openIsolatedConversation(Tenant $tenant, string $contactName, string $p
 }
 
 /**
+ * The message of the lead in the conversation, the one a reply of the AI answers.
+ */
+function leadMessageIn(Tenant $tenant, int $conversationId): int
+{
+    return inTenant($tenant, fn (): int => Message::query()->where('conversation_id', $conversationId)->sole()->id);
+}
+
+/**
  * Everything the API could have written in the company: the rows of the business tables, as they are.
  *
  * @return array<string, list<array<string, mixed>>>
@@ -92,11 +100,11 @@ function integrationCounts(Tenant $tenant): array
 
 /**
  * The six routes of the API with a body each one accepts, for the given conversation: with the right secret,
- * every one of them would be attended.
+ * every one of them would be attended. `$messageId` is the message of the lead the reply of the AI answers.
  *
  * @return array<string, array{0: string, 1: string, 2: array<string, mixed>}>
  */
-function integrationCalls(int $conversationId, string $wamid = 'wamid.isolamento'): array
+function integrationCalls(int $conversationId, string $wamid = 'wamid.isolamento', int $messageId = 1): array
 {
     $inbound = [
         'messaging_product' => 'whatsapp',
@@ -111,7 +119,7 @@ function integrationCalls(int $conversationId, string $wamid = 'wamid.isolamento
         'whatsapp/inbound' => ['POST', '/api/integrations/whatsapp/inbound', $inbound],
         'ai-fallback' => ['POST', '/api/integrations/ai-fallback', $fallback],
         'conversations show' => ['GET', "/api/integrations/conversations/{$conversationId}", []],
-        'conversations ai-messages' => ['POST', "/api/integrations/conversations/{$conversationId}/ai-messages", ['body' => 'Olá! Sou a IA.']],
+        'conversations ai-messages' => ['POST', "/api/integrations/conversations/{$conversationId}/ai-messages", ['body' => 'Olá! Sou a IA.', 'message_id' => $messageId]],
         'conversations handoff' => ['POST', "/api/integrations/conversations/{$conversationId}/handoff", ['summary' => 'Cliente quer orçamento']],
         'conversations close' => ['POST', "/api/integrations/conversations/{$conversationId}/close", ['reason' => 'price', 'summary' => 'Achou caro']],
     ];
@@ -250,7 +258,7 @@ it('serves in b only the data of b for a conversation id that exists in both com
         ->not->toContain('Mensagem de A')
         ->not->toContain('+5511911110001');
 
-    callIntegration($this->b, integrationCalls($first)['conversations ai-messages'], $secretOfB)
+    callIntegration($this->b, integrationCalls($first, messageId: leadMessageIn($this->b, $first))['conversations ai-messages'], $secretOfB)
         ->assertCreated()
         ->assertJsonPath('message.body', 'Olá! Sou a IA.');
 
@@ -295,7 +303,7 @@ it('answers 404 on the six routes of a once its secret is removed, while b keeps
         expect(integrationSnapshot($this->a))->toBe($before, "route {$name} wrote in a");
     }
 
-    $calls = integrationCalls($id);
+    $calls = integrationCalls($id, messageId: leadMessageIn($this->b, $id));
 
     callIntegration($this->b, $calls['conversations show'], isolationSecret($this->b))
         ->assertOk()

@@ -3,7 +3,9 @@
 use App\Actions\Atendimento\RecordWhatsappStatuses;
 use App\Enums\DeliveryStatus;
 use App\Events\ConversationChanged;
+use App\Models\Conversation;
 use App\Models\Message;
+use App\Models\Stage;
 use Illuminate\Support\Facades\Event;
 
 beforeEach(function () {
@@ -85,9 +87,27 @@ it('tells the screens only when something changed', function () {
     Event::assertDispatched(ConversationChanged::class);
 });
 
-it('leaves the AI messages without a delivery status', function (string $reported) {
+it('leaves without a delivery status the AI messages the panel did not send', function (string $reported) {
     $ai = Message::factory()->create(['type' => 'ai', 'wamid' => 'wamid.ia', 'delivery_status' => null]);
 
     expect(($this->record)(['id' => 'wamid.ia', 'status' => $reported, 'timestamp' => '1794322800']))->toBe(0)
         ->and($ai->refresh()->delivery_status)->toBeNull();
 })->with(['delivered', 'read', 'failed']);
+
+it('moves forward a reply of the AI the panel sent', function () {
+    $ai = Message::factory()->create(['type' => 'ai', 'wamid' => 'wamid.ia', 'delivery_status' => 'sent']);
+
+    expect(($this->record)(['id' => 'wamid.ia', 'status' => 'delivered', 'timestamp' => '1794322800']))->toBe(1)
+        ->and($ai->fresh()->delivery_status)->toBe(DeliveryStatus::Delivered);
+});
+
+it('leaves the lead waiting for the AI again when Meta fails her reply afterwards', function () {
+    $this->travelTo('2026-11-23 12:00:00');
+    $conversation = Conversation::factory()->for(Stage::factory()->handledByAi())->create();
+    $ai = Message::factory()->for($conversation)->create(['type' => 'ai', 'wamid' => 'wamid.ia', 'delivery_status' => 'sent']);
+
+    ($this->record)(['id' => 'wamid.ia', 'status' => 'failed', 'errors' => [['code' => 131026]]]);
+
+    expect($ai->fresh()->delivery_status)->toBe(DeliveryStatus::Failed)
+        ->and($conversation->fresh()->awaiting_reply_since?->toDateTimeString())->toBe('2026-11-23 12:00:00');
+});

@@ -1,9 +1,11 @@
 <?php
 
+use App\Enums\DeliveryStatus;
 use App\Livewire\Chat\ConversationThread;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\Stage;
+use App\Models\WhatsappNumber;
 use App\Services\N8n\N8nClient;
 use App\Services\N8n\UnconfiguredN8nClient;
 use Carbon\CarbonImmutable;
@@ -62,4 +64,20 @@ it('shows the failure banner only while the conversation is marked', function ()
 
     ($this->thread)(($this->waiting)(['awaiting_reply_since' => now()->subHours(20), 'ai_reply_failed_at' => now()->subHours(19)]))
         ->assertSee('A IA não respondeu desde 22/11 às 14h30');
+});
+
+it('sends a failed reply again when clicked, without asking the n8n', function () {
+    WhatsappNumber::factory()->default()->create();
+    $conversation = ($this->waiting)();
+    Message::factory()->for($conversation)->create();
+    $reply = Message::factory()->for($conversation)->ai('Zeta')->create(['delivery_status' => 'failed']);
+
+    ($this->thread)($conversation)
+        ->assertActionVisible('requestAiReply')
+        ->callAction('requestAiReply')
+        ->assertNotified('A IA foi chamada')
+        ->assertActionHidden('requestAiReply');
+
+    expect($this->n8n->calls())->toBe([])
+        ->and($reply->fresh()->delivery_status)->toBe(DeliveryStatus::Pending);
 });

@@ -1,6 +1,7 @@
 <?php
 
 use App\Exceptions\Atendimento\ConversationActionNotAllowed;
+use App\Exceptions\Atendimento\StaleAiReply;
 use App\Http\Controllers\Webhooks\MetaWhatsappWebhookController;
 use App\Http\Middleware\BindSessionToTenant;
 use App\Http\Middleware\EnsureCentral;
@@ -76,6 +77,12 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $exceptions->render(fn (ConversationActionNotAllowed $e, Request $request): ?JsonResponse => $request->is('api/*')
             ? response()->json(['message' => $e->getMessage()], 409)
+            : null);
+
+        // Fim esperado de uma execução do fluxo (o lead escreveu de novo): não é erro para o log.
+        $exceptions->dontReport(StaleAiReply::class);
+        $exceptions->render(fn (StaleAiReply $e, Request $request): ?JsonResponse => $request->is('api/*')
+            ? response()->json(['message' => $e->getMessage(), 'reason' => StaleAiReply::REASON], 409)
             : null);
 
         $exceptions->render(fn (ModelNotFoundException $e, Request $request): ?JsonResponse => $request->is('api/*')

@@ -675,4 +675,35 @@ class Conversation extends Model
             'awaiting_reply_since' => $awaitingSince,
         ])->save();
     }
+
+    /**
+     * A reply of the AI did not reach the lead: while she attends and it is her last one, the lead waits again,
+     * from now on (or since the message they wrote meanwhile). Call with the conversation locked.
+     */
+    public function recordAiReplyFailure(Message $reply): void
+    {
+        if (! $this->isOpen() || ! $this->isHandledByAi() || $this->awaiting_reply_since !== null || $this->hasMessageAfter($reply, MessageType::Ai)) {
+            return;
+        }
+
+        $this->forceFill(['awaiting_reply_since' => now()])->save();
+    }
+
+    /**
+     * A failed reply of the AI goes out again: the wait its failure opened ends. The wait for the team, and the one
+     * of a newer message or reply, stay. Call with the conversation locked.
+     */
+    public function recordAiReplyRetry(Message $reply): void
+    {
+        if (! $this->isHandledByAi() || $this->awaiting_reply_since === null || $this->hasMessageAfter($reply, MessageType::Inbound, MessageType::Ai)) {
+            return;
+        }
+
+        $this->forceFill(['awaiting_reply_since' => null])->save();
+    }
+
+    private function hasMessageAfter(Message $message, MessageType ...$types): bool
+    {
+        return $this->messages()->whereIn('type', $types)->where('id', '>', $message->id)->exists();
+    }
 }

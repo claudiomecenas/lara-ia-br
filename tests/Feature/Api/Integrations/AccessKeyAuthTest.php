@@ -3,6 +3,7 @@
 use App\Models\AiAccessKey;
 use App\Models\ClosingReason;
 use App\Models\Conversation;
+use App\Models\Message;
 use App\Models\Stage;
 use App\Support\TenantSettings;
 use Illuminate\Http\Request;
@@ -24,6 +25,7 @@ beforeEach(function () {
     $stage = Stage::factory()->handledByAi()->create();
     Stage::factory()->create(['name' => 'ATENDIMENTO']);
     [$this->own, $this->other] = Conversation::factory()->count(2)->for($stage)->create()->all();
+    $this->inbound = Message::factory()->for($this->own)->create();
     $this->key = aiAccessKeyFor($this->own);
 
     $this->callWithKey = fn (string $method, string $path, array $body = [], ?string $key = null): TestResponse => $this->json(
@@ -39,11 +41,11 @@ beforeEach(function () {
  *
  * @return array<string, array{0: string, 1: string, 2: array<string, mixed>}>
  */
-function accessKeyConversationCalls(int $conversationId): array
+function accessKeyConversationCalls(int $conversationId, int $messageId): array
 {
     return [
         'show' => ['GET', "conversations/{$conversationId}", []],
-        'ai-messages' => ['POST', "conversations/{$conversationId}/ai-messages", ['body' => 'Olá! Sou a IA.']],
+        'ai-messages' => ['POST', "conversations/{$conversationId}/ai-messages", ['body' => 'Olá! Sou a IA.', 'message_id' => $messageId]],
         'handoff' => ['POST', "conversations/{$conversationId}/handoff", ['summary' => 'Cliente quer orçamento']],
         'close' => ['POST', "conversations/{$conversationId}/close", ['reason' => 'price', 'summary' => 'Achou caro']],
     ];
@@ -62,7 +64,7 @@ function accessKeySnapshot(): string
 }
 
 it('opens each route of its own conversation without the secret of the api', function () {
-    foreach (accessKeyConversationCalls($this->own->id) as $name => $call) {
+    foreach (accessKeyConversationCalls($this->own->id, $this->inbound->id) as $name => $call) {
         $response = ($this->callWithKey)(...$call);
 
         // The handoff takes the conversation from the AI, so the close after it is refused by the rule, not by the gate.
@@ -72,7 +74,7 @@ it('opens each route of its own conversation without the secret of the api', fun
 });
 
 it('closes its own conversation', function () {
-    ($this->callWithKey)(...accessKeyConversationCalls($this->own->id)['close'])->assertOk();
+    ($this->callWithKey)(...accessKeyConversationCalls($this->own->id, $this->inbound->id)['close'])->assertOk();
 
     expect($this->own->fresh()?->isOpen())->toBeFalse();
 });
@@ -80,7 +82,7 @@ it('closes its own conversation', function () {
 it('answers 401 on each route of another conversation of the company and writes nothing', function () {
     $before = accessKeySnapshot();
 
-    foreach (accessKeyConversationCalls($this->other->id) as $name => $call) {
+    foreach (accessKeyConversationCalls($this->other->id, $this->inbound->id) as $name => $call) {
         ($this->callWithKey)(...$call)->assertUnauthorized()->assertJsonPath('message', INVALID_ACCESS_KEY);
 
         expect(accessKeySnapshot())->toBe($before, "route {$name} wrote something");
@@ -115,7 +117,7 @@ it('answers 401 on every route it opened once the key is expired, and writes not
     $before = accessKeySnapshot();
     $this->travelTo(AiAccessKey::query()->sole()->expires_at->addSecond());
 
-    foreach ([...accessKeyConversationCalls($this->own->id), 'ai-fallback' => ['POST', 'ai-fallback', []]] as $call) {
+    foreach ([...accessKeyConversationCalls($this->own->id, $this->inbound->id), 'ai-fallback' => ['POST', 'ai-fallback', []]] as $call) {
         ($this->callWithKey)(...$call)->assertUnauthorized()->assertJsonPath('message', INVALID_ACCESS_KEY);
     }
 
